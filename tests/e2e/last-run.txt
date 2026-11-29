@@ -1,0 +1,47 @@
+PASS backend starts
+PASS admin setup
+PASS install testweb started
+PASS install testweb succeeded
+PASS testweb serves v1
+PASS install testweb2 succeeded
+PASS app status running
+PASS docker engine version matches CLI
+PASS compose version matches aspectrad's compose
+PASS no update before new image
+PASS image update detected for both apps
+PASS update count
+PASS single app update started
+PASS parallel update of same app refused
+PASS single app update succeeded
+PASS testweb serves v2 after update
+PASS testweb2 untouched (still v1)
+PASS digests recorded and changed
+PASS secrets and env preserved
+PASS bind-mount data preserved
+PASS named volume preserved
+PASS config backup written
+PASS update-all accepted
+PASS both apps updated
+PASS updates ran one after another
+PASS both serve v3
+PASS failed update detected
+PASS failure reported with readable error
+PASS rollback performed and documented as best effort
+PASS app serves previous version after rollback
+PASS data still present after failed update
+PASS update history available
+PASS job log downloadable
+PASS no secrets in logs
+PASS auto-update settings saved
+PASS per-app auto-update toggle
+PASS auto updates can be disabled
+PASS backend back after restart
+PASS interrupted job not left 'running'
+PASS interrupted job explains what happened
+PASS update works again after interruption
+PASS uninstall keeps data by default
+PASS uninstall requires confirmation
+PASS uninstall with deleteData removes data
+PASS no app containers left
+
+45/45 checks passed

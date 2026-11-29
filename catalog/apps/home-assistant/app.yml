@@ -1,0 +1,21 @@
+manifestVersion: 1
+id: home-assistant
+name: Home Assistant
+version: "2026.11.3"
+tagline: Smart Home lokal steuern und automatisieren
+description: >-
+  Open-Source-Hausautomation mit tausenden Integrationen. Läuft im Host-Netzwerk,
+  damit Geräteerkennung (mDNS, SSDP) funktioniert.
+category: home
+developer: Open Home Foundation
+website: https://www.home-assistant.io
+source: https://github.com/home-assistant/core
+license: Apache-2.0
+icon: icon.svg
+featured: true
+architectures: [amd64, arm64]
+port: 8123
+compose: compose.yml
+requires: { memoryMB: 1024, diskGB: 2 }
+health: { httpPath: /, timeoutSec: 300 }
+backup: data-dir

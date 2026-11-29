@@ -1,0 +1,16 @@
+name: aspectra-app-pihole
+services:
+  pihole:
+    image: pihole/pihole:2026.11.0
+    environment:
+      TZ: ${TZ}
+      FTLCONF_webserver_api_password: ${PIHOLE_PASSWORD}
+      FTLCONF_dns_listeningMode: all
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "8053:80/tcp"
+    volumes:
+      - ${APP_DATA_DIR}/etc-pihole:/etc/pihole
+    cap_add: [SYS_NICE]
+    restart: unless-stopped

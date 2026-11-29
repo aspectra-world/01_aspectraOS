@@ -1,0 +1,21 @@
+[Unit]
+Description=aspectraOS installer
+After=systemd-user-sessions.service network-online.target
+Wants=network-online.target
+Conflicts=getty@tty1.service
+ConditionKernelCommandLine=aspectra.mode=install
+
+[Service]
+Type=idle
+ExecStart=/usr/sbin/aspectra-install
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=journal+console
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Environment=TERM=linux NEWT_COLORS=root=white,black;window=white,black;border=white,black;title=white,black;button=black,white;actbutton=black,cyan;compactbutton=white,black;entry=white,black;checkbox=white,black;actcheckbox=black,cyan;listbox=white,black;actlistbox=black,cyan;actsellistbox=black,cyan;textbox=white,black;acttextbox=white,black
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

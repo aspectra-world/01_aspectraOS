@@ -1,0 +1,410 @@
+// Package updates aggregates update information (apps, Docker Engine/Compose,
+// Debian system packages), runs platform update jobs and the conservative
+// auto-update scheduler.
+package updates
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"aspectra.local/aspectrad/internal/apps"
+	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/hub"
+	"aspectra.local/aspectrad/internal/jobs"
+	"aspectra.local/aspectrad/internal/selfupdate"
+	"aspectra.local/aspectrad/internal/store"
+	"aspectra.local/aspectrad/internal/system"
+)
+
+type Settings struct {
+	AutoCheck     bool   `json:"autoCheck"`
+	CheckHours    int    `json:"checkHours"`
+	AutoApps      string `json:"autoApps"` // off | selected | all
+	WindowStart   string `json:"windowStart"`
+	WindowEnd     string `json:"windowEnd"`
+	NotifySuccess bool   `json:"notifySuccess"`
+	NotifyFailure bool   `json:"notifyFailure"`
+	AutoDocker    bool   `json:"autoDocker"`
+	AutoSystem    bool   `json:"autoSystem"`
+	Paused        bool   `json:"paused"`
+}
+
+func DefaultSettings() Settings {
+	return Settings{AutoCheck: true, CheckHours: 12, AutoApps: "off", WindowStart: "03:00", WindowEnd: "05:00",
+		NotifySuccess: true, NotifyFailure: true}
+}
+
+var hhmm = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+
+func (s Settings) Validate() error {
+	if s.CheckHours < 1 || s.CheckHours > 168 {
+		return errors.New("Prüfintervall: 1–168 Stunden")
+	}
+	if s.AutoApps != "off" && s.AutoApps != "selected" && s.AutoApps != "all" {
+		return errors.New("ungültiger Modus für App-Updates")
+	}
+	if !hhmm.MatchString(s.WindowStart) || !hhmm.MatchString(s.WindowEnd) {
+		return errors.New("Zeitfenster im Format HH:MM")
+	}
+	return nil
+}
+
+type Component struct {
+	Installed string `json:"installed"`
+	Available string `json:"available"`
+	Update    bool   `json:"update"`
+	Error     string `json:"error,omitempty"`
+}
+
+type Result struct {
+	LastCheck    int64            `json:"lastCheck"`
+	Apps         []apps.AppUpdate `json:"apps"`
+	Docker       Component        `json:"docker"`
+	Compose      Component        `json:"compose"`
+	System       Component        `json:"system"`
+	SystemPkgs   []string         `json:"systemPackages"`
+	Aspectra     Component        `json:"aspectra"`
+	RebootNeeded bool             `json:"rebootNeeded"`
+	Count        int              `json:"count"`
+}
+
+type Service struct {
+	Store   *store.Store
+	Apps    *apps.Manager
+	Docker  *docker.Client
+	Jobs    *jobs.Manager
+	Hub     *hub.Hub
+	Host    *system.Host
+	Self    *selfupdate.Service
+	checkMu sync.Mutex
+}
+
+func (s *Service) Settings() Settings {
+	st := DefaultSettings()
+	json.Unmarshal([]byte(s.Store.Setting("updates.settings", "{}")), &st)
+	return st
+}
+
+func (s *Service) SaveSettings(st Settings) error {
+	if err := st.Validate(); err != nil {
+		return err
+	}
+	b, _ := json.Marshal(st)
+	return s.Store.SetSetting("updates.settings", string(b))
+}
+
+func (s *Service) Cached() Result {
+	var r Result
+	json.Unmarshal([]byte(s.Store.Setting("updates.cache", "{}")), &r)
+	if r.Apps == nil {
+		r.Apps = []apps.AppUpdate{}
+	}
+	if r.SystemPkgs == nil {
+		r.SystemPkgs = []string{}
+	}
+	r.Aspectra = selfComponent(s.Self.Cached())
+	if r.Aspectra.Update {
+		r.Count++ // the stored count never includes aspectraOS itself
+	}
+	r.RebootNeeded = rebootRequired()
+	return r
+}
+
+func selfComponent(st selfupdate.Status) Component {
+	c := Component{Installed: st.Installed, Available: st.Installed, Update: st.Update, Error: st.Error}
+	if st.Release != nil {
+		c.Available = st.Release.Version
+	}
+	return c
+}
+
+func rebootRequired() bool {
+	_, err := os.Stat("/var/run/reboot-required")
+	return err == nil
+}
+
+var ErrChecking = errors.New("Prüfung läuft bereits")
+
+// Check performs a real update check and stores the result.
+func (s *Service) Check(ctx context.Context) (Result, error) {
+	// one check at a time; a caller arriving during a running check waits and
+	// gets that fresh result instead of an error
+	started := time.Now()
+	s.checkMu.Lock()
+	defer s.checkMu.Unlock()
+	if c := s.Cached(); c.LastCheck >= started.Unix()-1 && c.LastCheck > 0 {
+		return c, nil
+	}
+
+	s.Hub.Publish("updates.checking", true)
+	r := Result{LastCheck: time.Now().Unix()}
+	r.Apps = s.Apps.CheckUpdates(ctx)
+	if v, err := s.Docker.Version(ctx); err == nil {
+		r.Docker.Installed = v.Version
+	} else {
+		r.Docker.Error = err.Error()
+	}
+	if out, err := system.Run(ctx, 20*time.Second, "docker", "compose", "version", "--short"); err == nil {
+		r.Compose.Installed = strings.TrimPrefix(strings.TrimSpace(out), "v")
+	} else {
+		r.Compose.Error = "Docker Compose nicht gefunden"
+	}
+	if s.Host.Managed {
+		if _, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+			r.System.Error = "Paketquellen konnten nicht aktualisiert werden: " + err.Error()
+		}
+		r.Docker.Available = aptCandidate(ctx, "docker-ce", r.Docker.Installed)
+		r.Compose.Available = aptCandidate(ctx, "docker-compose-plugin", r.Compose.Installed)
+		r.SystemPkgs = upgradable(ctx)
+		r.System.Installed = fmt.Sprintf("%d Pakete aktualisierbar", len(r.SystemPkgs))
+		r.System.Update = len(r.SystemPkgs) > 0
+	} else {
+		msg := "Nur auf einem installierten aspectraOS prüfbar"
+		r.Docker.Available, r.Compose.Available = r.Docker.Installed, r.Compose.Installed
+		r.System.Error = msg
+		r.SystemPkgs = []string{}
+	}
+	r.Docker.Update = r.Docker.Available != "" && r.Docker.Available != r.Docker.Installed
+	r.Compose.Update = r.Compose.Available != "" && r.Compose.Available != r.Compose.Installed
+	for _, a := range r.Apps {
+		if a.CatalogUpdate || len(a.ImageUpdates) > 0 {
+			r.Count++
+		}
+	}
+	if r.Docker.Update {
+		r.Count++
+	}
+	if r.Compose.Update && !r.Docker.Update {
+		r.Count++
+	}
+	if r.System.Update {
+		r.Count++
+	}
+	s.Self.Check(ctx) // cached separately; merged in Cached()
+	b, _ := json.Marshal(r)
+	s.Store.SetSetting("updates.cache", string(b))
+	r = s.Cached()
+	s.Hub.Publish("updates", r)
+	return r, nil
+}
+
+// aptCandidate returns the upstream version of the apt candidate ("5:28.1.1-1~debian.13~trixie" → "28.1.1").
+func aptCandidate(ctx context.Context, pkg, installed string) string {
+	out, err := system.Run(ctx, 30*time.Second, "apt-cache", "policy", pkg)
+	if err != nil {
+		return installed
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "Candidate:"); ok {
+			return upstreamVersion(strings.TrimSpace(v))
+		}
+	}
+	return installed
+}
+
+func upstreamVersion(v string) string {
+	if i := strings.Index(v, ":"); i >= 0 {
+		v = v[i+1:]
+	}
+	if i := strings.IndexAny(v, "-~"); i >= 0 {
+		v = v[:i]
+	}
+	return v
+}
+
+var dockerPkgs = []string{"docker-ce", "docker-ce-cli", "containerd.io", "docker-compose-plugin", "docker-buildx-plugin"}
+
+func upgradable(ctx context.Context) []string {
+	out, err := system.Run(ctx, time.Minute, "apt", "list", "--upgradable", "-qq")
+	if err != nil {
+		return []string{}
+	}
+	pkgs := []string{}
+	for _, l := range strings.Split(out, "\n") {
+		name, _, ok := strings.Cut(l, "/")
+		if !ok || name == "" {
+			continue
+		}
+		isDocker := false
+		for _, d := range dockerPkgs {
+			if name == d {
+				isDocker = true
+			}
+		}
+		if !isDocker { // Docker packages are held and updated separately
+			pkgs = append(pkgs, strings.TrimSpace(l))
+		}
+	}
+	return pkgs
+}
+
+// UpdateDocker upgrades Docker Engine + Compose through apt.
+func (s *Service) UpdateDocker(trigger, user string) (jobs.Info, error) {
+	if !s.Host.Managed {
+		return jobs.Info{}, system.ErrUnavailable
+	}
+	return s.Jobs.Start("docker-update", "docker-engine", trigger, user, func(j *jobs.Job) error {
+		ctx := context.Background()
+		before, _ := s.Docker.Version(ctx)
+		j.SetVersions(before.Version, "")
+		j.Logf("Hinweis: Während des Updates werden laufende Container kurz unterbrochen (live-restore ist aktiv, wo möglich).")
+		j.Step("Paketquellen aktualisieren", 10)
+		if _, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+			return err
+		}
+		j.Step("Docker-Pakete aktualisieren", 30)
+		system.Run(ctx, time.Minute, "apt-mark", append([]string{"unhold"}, dockerPkgs...)...)
+		defer system.Run(context.Background(), time.Minute, "apt-mark", append([]string{"hold"}, dockerPkgs...)...)
+		args := append([]string{"install", "-y", "-q", "--only-upgrade", "-o", "Dpkg::Options::=--force-confold"}, dockerPkgs...)
+		if out, err := system.Run(ctx, 30*time.Minute, "apt-get", args...); err != nil {
+			j.Logf("%s", out)
+			return err
+		}
+		j.Step("Docker aktivieren und starten", 70)
+		if _, err := system.Run(ctx, 2*time.Minute, "systemctl", "enable", "--now", "docker.service"); err != nil {
+			return err
+		}
+		j.Step("Version prüfen", 90)
+		var after docker.Version
+		var err error
+		for i := 0; i < 20; i++ {
+			if after, err = s.Docker.Version(ctx); err == nil {
+				break
+			}
+			time.Sleep(3 * time.Second)
+		}
+		if err != nil {
+			return fmt.Errorf("Docker antwortet nach dem Update nicht: %w", err)
+		}
+		j.SetVersions(before.Version, after.Version)
+		if rebootRequired() {
+			j.Logf("Ein Neustart des Systems wird empfohlen.")
+		}
+		go s.Check(context.Background())
+		return nil
+	})
+}
+
+func (s *Service) UpdateSystem(trigger, user string) (jobs.Info, error) {
+	if !s.Host.Managed {
+		return jobs.Info{}, system.ErrUnavailable
+	}
+	return s.Jobs.Start("system-update", "system", trigger, user, func(j *jobs.Job) error {
+		ctx := context.Background()
+		j.Step("Paketquellen aktualisieren", 10)
+		if _, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+			return err
+		}
+		j.Step("Systempakete aktualisieren", 30)
+		out, err := system.Run(ctx, 60*time.Minute, "apt-get", "upgrade", "-y", "-q", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-confdef")
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, "Setting up") || strings.HasPrefix(l, "Unpacking") {
+				j.Logf("%s", l)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if rebootRequired() {
+			j.Logf("Ein Neustart ist erforderlich, um alle Updates zu aktivieren.")
+		}
+		go s.Check(context.Background())
+		return nil
+	})
+}
+
+// ---- scheduler ----
+
+func inWindow(now time.Time, start, end string) bool {
+	cur := now.Format("15:04")
+	if start <= end {
+		return cur >= start && cur < end
+	}
+	return cur >= start || cur < end // window over midnight
+}
+
+func (s *Service) notify(level, title, body string) {
+	st := s.Settings()
+	if (level == "error" && !st.NotifyFailure) || (level == "success" && !st.NotifySuccess) {
+		return
+	}
+	s.Store.Notify(level, title, body, time.Now().Unix())
+	s.Hub.Publish("notification", map[string]string{"level": level, "title": title, "body": body})
+}
+
+// WatchJobs turns finished update jobs into notifications.
+func (s *Service) JobFinished(in jobs.Info) {
+	if !strings.HasSuffix(in.Kind, "update") {
+		return
+	}
+	switch in.Status {
+	case "succeeded":
+		s.notify("success", "Update erfolgreich", fmt.Sprintf("%s wurde aktualisiert.", in.Target))
+	case "failed", "rolled_back", "interrupted":
+		s.notify("error", "Update fehlgeschlagen", fmt.Sprintf("%s: %s", in.Target, in.Error))
+	}
+}
+
+func (s *Service) RunScheduler(ctx context.Context) {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		s.tick(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (s *Service) tick(ctx context.Context) {
+	st := s.Settings()
+	if st.Paused {
+		return
+	}
+	cache := s.Cached()
+	if st.AutoCheck && time.Since(time.Unix(cache.LastCheck, 0)) >= time.Duration(st.CheckHours)*time.Hour {
+		slog.Info("automatic update check")
+		if r, err := s.Check(ctx); err == nil {
+			cache = r
+		}
+	}
+	if !inWindow(time.Now(), st.WindowStart, st.WindowEnd) {
+		return
+	}
+	if st.AutoApps != "off" {
+		installed := s.Apps.InstalledApps()
+		for _, a := range cache.Apps {
+			if !(a.CatalogUpdate || len(a.ImageUpdates) > 0) || a.Notice != "" || a.Critical {
+				continue // notices and critical apps always need a human
+			}
+			if st.AutoApps == "selected" && !installed[a.ID].AutoUpdate {
+				continue
+			}
+			if _, err := s.Apps.Update(a.ID, apps.UpdateOptions{Trigger: "auto", User: "system"}); err == nil {
+				// one at a time: wait for this app before starting the next
+				for s.Jobs.Busy(a.ID) {
+					time.Sleep(5 * time.Second)
+				}
+			}
+		}
+	}
+	if st.AutoSystem && cache.System.Update {
+		s.UpdateSystem("auto", "system")
+	}
+	if st.AutoDocker && cache.Docker.Update {
+		for s.Jobs.Busy("system") {
+			time.Sleep(5 * time.Second)
+		}
+		s.UpdateDocker("auto", "system")
+	}
+}

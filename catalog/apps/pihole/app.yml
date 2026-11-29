@@ -1,0 +1,28 @@
+manifestVersion: 1
+id: pihole
+name: Pi-hole
+version: "2026.11.0"
+tagline: Werbung und Tracker im ganzen Netzwerk blockieren
+description: >-
+  DNS-Server mit Werbe- und Trackerblocker für alle Geräte im Netzwerk. Belegt
+  Port 53 (DNS) – nicht gleichzeitig mit AdGuard Home nutzbar.
+category: network
+developer: Pi-hole LLC
+website: https://pi-hole.net
+source: https://github.com/pi-hole/pi-hole
+license: EUPL-1.2
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 8053
+path: /admin/
+compose: compose.yml
+conflicts: [adguard-home]
+requires: { memoryMB: 256, diskGB: 1 }
+env:
+  - key: PIHOLE_PASSWORD
+    label: Passwort für die Weboberfläche
+    required: true
+    secret: true
+    pattern: "^.{8,}$"
+health: { httpPath: /admin/, timeoutSec: 180 }
+notes: Im Router den DNS-Server auf die IP dieses Servers setzen.

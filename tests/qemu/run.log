@@ -1,0 +1,33 @@
+» bios-iso: qemu-system-x86_64 -m 3072 -smp 4 -accel tcg,thread=multi -machine q35 -display none -serial file:/out/1-bios-iso.log -monitor none -no-reboot -cdrom /iso/aspectraOS.iso -boot d
+PASS ISO bootet per Legacy-BIOS bis zum Installer-Menü
+» uefi-iso: qemu-system-x86_64 -m 3072 -smp 4 -accel tcg,thread=multi -machine q35 -display none -serial file:/out/2-uefi-iso.log -monitor none -no-reboot -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/work/vars.fd -cdrom /iso/aspectraOS.iso -boot d
+PASS ISO bootet per UEFI bis zum Installer-Menü
+» install: qemu-system-x86_64 -m 3072 -smp 4 -accel tcg,thread=multi -machine q35 -display none -serial file:/out/3-install.log -monitor none -no-reboot -kernel /work/vmlinuz -initrd /work/initrd.img -append boot=live components aspectra.mode=install aspectra.install=auto aspectra.disk=/dev/vda aspectra.hostname=aspectra-test console=tty1 console=ttyS0,115200n8 -cdrom /iso/aspectraOS.iso -drive file=/work/disk.qcow2,if=virtio,format=qcow2 -nic user,model=virtio-net-pci
+PASS Unbeaufsichtigte Installation auf leere Festplatte
+» 4-first-boot-uefi: qemu-system-x86_64 -m 3072 -smp 4 -accel tcg,thread=multi -machine q35 -display none -serial file:/out/4-first-boot-uefi.log -monitor none -no-reboot -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/work/vars.fd -drive file=/work/disk.qcow2,if=virtio,format=qcow2 -nic user,model=virtio-net-pci,hostfwd=tcp:0.0.0.0:18080-:80
+PASS Erststart von Festplatte (UEFI), DHCP und Weboberfläche erreichbar
+  web UI after 25 s
+PASS Weboberfläche wird ausgeliefert
+PASS Konsole zeigt Hostname und Adresse
+PASS API-, Anmelde- und Sicherheitstests auf installiertem System
+PASS Anmeldung als Administrator
+PASS System läuft als installiertes aspectraOS (managed)
+PASS Betriebssystem ist aspectraOS/Debian 13
+PASS Docker Engine und Compose laufen
+PASS Netzwerk per DHCP konfiguriert
+PASS Speichergeräte werden erkannt
+PASS Image-Download über Docker im installierten System
+PASS Heruntergeladenes Image wird angezeigt
+PASS Update-Prüfung auf echtem System (apt + Docker)
+PASS Systemlogs abrufbar (journald)
+PASS Neustart über Weboberfläche ausgelöst
+» 6-reboot-uefi: qemu-system-x86_64 -m 3072 -smp 4 -accel tcg,thread=multi -machine q35 -display none -serial file:/out/6-reboot-uefi.log -monitor none -no-reboot -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/work/vars.fd -drive file=/work/disk.qcow2,if=virtio,format=qcow2 -nic user,model=virtio-net-pci,hostfwd=tcp:0.0.0.0:18080-:80
+PASS System kommt nach Neustart zurück
+PASS Benutzer und Passwort nach Neustart vorhanden (persistent)
+PASS Weitere Benutzer persistent
+PASS Docker-Daten persistent
+PASS Audit-Log persistent
+» 7-bios-disk: qemu-system-x86_64 -m 3072 -smp 4 -accel tcg,thread=multi -machine q35 -display none -serial file:/out/7-bios-disk.log -monitor none -no-reboot -drive file=/work/disk.qcow2,if=virtio,format=qcow2 -nic user,model=virtio-net-pci,hostfwd=tcp:0.0.0.0:18080-:80
+PASS Start von Festplatte per Legacy-BIOS
+
+24/24 Prüfungen bestanden

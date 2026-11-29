@@ -1,0 +1,44 @@
+# Bekannte Einschränkungen (v0.2.0)
+
+**Installation & Boot**
+- **Secure Boot wird nicht unterstützt** (ISO und Installation nutzen unsignierte GRUB-Images). Im UEFI deaktivieren.
+- Der Installer ist ein geführter Text-Assistent (whiptail) an der lokalen Konsole, kein grafischer Installer.
+- Nur x86_64. Keine Raspberry-Pi-/ARM-Images.
+- Installation immer auf ein ganzes Laufwerk (GPT: BIOS-Boot, EFI, ext4-Root). Kein RAID/LVM/ZFS, kein Dual-Boot.
+- WLAN wird nicht eingerichtet (nur kabelgebundenes Ethernet). Firmware ist nur für gängige Realtek-/Broadcom-NICs enthalten.
+
+**Netzwerk**
+- `NAME.local` funktioniert nur, wenn das Client-Gerät mDNS unterstützt (macOS/iOS/Linux ja, Windows meist ja, Android teils nein). Die IP-Adresse funktioniert immer.
+- Statische IP: Bei Fehlkonfiguration ist der Server nur noch an der Konsole erreichbar. Das vorige Profil liegt als `/etc/systemd/network/20-aspectra-wired.network.bak`.
+- Kein HTTPS out of the box (Weboberfläche über HTTP im lokalen Netz). Für Fernzugriff einen Reverse-Proxy/VPN verwenden.
+
+**Updates**
+- aspectraOS-Updates (aus GitHub-Releases) tauschen **Daemon, Weboberfläche und App-Katalog**. Dateien des Grundsystems (systemd-Units, Kernel, Konfiguration unter `/etc`) ändern sie nicht; dafür sind apt-Updates oder eine Neuinstallation nötig.
+- Systeme mit **0.1.0** haben noch keinen Updater und müssen einmal mit der ISO ab 0.2.0 neu installiert werden.
+- Der Rollback eines aspectraOS-Updates stellt Daemon und Katalog wieder her; Datenbankänderungen einer neueren Version werden nicht zurückgedreht (bisherige Schemaänderungen sind nur additiv).
+- Geht der private Signaturschlüssel verloren, können installierte Systeme keine Updates mehr annehmen (Neuinstallation mit neuem Schlüssel nötig). Siehe docs/RELEASING.md.
+- Rollbacks nach fehlgeschlagenen App-Updates sind **best effort**: Konfiguration und vorherige Images werden wiederhergestellt, Datenbankmigrationen nicht. Für kritische Apps (Immich, Nextcloud) wird vor dem Update eine Kopie des Datenordners angeboten.
+- Image-Updates werden für Tag-basierte Images per Registry-Digest erkannt. Katalog-Apps pinnen konkrete Versionen; neue Versionen kommen mit einer neuen aspectraOS-Version des Katalogs.
+- Die Docker-Engine-Aktualisierung unterbricht laufende Container kurz.
+
+**Apps**
+- Pi-hole und AdGuard Home belegen beide Port 53 und schließen sich gegenseitig aus.
+- AdGuard Home: Im Einrichtungsassistenten muss als Admin-Port 3000 gewählt werden.
+- Home Assistant läuft im Host-Netzwerk (für Geräteerkennung).
+- Apps werden direkt über ihre Ports geöffnet (z. B. `:2283`), nicht über einen gemeinsamen Proxy mit Single Sign-On.
+- Katalog-Apps wurden auf Verfügbarkeit (Image/Tag, amd64+arm64) und Lizenz geprüft; **eine vollständige Installation jeder Katalog-App auf dem fertigen System wurde nicht durchgeführt** (siehe TESTING.md).
+
+**Eingebundene Docker-Hosts (aspectra-agent)**
+- Auf fremden Hosts nur Ansehen, Logs, Ressourcen sowie Starten/Stoppen/Neustarten – kein Anlegen, Löschen, Image-Pull, keine Compose-Verwaltung und keine App-Installation.
+- Das Agent-Image `ghcr.io/aspectra-world/aspectra-agent` existiert erst nach dem ersten Release über GitHub Actions; bis dahin lokal bauen (`make agent`).
+- Der Host muss den Port 7443 für aspectraOS erreichbar machen; Docker Desktop/Windows-Hosts wurden nicht getestet.
+
+**aspectra Photos**
+- Nutzt einen API-Schlüssel eines Immich-Kontos für alle aspectraOS-Benutzer (keine Zuordnung pro Benutzer).
+- Hochladen, Bearbeiten und Teilen erfolgen weiterhin in der Immich-App; aspectra Photos ist eine Galerie-/Ansichts-App.
+- Intelligente Suche, Personen und Orte hängen von der Immich-Konfiguration (Machine Learning, Reverse Geocoding) ab.
+- Gegen eine echte Immich-Instanz wurde die Anbindung in dieser Version nicht automatisiert getestet.
+
+**Sonstiges**
+- Backups: Es gibt Konfigurations-/Datensicherungen im Rahmen von App-Updates, aber noch keine zeitgesteuerten Backups auf externe Ziele.
+- Benutzerrollen: Administrator und Benutzer; keine feineren Rechte pro App.

@@ -1,0 +1,324 @@
+// Design preview: a fake aspectrad running entirely in the browser.
+// Only bundled when VITE_DEMO=1 (make preview); never part of the real UI.
+import catalogJson from './catalog.json'
+
+const icons = import.meta.glob('../../../catalog/apps/*/icon.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+const iconFor = (id: string) => {
+  const svg = Object.entries(icons).find(([p]) => p.includes(`/apps/${id}/`))?.[1]
+  return svg ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) : placeholder(id, 0)
+}
+
+const now = () => Math.floor(Date.now() / 1000)
+const T0 = now()
+const user = { id: 1, username: 'demo', displayName: 'Demo', role: 'admin', createdAt: T0 - 86400 * 30 }
+
+// ---------- state ----------
+type Any = Record<string, any>
+const installed: Record<string, { version: string; autoUpdate: boolean; state: string }> = {
+  immich: { version: '3.4.1', autoUpdate: false, state: 'running' },
+  jellyfin: { version: '10.11.3', autoUpdate: true, state: 'running' },
+  'home-assistant': { version: '2026.11.3', autoUpdate: false, state: 'running' },
+  syncthing: { version: '2.0', autoUpdate: true, state: 'stopped' },
+}
+const catalog = catalogJson as Any[]
+const users: Any[] = [user, { id: 2, username: 'mia', displayName: 'Mia', role: 'user', createdAt: T0 - 86400 * 9 }]
+let settings: Any = { autoCheck: true, checkHours: 12, autoApps: 'selected', windowStart: '03:00', windowEnd: '05:00', notifySuccess: true, notifyFailure: true, autoDocker: false, autoSystem: false, paused: false }
+let hostname = 'aspectra'
+let jobId = 40
+const jobs: Any[] = [
+  job('app-update', 'jellyfin', 'succeeded', { fromVersion: '10.11.2', toVersion: '10.11.3', trigger: 'auto', startedAt: T0 - 86400 * 2 }),
+  job('app-update', 'nextcloud', 'rolled_back', { fromVersion: '32.0.2', toVersion: '32.0.3', error: 'Healthcheck nach 180 s fehlgeschlagen', recovery: 'Vorherige Images und Konfiguration wiederhergestellt', startedAt: T0 - 86400 * 5 }),
+  job('system-update', 'debian', 'succeeded', { startedAt: T0 - 86400 * 8 }),
+]
+const notes: Any[] = [
+  { id: 3, ts: T0 - 3600, level: 'info', title: 'Update verfügbar', body: 'Immich 3.4.2 ist bereit zur Installation.', read: false },
+  { id: 2, ts: T0 - 86400 * 2, level: 'success', title: 'Jellyfin aktualisiert', body: '10.11.2 → 10.11.3 (automatisch)', read: true },
+  { id: 1, ts: T0 - 86400 * 5, level: 'error', title: 'Nextcloud-Update zurückgerollt', body: 'Healthcheck fehlgeschlagen, vorige Version läuft wieder.', read: true },
+]
+
+function job(kind: string, target: string, status: string, extra: Any = {}): Any {
+  const startedAt = extra.startedAt ?? now()
+  return { id: ++jobId, kind, target, trigger: 'manual', status, step: status === 'running' ? 'Wird vorbereitet' : 'Fertig', progress: status === 'running' ? 0 : 100,
+    fromVersion: '', toVersion: '', fromDigests: '', toDigests: '', error: '', recovery: '', user: 'demo', startedAt, finishedAt: status === 'running' ? 0 : startedAt + 74, ...extra }
+}
+
+function appView(a: Any): Any {
+  const i = installed[a.id]
+  const out: Any = { ...a, installed: !!i, autoUpdate: i?.autoUpdate ?? false, busy: jobs.some((j) => j.target === a.id && j.status === 'running') }
+  if (a.id === 'immich') out.version = '3.4.2'
+  if (i) {
+    out.installedVersion = i.version
+    out.status = { state: i.state, containers: [{ name: `aspectra-app-${a.id}-server-1`, state: i.state === 'running' ? 'running' : 'exited', health: i.state === 'running' ? 'healthy' : '' }] }
+    out.config = {}
+  }
+  if (a.id === 'pihole' && installed['adguard-home']) out.availability = { installable: false, reasons: ['Konflikt mit AdGuard Home'] }
+  return out
+}
+
+function updates(): Any {
+  const apps = installed.immich?.version === '3.4.1'
+    ? [{ id: 'immich', name: 'Immich', installedVersion: '3.4.1', availableVersion: '3.4.2', catalogUpdate: true, imageUpdates: ['ghcr.io/immich-app/immich-server'], notice: 'Diese Version führt eine Datenbankmigration aus. Ein Zurückrollen stellt die Daten nicht wieder her.', critical: true, changelog: 'Schnellere Gesichtserkennung, Fehlerbehebungen bei der Zeitleiste.', checkErrors: [] }]
+    : []
+  return {
+    lastCheck: now() - 1200, apps,
+    docker: { installed: '29.9.3', available: '29.10.0', update: true },
+    compose: { installed: '5.8.0', available: '5.8.0', update: false },
+    system: { installed: 'Debian 13.4', available: 'Debian 13.4', update: true },
+    systemPackages: ['openssl 3.5.4-1~deb13u2', 'libc6 2.41-12+deb13u1', 'tzdata 2026c-0+deb13u1'],
+    aspectra: { installed: selfVersion, available: '0.2.0', update: selfVersion !== '0.2.0' },
+    rebootNeeded: false, count: apps.length + 2 + (selfVersion !== '0.2.0' ? 1 : 0),
+  }
+}
+
+// ---------- fake live channel ----------
+const sockets = new Set<FakeWS>()
+const emit = (type: string, data: unknown) => sockets.forEach((s) => s.onmessage?.({ data: JSON.stringify({ type, data }) } as MessageEvent))
+
+let cpu = 18, net = 400_000
+function stats(): Any {
+  cpu = Math.max(3, Math.min(92, cpu + (Math.random() - 0.5) * 14))
+  net = Math.max(20_000, Math.min(9_000_000, net * (0.7 + Math.random() * 0.6)))
+  return { ts: now(), cpu, load: [cpu / 25, cpu / 30, cpu / 35], memTotal: 16e9, memUsed: 6.4e9 + Math.random() * 3e8,
+    diskTotal: 1.9e12, diskUsed: 742e9, netRx: net * 0.8, netTx: net * 0.2, tempC: 44 + cpu / 6, uptime: now() - T0 + 86400 * 6 + 3600 * 5 }
+}
+setInterval(() => emit('stats', stats()), 2000)
+
+class FakeWS {
+  onopen: ((e: Event) => void) | null = null
+  onmessage: ((e: MessageEvent) => void) | null = null
+  onclose: ((e: CloseEvent) => void) | null = null
+  onerror: ((e: Event) => void) | null = null
+  readyState = 0
+  constructor() {
+    sockets.add(this)
+    setTimeout(() => {
+      this.readyState = 1
+      this.onopen?.(new Event('open'))
+      const seed = Array.from({ length: 40 }, stats)
+      seed.forEach((s, i) => this.onmessage?.({ data: JSON.stringify(i === 0 ? { type: 'hello', data: { jobs: [], stats: s } } : { type: 'stats', data: s }) } as MessageEvent))
+    }, 50)
+  }
+  send() {}
+  close() { sockets.delete(this); this.readyState = 3; this.onclose?.(new CloseEvent('close')) }
+}
+
+class FakeES {
+  onmessage: ((e: MessageEvent) => void) | null = null
+  private t = setInterval(() => this.onmessage?.({ data: JSON.stringify(logLine()) } as MessageEvent), 900)
+  close() { clearInterval(this.t) }
+}
+
+function logLine(i = 0) {
+  const msgs = ['GET /api/server/ping 200 2ms', 'Thumbnail generated for asset', 'Library scan finished (0 new files)', 'WARN slow query took 812ms', 'Job queue idle']
+  const m = msgs[Math.floor(Math.random() * msgs.length) + 0 * i]
+  return { stream: m.startsWith('WARN') ? 'stderr' : 'stdout', line: `${new Date().toISOString()} ${m}` }
+}
+
+function runJob(kind: string, target: string, extra: Any = {}, onDone?: () => void): Any {
+  const j = job(kind, target, 'running', extra)
+  jobs.unshift(j)
+  const steps = ['Sicherung wird erstellt', 'Images werden geladen', 'Container werden gestartet', 'Healthcheck']
+  let n = 0
+  const tick = setInterval(() => {
+    n++
+    if (n <= steps.length) Object.assign(j, { step: steps[n - 1], progress: Math.round((n / (steps.length + 1)) * 100) })
+    else {
+      clearInterval(tick)
+      Object.assign(j, { status: 'succeeded', step: 'Fertig', progress: 100, finishedAt: now() })
+      onDone?.()
+      emit('updates', {})
+    }
+    emit('job', { ...j })
+  }, 900)
+  return { ...j }
+}
+
+// ---------- docker fixtures ----------
+const ctr = (name: string, image: string, state: string, extra: Any = {}): Any => ({
+  id: (name + '0'.repeat(64)).replace(/[^a-f0-9]/g, 'a').slice(0, 64), name, image, state, status: state === 'running' ? 'Up 6 days' : 'Exited (0) 2 hours ago',
+  health: state === 'running' && extra.health !== '' ? 'healthy' : '', created: T0 - 86400 * 6, ports: [], origin: 'app', ...extra,
+})
+const containers = () => [
+  ctr('aspectra-app-immich-server-1', 'ghcr.io/immich-app/immich-server:v3.4.1', 'running', { appId: 'immich', project: 'aspectra-app-immich', service: 'server', ports: [{ IP: '0.0.0.0', PrivatePort: 2283, PublicPort: 2283, Type: 'tcp' }] }),
+  ctr('aspectra-app-immich-ml-1', 'ghcr.io/immich-app/immich-machine-learning:v3.4.1', 'running', { appId: 'immich', project: 'aspectra-app-immich', service: 'machine-learning' }),
+  ctr('aspectra-app-immich-db-1', 'ghcr.io/immich-app/postgres:14-vectorchord0.4.3', 'running', { appId: 'immich', project: 'aspectra-app-immich', service: 'database' }),
+  ctr('aspectra-app-jellyfin-server-1', 'jellyfin/jellyfin:10.11.3', 'running', { appId: 'jellyfin', project: 'aspectra-app-jellyfin', service: 'server', ports: [{ IP: '0.0.0.0', PrivatePort: 8096, PublicPort: 8096, Type: 'tcp' }] }),
+  ctr('aspectra-app-home-assistant-server-1', 'homeassistant/home-assistant:2026.11.3', 'running', { appId: 'home-assistant', project: 'aspectra-app-home-assistant', service: 'server' }),
+  ctr('aspectra-app-syncthing-server-1', 'syncthing/syncthing:2.0', installed.syncthing?.state === 'running' ? 'running' : 'exited', { appId: 'syncthing', project: 'aspectra-app-syncthing', service: 'server' }),
+  ctr('portainer-agent', 'portainer/agent:2.27', 'running', { origin: 'manual', health: '' }),
+  ctr('media-tools-ffmpeg-1', 'linuxserver/ffmpeg:7.1', 'exited', { origin: 'compose', project: 'media-tools', service: 'ffmpeg' }),
+]
+const images = [
+  ['ghcr.io/immich-app/immich-server:v3.4.1', 1.9e9, 1], ['ghcr.io/immich-app/immich-machine-learning:v3.4.1', 2.4e9, 1],
+  ['jellyfin/jellyfin:10.11.3', 1.2e9, 1], ['homeassistant/home-assistant:2026.11.3', 1.8e9, 1], ['syncthing/syncthing:2.0', 3.9e7, 1],
+  ['jellyfin/jellyfin:10.11.2', 1.2e9, 0], ['portainer/agent:2.27', 1.7e8, 1],
+].map(([t, s, u], i) => ({ Id: 'sha256:' + String(i).repeat(64), RepoTags: [t], RepoDigests: [], Created: T0 - 86400 * (10 + i), Size: s, Containers: -1, inUse: u }))
+
+// ---------- photos fixtures ----------
+const hues = [12, 28, 200, 160, 280, 340, 45, 190, 120, 230]
+function placeholder(seed: string, kind: number) {
+  let h = 0
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  const a = hues[h % hues.length], b = (a + 40 + (h % 60)) % 360
+  const circle = kind === 1 ? `<circle cx="50" cy="42" r="18" fill="hsl(${a} 30% 92% / .7)"/><ellipse cx="50" cy="96" rx="34" ry="26" fill="hsl(${a} 30% 92% / .7)"/>` :
+    `<circle cx="${20 + (h % 60)}" cy="${18 + (h % 20)}" r="9" fill="hsl(50 100% 92% / .8)"/><path d="M0 80 L${30 + (h % 20)} ${45 + (h % 15)} L60 70 L${75 + (h % 10)} 52 L100 75 V100 H0Z" fill="hsl(${b} 35% 22% / .55)"/>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${a} 70% 62%)"/><stop offset="1" stop-color="hsl(${b} 65% 38%)"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/>${circle}</svg>`
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+}
+const cities = ['Berlin', 'Lissabon', 'München', 'Wien', 'Kopenhagen']
+const assets = Array.from({ length: 140 }, (_, i) => {
+  const d = new Date(Date.now() - i * 86400e3 * 1.7 - (i % 5) * 3600e3)
+  return { id: `a${String(i).padStart(4, '0')}`, type: i % 11 === 3 ? 'VIDEO' : 'IMAGE', originalFileName: `IMG_${4200 - i}.jpg`, fileCreatedAt: d.toISOString(), localDateTime: d.toISOString(),
+    isFavorite: i % 7 === 0, duration: i % 11 === 3 ? '00:00:14.000000' : undefined, exifInfo: { city: cities[i % 5], country: 'Deutschland', make: 'Apple', model: 'iPhone 17 Pro', exifImageWidth: 4032, exifImageHeight: 3024 } }
+})
+const albums = ['Sommer am See', 'Portugal 2026', 'Familie', 'Konzerte', 'Garten'].map((n, i) => ({ id: `al${i}`, albumName: n, assetCount: 12 + i * 7, albumThumbnailAssetId: assets[i * 9].id, startDate: assets[i * 9 + 8].fileCreatedAt, endDate: assets[i * 9].fileCreatedAt }))
+const people = ['Mia', 'Jonas', 'Lea', 'Opa Karl', 'Sofia', 'Ben'].map((n, i) => ({ id: `p${i}`, name: n, isHidden: false }))
+
+// ---------- media URLs (img src) ----------
+;(globalThis as Any).__demoSrc = (p: string) => {
+  let m = p.match(/^\/apps\/([^/]+)\/icon/)
+  if (m) return iconFor(m[1])
+  m = p.match(/^\/photos\/media\/(\w+)\/(.+)$/)
+  if (m) return placeholder(m[2], m[1] === 'person' ? 1 : 0)
+  return 'data:text/plain,Demo'
+}
+
+// ---------- request router ----------
+let selfVersion = '0.1.0'
+const selfStatus = () => ({
+  installed: selfVersion, update: selfVersion !== '0.2.0', repo: 'aspectra-world/01_aspectraOS', channel: 'stable', tokenSet: false, signed: true, managed: true,
+  canInstall: selfVersion !== '0.2.0', checkedAt: now() - 600,
+  release: { version: '0.2.0', tag: 'v0.2.0', name: 'aspectraOS 0.2.0', url: 'https://github.com/aspectra-world/01_aspectraOS/releases', published: new Date(Date.now() - 86400e3).toISOString(), prerelease: false, size: 21e6,
+    notes: '- aspectraOS aktualisiert sich selbst aus GitHub-Releases\n- Docker-Hosts per aspectra-agent einbinden\n- Fehlerbehebungen' },
+})
+const remoteHosts: Any[] = [
+  { id: 'hnas01', name: 'NAS', url: 'https://192.168.1.20:7443', fingerprint: 'ab'.repeat(32), addedAt: T0 - 86400 * 3, online: true, version: '28.5.1', containers: 5, running: 4 },
+  { id: 'hpi001', name: 'Raspberry Pi', url: 'https://192.168.1.31:7443', fingerprint: 'cd'.repeat(32), addedAt: T0 - 86400, online: false, containers: 0, running: 0, error: 'Docker nicht erreichbar: dial tcp 192.168.1.31:7443: connect: no route to host' },
+]
+const remoteContainers = () => [
+  ctr('samba', 'dperson/samba:latest', 'running', { origin: 'manual', health: '' }),
+  ctr('paperless-webserver-1', 'ghcr.io/paperless-ngx/paperless-ngx:2.18', 'running', { origin: 'compose', project: 'paperless', service: 'webserver', ports: [{ IP: '0.0.0.0', PrivatePort: 8000, PublicPort: 8010, Type: 'tcp' }] }),
+  ctr('paperless-db-1', 'postgres:17', 'running', { origin: 'compose', project: 'paperless', service: 'db' }),
+  ctr('paperless-broker-1', 'redis:7', 'running', { origin: 'compose', project: 'paperless', service: 'broker' }),
+  ctr('restic-backup', 'restic/restic:0.18', 'exited', { origin: 'manual', health: '' }),
+]
+
+function route(method: string, path: string, body: Any): unknown {
+  const [p, q = ''] = path.split('?')
+  const qs = new URLSearchParams(q)
+  const host = qs.get('host') ?? ''
+  if (host === 'hpi001') throw new Error('offline')
+  let m: RegExpMatchArray | null
+  const is = (meth: string, re: RegExp) => method === meth && (m = p.match(re))
+
+  if (is('GET', /^\/setup$/)) return { needsSetup: false, hostname }
+  if (is('GET', /^\/auth\/me$/) || is('POST', /^\/auth\/login$/) || is('POST', /^\/setup$/)) return user
+  if (is('GET', /^\/apps$/)) return { apps: catalog.map(appView) }
+  if (is('POST', /^\/apps\/([^/]+)\/install$/)) { const id = m![1]; return runJob('install', id, {}, () => { installed[id] = { version: catalog.find((a) => a.id === id)?.version ?? '1.0', autoUpdate: false, state: 'running' } }) }
+  if (is('POST', /^\/apps\/([^/]+)\/uninstall$/)) { const id = m![1]; return runJob('uninstall', id, {}, () => { delete installed[id] }) }
+  if (is('POST', /^\/apps\/([^/]+)\/action\/(\w+)$/)) { const [, id, a] = m!; return runJob(a, id, {}, () => { if (installed[id]) installed[id].state = a === 'stop' ? 'stopped' : 'running' }) }
+  if (is('PUT', /^\/apps\/([^/]+)\/autoupdate$/)) { if (installed[m![1]]) installed[m![1]].autoUpdate = !!body.enabled; return {} }
+
+  if (is('GET', /^\/updates$/) || is('POST', /^\/updates\/check$/)) return updates()
+  if (is('GET', /^\/updates\/settings$/)) return settings
+  if (is('PUT', /^\/updates\/settings$/)) return (settings = { ...settings, ...body })
+  if (is('POST', /^\/updates\/apps\/([^/]+)$/)) { const id = m![1]; return runJob('app-update', id, { fromVersion: installed[id]?.version, toVersion: '3.4.2' }, () => { if (installed[id]) installed[id].version = '3.4.2' }) }
+  if (is('POST', /^\/updates\/(docker|system)$/)) return runJob(`${m![1]}-update`, m![1])
+  if (is('GET', /^\/jobs$/)) { const kinds = (qs.get('kind') ?? '').split(','); return jobs.filter((j) => !kinds[0] || kinds.includes(j.kind)) }
+  if (is('GET', /^\/jobs\/(\d+)$/)) return { log: '[03:00:01] Sicherung nach backups/20261126-030001\n[03:00:04] Pull ghcr.io/…\n[03:01:12] Container gestartet\n[03:01:15] Healthcheck ok\n' }
+
+  if (is('GET', /^\/notifications$/)) return notes
+  if (is('POST', /^\/notifications\/read$/)) { notes.forEach((n) => (n.read = true)); return {} }
+
+  if (is('GET', /^\/system\/info$/)) return { hostname, os: 'aspectraOS 0.1.0 (Debian 13)', kernel: '6.12.118+deb13-amd64', arch: 'amd64', cpuModel: 'Intel(R) N100', cpuCores: 4, ips: ['192.168.1.50'], version: '0.1.0', managed: true, timezone: 'Europe/Berlin' }
+  if (is('GET', /^\/system\/network$/)) return { config: { mode: 'dhcp' }, hostname, managed: true, interfaces: [{ name: 'enp1s0', mac: '52:54:00:12:34:56', up: true, addrs: ['192.168.1.50/24', 'fe80::5054:ff:fe12:3456/64'] }] }
+  if (is('PUT', /^\/system\/hostname$/)) { hostname = body.hostname ?? hostname; return {} }
+  if (is('GET', /^\/system\/disks$/)) return [
+    { name: 'nvme0n1', model: 'Samsung SSD 990 EVO 2TB', size: 2e12, type: 'disk', mountpoint: '', fstype: '', fsUsed: 0, fsSize: 0, children: [
+      { name: 'nvme0n1p2', model: '', size: 5.4e8, type: 'part', mountpoint: '/boot/efi', fstype: 'vfat', fsUsed: 6e6, fsSize: 5.4e8 },
+      { name: 'nvme0n1p3', model: '', size: 1.99e12, type: 'part', mountpoint: '/', fstype: 'ext4', fsUsed: 742e9, fsSize: 1.9e12 }] },
+    { name: 'sda', model: 'WD Red Plus 8TB', size: 8e12, type: 'disk', mountpoint: '', fstype: '', fsUsed: 0, fsSize: 0 }]
+  if (is('GET', /^\/system\/audit$/)) return [
+    { id: 4, ts: now() - 300, user: 'demo', action: 'auth.login', target: '192.168.1.20', result: 'ok', detail: '' },
+    { id: 3, ts: now() - 86400 * 2, user: 'system', action: 'app.update', target: 'jellyfin', result: 'ok', detail: '10.11.2 → 10.11.3' },
+    { id: 2, ts: now() - 86400 * 5, user: 'demo', action: 'app.update', target: 'nextcloud', result: 'rolled_back', detail: 'healthcheck' },
+    { id: 1, ts: now() - 86400 * 9, user: 'demo', action: 'user.create', target: 'mia', result: 'ok', detail: '' }]
+  if (is('GET', /^\/system\/logs$/)) return { log: Array.from({ length: 30 }, (_, i) => `Nov 28 10:${String(i).padStart(2, '0')}:00 aspectra ${qs.get('unit')}[812]: ${logLine().line.slice(25)}`).join('\n') }
+
+  if (is('GET', /^\/users$/)) return users
+  if (is('POST', /^\/users$/)) { const u = { id: users.length + 1, username: body.username, displayName: body.displayName || body.username, role: body.role ?? 'user', createdAt: now() }; users.push(u); return u }
+  if (is('PUT', /^\/users\/(\d+)\/role$/)) { const u = users.find((x) => x.id === +m![1]); if (u) u.role = body.role; return u }
+  if (is('DELETE', /^\/users\/(\d+)$/)) { users.splice(users.findIndex((x) => x.id === +m![1]), 1); return {} }
+
+  if (is('GET', /^\/backups$/)) return { freeBytes: 1.15e12, backups: [
+    { app: 'jellyfin', name: '20261126-030001', version: '10.11.2', createdAt: T0 - 86400 * 2, hasData: false, size: 2.1e5 },
+    { app: 'nextcloud', name: '20261123-030004', version: '32.0.2', createdAt: T0 - 86400 * 5, hasData: true, size: 4.8e9 }] }
+
+  if (is('GET', /^\/docker\/hosts$/)) return remoteHosts
+  if (is('POST', /^\/docker\/hosts$/)) { const h = { id: 'h' + Date.now().toString(16), name: body.name, url: 'https://' + String(body.url).replace(/^https:\/\//, ''), fingerprint: '', addedAt: now(), online: true, version: '28.5.1', containers: 3, running: 3 }; remoteHosts.push(h); return h }
+  if (is('DELETE', /^\/docker\/hosts\/(\w+)$/)) { remoteHosts.splice(remoteHosts.findIndex((h) => h.id === m![1]), 1); return {} }
+  if (host && is('GET', /^\/docker\/info$/)) return { engine: { Version: '28.5.1', ApiVersion: '1.51', Os: 'linux', Arch: 'amd64' }, compose: '' }
+  if (host && is('GET', /^\/docker\/containers$/)) return remoteContainers()
+  if (is('GET', /^\/updates\/aspectra$/)) return selfStatus()
+  if (is('PUT', /^\/updates\/aspectra\/config$/)) return selfStatus()
+  if (is('POST', /^\/updates\/aspectra$/)) return runJob('aspectra-update', 'aspectraos', { fromVersion: selfVersion, toVersion: '0.2.0' }, () => { selfVersion = '0.2.0' })
+  if (is('GET', /^\/docker\/info$/)) return { engine: { Version: '29.9.3', ApiVersion: '1.52', Os: 'linux', Arch: 'amd64' }, compose: '5.8.0' }
+  if (is('GET', /^\/docker\/containers$/)) return containers()
+  if (is('GET', /^\/docker\/containers\/([^/]+)$/)) {
+    const c = [...containers(), ...remoteContainers()].find((x) => x.id === m![1]) ?? containers()[0]
+    return { ...c, imageId: 'sha256:' + '1'.repeat(64), created: new Date((c.created) * 1000).toISOString(), running: c.state === 'running', startedAt: new Date(Date.now() - 86400e3 * 6).toISOString(),
+      exitCode: 0, restartCount: 0, restartPolicy: 'unless-stopped', env: [{ key: 'TZ', value: 'Europe/Berlin', masked: false }, { key: 'DB_PASSWORD', value: '••••••', masked: true }],
+      ports: c.ports.map((x: Any) => `${x.PublicPort}:${x.PrivatePort}/${x.Type}`), networks: { [`${c.project ?? 'bridge'}_default`]: '172.20.0.4' },
+      mounts: [{ type: 'bind', name: '', source: `/var/lib/aspectra/apps/${c.appId ?? 'x'}/data`, destination: '/data', rw: true }], cmd: null, appId: c.appId ?? '', project: c.project ?? '', service: c.service ?? '' }
+  }
+  if (is('GET', /^\/docker\/containers\/[^/]+\/stats$/)) return { cpu: Math.random() * 20, mem: 4.2e8 + Math.random() * 5e7, memLimit: 16e9, netRx: 3.2e8, netTx: 9e7, blkRead: 1.2e9, blkWrite: 4e8 }
+  if (is('GET', /^\/docker\/containers\/[^/]+\/logs$/)) return Array.from({ length: 40 }, (_, i) => logLine(i))
+  if (is('GET', /^\/docker\/images$/)) return images
+  if (is('GET', /^\/docker\/volumes$/)) return [
+    { name: 'aspectra-app-immich_model-cache', driver: 'local', mountpoint: '/var/lib/docker/volumes/aspectra-app-immich_model-cache/_data', createdAt: new Date(T0 * 1000 - 6 * 86400e3).toISOString(), project: 'aspectra-app-immich', usedBy: ['aspectra-app-immich-ml-1'] },
+    { name: 'media-tools_cache', driver: 'local', mountpoint: '/var/lib/docker/volumes/media-tools_cache/_data', createdAt: new Date(T0 * 1000 - 20 * 86400e3).toISOString(), project: 'media-tools', usedBy: [] }]
+  if (is('GET', /^\/docker\/networks$/)) return [
+    { id: 'n1'.padEnd(64, '0'), name: 'bridge', driver: 'bridge', scope: 'local', internal: false, builtin: true, containers: 1, project: '' },
+    { id: 'n2'.padEnd(64, '0'), name: 'aspectra-app-immich_default', driver: 'bridge', scope: 'local', internal: false, builtin: false, containers: 3, project: 'aspectra-app-immich' }]
+  if (is('GET', /^\/docker\/compose$/)) return [
+    { name: 'aspectra-app-immich', workingDir: '/var/lib/aspectra/apps/immich', configFiles: ['/var/lib/aspectra/apps/immich/compose.yml'], containers: 3, running: 3, kind: 'app', appId: 'immich', manageable: true },
+    { name: 'media-tools', workingDir: '/srv/media-tools', configFiles: ['/srv/media-tools/compose.yml'], containers: 1, running: 0, kind: 'external', manageable: false, reason: 'Nicht von aspectraOS verwaltet. Übernehmen, um es hier zu steuern.' }]
+  if (is('POST', /^\/docker\/images\/pull$/)) return runJob('image-pull', body.image ?? 'image')
+  if (is('POST', /^\/updates\/compose\/(.+)$/)) return runJob('compose-update', m![1])
+
+  if (is('GET', /^\/photos\/status$/)) return { configured: true, reachable: true, authorized: true, url: 'http://probe:2283', version: '3.4.1', user: 'demo@aspectra.local', immichInstalled: true }
+  if (is('GET', /^\/photos\/albums$/)) return albums
+  if (is('GET', /^\/photos\/albums\/(.+)$/)) { const i = +m![1].slice(2); return { ...albums[i], assets: assets.slice(i * 9, i * 9 + albums[i].assetCount) } }
+  if (is('GET', /^\/photos\/people$/)) return { people }
+  if (is('GET', /^\/photos\/cities$/)) return cities.map((c) => assets.find((a) => a.exifInfo.city === c))
+  if (is('POST', /^\/photos\/search$/)) {
+    let list = assets
+    if (body.isFavorite) list = list.filter((a) => a.isFavorite)
+    if (body.city) list = list.filter((a) => a.exifInfo.city === body.city)
+    if (body.personIds) list = list.filter((_, i) => i % 3 === +String(body.personIds[0]).slice(1) % 3)
+    if (body.query) list = list.filter((_, i) => i % 4 === 0)
+    const page = body.page ?? 1, size = body.size ?? 150
+    return { assets: { items: list.slice((page - 1) * size, page * size), nextPage: page * size < list.length ? String(page + 1) : null } }
+  }
+
+  if (method !== 'GET') return {}
+  throw new Error('404')
+}
+
+// ---------- install shims ----------
+const realFetch = window.fetch.bind(window)
+window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url
+  if (!url.startsWith('/api')) return realFetch(input, init)
+  const method = (init?.method ?? 'GET').toUpperCase()
+  const body = init?.body ? JSON.parse(String(init.body)) : {}
+  await new Promise((r) => setTimeout(r, 120 + Math.random() * 180))
+  try {
+    return new Response(JSON.stringify(route(method, url.slice(4), body)), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  } catch {
+    return new Response(JSON.stringify({ error: 'Im Demo-Modus nicht verfügbar' }), { status: 404 })
+  }
+}
+;(window as Any).WebSocket = FakeWS
+;(window as Any).EventSource = FakeES
+console.info('[aspectraOS] Design-Vorschau mit Beispieldaten')

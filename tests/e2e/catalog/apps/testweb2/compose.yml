@@ -1,0 +1,15 @@
+name: aspectra-app-testweb2
+services:
+  web:
+    image: localhost:5555/aspectra-test/web:latest
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD}
+      GREETING: ${GREETING}
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+      - named:/named
+    ports:
+      - "18082:80"
+    restart: unless-stopped
+volumes:
+  named: {}

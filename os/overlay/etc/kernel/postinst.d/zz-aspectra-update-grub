@@ -1,0 +1,4 @@
+#!/bin/sh
+# grub-*-bin packages ship no kernel hook; keep grub.cfg current after kernel updates.
+[ -x /usr/sbin/update-grub ] && [ -d /boot/grub ] && exec /usr/sbin/update-grub
+exit 0

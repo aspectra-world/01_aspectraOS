@@ -1,0 +1,20 @@
+manifestVersion: 1
+id: uptime-kuma
+name: Uptime Kuma
+version: "2.0.2"
+tagline: Dienste und Websites überwachen
+description: >-
+  Selbst gehostetes Monitoring für Websites, Dienste und Ports mit Statusseiten
+  und Benachrichtigungen.
+category: tools
+developer: Louis Lam
+website: https://uptime.kuma.pet
+source: https://github.com/louislam/uptime-kuma
+license: MIT
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 3001
+compose: compose.yml
+requires: { memoryMB: 256, diskGB: 1 }
+health: { httpPath: /, timeoutSec: 180 }
+backup: data-dir

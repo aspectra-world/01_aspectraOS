@@ -1,0 +1,384 @@
+[
+ {
+  "manifestVersion": 1,
+  "id": "adguard-home",
+  "name": "AdGuard Home",
+  "version": "0.107.69",
+  "tagline": "Netzwerkweiter Werbe- und Trackingschutz",
+  "description": "DNS-Server mit Filterlisten, Kindersicherung und verschlüsseltem DNS. Belegt Port 53 – nicht gleichzeitig mit Pi-hole nutzbar.",
+  "category": "network",
+  "developer": "AdGuard",
+  "website": "https://adguard.com/adguard-home/overview.html",
+  "source": "https://github.com/AdguardTeam/AdGuardHome",
+  "license": "GPL-3.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": false,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 3000,
+  "path": "",
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 256,
+   "diskGB": 1
+  },
+  "dependencies": null,
+  "conflicts": [
+   "pihole"
+  ],
+  "env": null,
+  "health": {
+   "httpPath": "/",
+   "timeoutSec": 180
+  },
+  "critical": false,
+  "backup": "",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Im Einrichtungsassistenten als Port der Admin-Oberfläche 3000 wählen, sonst ist sie danach nicht erreichbar.",
+  "availability": {
+   "installable": true,
+   "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "home-assistant",
+  "name": "Home Assistant",
+  "version": "2026.11.3",
+  "tagline": "Smart Home lokal steuern und automatisieren",
+  "description": "Open-Source-Hausautomation mit tausenden Integrationen. Läuft im Host-Netzwerk, damit Geräteerkennung (mDNS, SSDP) funktioniert.",
+  "category": "home",
+  "developer": "Open Home Foundation",
+  "website": "https://www.home-assistant.io",
+  "source": "https://github.com/home-assistant/core",
+  "license": "Apache-2.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": true,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 8123,
+  "path": "",
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 1024,
+   "diskGB": 2
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": null,
+  "health": {
+   "httpPath": "/",
+   "timeoutSec": 300
+  },
+  "critical": false,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "",
+  "availability": {
+   "installable": true,
+   "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "immich",
+  "name": "Immich",
+  "version": "3.4.2",
+  "tagline": "Fotos und Videos sichern – deine eigene Fotomediathek",
+  "description": "Selbst gehostete Foto- und Videosicherung mit Smartphone-Apps, Alben, Gesichtserkennung, Orten und intelligenter Suche. Liefert das Backend für aspectra Photos.",
+  "category": "files",
+  "developer": "Immich-Team",
+  "website": "https://immich.app",
+  "source": "https://github.com/immich-app/immich",
+  "license": "AGPL-3.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": true,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 2283,
+  "path": "",
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 4096,
+   "diskGB": 10
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": null,
+  "health": {
+   "httpPath": "/api/server/ping",
+   "timeoutSec": 600
+  },
+  "critical": true,
+  "backup": "data-dir",
+  "changelog": "Immich 3.4.2 – Fehlerbehebungen bei Kamera-Filtern, Videowiedergabe und Integritätsberichten.",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Nach der Installation in Immich ein Administratorkonto anlegen, dann unter Kontoeinstellungen → API-Schlüssel einen Schlüssel erzeugen und in aspectra Photos hinterlegen.",
+  "availability": {
+   "installable": true,
+   "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "jellyfin",
+  "name": "Jellyfin",
+  "version": "10.11.3",
+  "tagline": "Filme, Serien und Musik streamen",
+  "description": "Freier Medienserver: organisiert deine Filme, Serien, Musik und Fotos und streamt sie auf Browser, Smartphone, Smart-TV und Streaming-Geräte.",
+  "category": "media",
+  "developer": "Jellyfin-Projekt",
+  "website": "https://jellyfin.org",
+  "source": "https://github.com/jellyfin/jellyfin",
+  "license": "GPL-2.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": true,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 8096,
+  "path": "",
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 1024,
+   "diskGB": 2
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": null,
+  "health": {
+   "httpPath": "/health",
+   "timeoutSec": 240
+  },
+  "critical": false,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Medien unter /media im Container ablegen (App-Datenordner „media“).",
+  "availability": {
+   "installable": true,
+   "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "nextcloud",
+  "name": "Nextcloud",
+  "version": "32.0.3",
+  "tagline": "Dateien, Kalender und Kontakte in deiner Cloud",
+  "description": "Produktivitätsplattform für Dateien, Kalender, Kontakte und Zusammenarbeit – vollständig auf deinem eigenen Server.",
+  "category": "files",
+  "developer": "Nextcloud GmbH",
+  "website": "https://nextcloud.com",
+  "source": "https://github.com/nextcloud/server",
+  "license": "AGPL-3.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": true,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 8081,
+  "path": "",
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 1024,
+   "diskGB": 5
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": [
+   {
+    "key": "NC_ADMIN_USER",
+    "label": "Administrator-Benutzername",
+    "default": "admin",
+    "required": true,
+    "secret": false,
+    "pattern": "^[a-zA-Z0-9._-]{2,32}$"
+   },
+   {
+    "key": "NC_ADMIN_PASSWORD",
+    "label": "Administrator-Passwort",
+    "default": "",
+    "required": true,
+    "secret": true,
+    "pattern": "^.{10,}$"
+   }
+  ],
+  "health": {
+   "httpPath": "/status.php",
+   "timeoutSec": 600
+  },
+  "critical": true,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "Nextcloud-Updates können nur Hauptversion für Hauptversion erfolgen. Vor dem Update wird eine Datensicherung empfohlen.",
+  "defaultLogin": "",
+  "notes": "",
+  "availability": {
+   "installable": true,
+   "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "pihole",
+  "name": "Pi-hole",
+  "version": "2026.11.0",
+  "tagline": "Werbung und Tracker im ganzen Netzwerk blockieren",
+  "description": "DNS-Server mit Werbe- und Trackerblocker für alle Geräte im Netzwerk. Belegt Port 53 (DNS) – nicht gleichzeitig mit AdGuard Home nutzbar.",
+  "category": "network",
+  "developer": "Pi-hole LLC",
+  "website": "https://pi-hole.net",
+  "source": "https://github.com/pi-hole/pi-hole",
+  "license": "EUPL-1.2",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": false,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 8053,
+  "path": "/admin/",
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 256,
+   "diskGB": 1
+  },
+  "dependencies": null,
+  "conflicts": [
+   "adguard-home"
+  ],
+  "env": [
+   {
+    "key": "PIHOLE_PASSWORD",
+    "label": "Passwort für die Weboberfläche",
+    "default": "",
+    "required": true,
+    "secret": true,
+    "pattern": "^.{8,}$"
+   }
+  ],
+  "health": {
+   "httpPath": "/admin/",
+   "timeoutSec": 180
+  },
+  "critical": false,
+  "backup": "",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Im Router den DNS-Server auf die IP dieses Servers setzen.",
+  "availability": {
+   "installable": true,
+   "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "syncthing",
+  "name": "Syncthing",
+  "version": "2.0",
+  "tagline": "Ordner zwischen Geräten synchronisieren",
+  "description": "Kontinuierliche, verschlüsselte Peer-to-Peer-Dateisynchronisation zwischen deinen Geräten – ohne Cloud-Anbieter.",
+  "category": "files",
+  "developer": "Syncthing Foundation",
+  "website": "https://syncthing.net",
+  "source": "https://github.com/syncthing/syncthing",
+  "license": "MPL-2.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": false,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 8384,
+  "path": "",
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 256,
+   "diskGB": 1
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": null,
+  "health": {
+   "httpPath": "/rest/noauth/health",
+   "timeoutSec": 120
+  },
+  "critical": false,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Beim ersten Öffnen in den Einstellungen ein GUI-Passwort setzen.",
+  "availability": {
+   "installable": true,
+   "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "uptime-kuma",
+  "name": "Uptime Kuma",
+  "version": "2.0.2",
+  "tagline": "Dienste und Websites überwachen",
+  "description": "Selbst gehostetes Monitoring für Websites, Dienste und Ports mit Statusseiten und Benachrichtigungen.",
+  "category": "tools",
+  "developer": "Louis Lam",
+  "website": "https://uptime.kuma.pet",
+  "source": "https://github.com/louislam/uptime-kuma",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": false,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 3001,
+  "path": "",
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 256,
+   "diskGB": 1
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": null,
+  "health": {
+   "httpPath": "/",
+   "timeoutSec": 180
+  },
+  "critical": false,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "",
+  "availability": {
+   "installable": true,
+   "reasons": []
+  }
+ }
+]

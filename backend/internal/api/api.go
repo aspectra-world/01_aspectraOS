@@ -1,0 +1,331 @@
+// Package api wires HTTP routes, middleware (auth, CSRF, roles, security
+// headers) and the live WebSocket channel.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"aspectra.local/aspectrad/internal/apps"
+	"aspectra.local/aspectrad/internal/audit"
+	"aspectra.local/aspectrad/internal/auth"
+	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/hub"
+	"aspectra.local/aspectrad/internal/jobs"
+	"aspectra.local/aspectrad/internal/photos"
+	"aspectra.local/aspectrad/internal/remotes"
+	"aspectra.local/aspectrad/internal/selfupdate"
+	"aspectra.local/aspectrad/internal/store"
+	"aspectra.local/aspectrad/internal/system"
+	"aspectra.local/aspectrad/internal/updates"
+)
+
+type Server struct {
+	Store   *store.Store
+	Auth    *auth.Service
+	Audit   *audit.Log
+	Hub     *hub.Hub
+	Docker  *docker.Client
+	Host    *system.Host
+	Sampler *system.Sampler
+	Apps    *apps.Manager
+	Jobs    *jobs.Manager
+	Updates *updates.Service
+	Self    *selfupdate.Service
+	Remotes *remotes.Registry
+	Photos  *photos.Service
+	Static  fs.FS // built frontend (may be nil in development)
+
+	setupMu sync.Mutex
+}
+
+type handler func(w http.ResponseWriter, r *http.Request, s *auth.Session) error
+
+// HTTPError carries a status code to the client.
+type HTTPError struct {
+	Code int
+	Msg  string
+}
+
+func (e *HTTPError) Error() string { return e.Msg }
+
+func bad(msg string) error      { return &HTTPError{http.StatusBadRequest, msg} }
+func notFound(msg string) error { return &HTTPError{http.StatusNotFound, msg} }
+func conflict(msg string) error { return &HTTPError{http.StatusConflict, msg} }
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func ok(w http.ResponseWriter, v any) error { writeJSON(w, http.StatusOK, v); return nil }
+
+func decode(r *http.Request, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return bad("Ungültige Anfrage: " + err.Error())
+	}
+	return nil
+}
+
+func (s *Server) wrap(h handler, needAuth, needAdmin bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var sess *auth.Session
+		if needAuth {
+			sess = s.Auth.Lookup(r)
+			if sess == nil {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Nicht angemeldet"})
+				return
+			}
+			if !auth.CheckCSRF(r, sess) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "CSRF-Prüfung fehlgeschlagen – Seite neu laden"})
+				return
+			}
+			if needAdmin && !sess.User.IsAdmin() {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Nur für Administratoren"})
+				return
+			}
+			r = r.WithContext(auth.WithSession(r.Context(), sess))
+		}
+		if err := h(w, r, sess); err != nil {
+			code := http.StatusInternalServerError
+			var he *HTTPError
+			var busy jobs.ErrBusy
+			var de *docker.APIError
+			switch {
+			case errors.As(err, &he):
+				code = he.Code
+			case errors.As(err, &busy):
+				code = http.StatusConflict
+			case errors.Is(err, system.ErrUnavailable):
+				code = http.StatusNotImplemented
+			case errors.Is(err, apps.ErrNeedsAck):
+				code = http.StatusPreconditionRequired
+			case errors.As(err, &de):
+				code = de.Status
+				if code < 400 {
+					code = http.StatusBadGateway
+				}
+			}
+			if code >= 500 {
+				slog.Error("request failed", "path", r.URL.Path, "err", err)
+			}
+			writeJSON(w, code, map[string]string{"error": audit.Scrub(err.Error())})
+		}
+	}
+}
+
+func user(s *auth.Session) string {
+	if s == nil {
+		return "anonymous"
+	}
+	return s.User.Username
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if h.Get("Content-Security-Policy") == "" {
+			h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	pub := func(p string, h handler) { mux.HandleFunc(p, s.wrap(h, false, false)) }
+	usr := func(p string, h handler) { mux.HandleFunc(p, s.wrap(h, true, false)) }
+	adm := func(p string, h handler) { mux.HandleFunc(p, s.wrap(h, true, true)) }
+
+	// setup & auth
+	pub("GET /api/setup", s.setupStatus)
+	pub("POST /api/setup", s.setup)
+	pub("POST /api/auth/login", s.login)
+	usr("POST /api/auth/logout", s.logout)
+	usr("GET /api/auth/me", s.me)
+	usr("POST /api/auth/password", s.changePassword)
+	adm("GET /api/users", s.listUsers)
+	adm("POST /api/users", s.createUser)
+	adm("DELETE /api/users/{id}", s.deleteUser)
+	adm("PUT /api/users/{id}/role", s.setRole)
+	adm("PUT /api/users/{id}/password", s.resetPassword)
+
+	// system
+	usr("GET /api/system/info", s.systemInfo)
+	usr("GET /api/system/stats", s.systemStats)
+	adm("GET /api/system/disks", s.disks)
+	adm("GET /api/system/network", s.getNetwork)
+	adm("PUT /api/system/network", s.putNetwork)
+	adm("PUT /api/system/hostname", s.putHostname)
+	adm("POST /api/system/power", s.power)
+	adm("GET /api/system/logs", s.journal)
+	adm("GET /api/system/audit", s.auditLog)
+	usr("GET /api/notifications", s.notifications)
+	usr("POST /api/notifications/read", s.readNotifications)
+
+	// apps
+	usr("GET /api/apps", s.listApps)
+	usr("GET /api/apps/{id}", s.getApp)
+	usr("GET /api/apps/{id}/icon", s.appIcon)
+	usr("GET /api/apps/{id}/screenshots/{n}", s.appScreenshot)
+	adm("POST /api/apps/{id}/install", s.installApp)
+	adm("POST /api/apps/{id}/uninstall", s.uninstallApp)
+	adm("POST /api/apps/{id}/action/{action}", s.appAction)
+	adm("PUT /api/apps/{id}/autoupdate", s.appAutoUpdate)
+	adm("GET /api/backups", s.listBackups)
+	adm("DELETE /api/backups/{app}/{name}", s.deleteBackup)
+
+	// jobs & updates
+	usr("GET /api/jobs", s.listJobs)
+	usr("GET /api/jobs/{id}", s.getJob)
+	adm("GET /api/jobs/{id}/log", s.jobLog)
+	usr("GET /api/updates", s.getUpdates)
+	adm("POST /api/updates/check", s.checkUpdates)
+	adm("GET /api/updates/settings", s.getUpdateSettings)
+	adm("PUT /api/updates/settings", s.putUpdateSettings)
+	adm("POST /api/updates/apps/{id}", s.updateApp)
+	adm("POST /api/updates/apps", s.updateAllApps)
+	adm("POST /api/updates/docker", s.updateDocker)
+	adm("POST /api/updates/system", s.updateSystem)
+	adm("POST /api/updates/compose/{name}", s.updateComposeProject)
+	adm("GET /api/updates/aspectra", s.selfStatus)
+	adm("PUT /api/updates/aspectra/config", s.selfConfig)
+	adm("POST /api/updates/aspectra", s.selfApply)
+
+	// docker
+	adm("GET /api/docker/hosts", s.dockerHosts)
+	adm("POST /api/docker/hosts", s.addDockerHost)
+	adm("DELETE /api/docker/hosts/{id}", s.removeDockerHost)
+	adm("GET /api/docker/info", s.dockerInfo)
+	adm("GET /api/docker/containers", s.containers)
+	adm("GET /api/docker/containers/{id}", s.container)
+	adm("GET /api/docker/containers/{id}/stats", s.containerStats)
+	adm("GET /api/docker/containers/{id}/logs", s.containerLogs)
+	adm("POST /api/docker/containers/{id}/action/{action}", s.containerAction)
+	adm("DELETE /api/docker/containers/{id}", s.removeContainer)
+	adm("GET /api/docker/images", s.images)
+	adm("POST /api/docker/images/pull", s.pullImage)
+	adm("DELETE /api/docker/images/{id}", s.removeImage)
+	adm("GET /api/docker/volumes", s.volumes)
+	adm("POST /api/docker/volumes", s.createVolume)
+	adm("DELETE /api/docker/volumes/{name}", s.removeVolume)
+	adm("GET /api/docker/networks", s.networks)
+	adm("POST /api/docker/networks", s.createNetwork)
+	adm("DELETE /api/docker/networks/{id}", s.removeNetwork)
+	adm("GET /api/docker/compose", s.composeProjects)
+	adm("POST /api/docker/compose/{name}/adopt", s.adoptCompose)
+	adm("POST /api/docker/compose/{name}/release", s.releaseCompose)
+	adm("POST /api/docker/compose/{name}/action/{action}", s.composeAction)
+
+	// photos
+	usr("GET /api/photos/status", s.photosStatus)
+	adm("PUT /api/photos/config", s.photosConfig)
+	adm("DELETE /api/photos/config", s.photosDisconnect)
+	usr("POST /api/photos/search", s.photosSearch)
+	usr("GET /api/photos/albums", s.photosAlbums)
+	usr("GET /api/photos/albums/{id}", s.photosAlbum)
+	usr("GET /api/photos/people", s.photosPeople)
+	usr("GET /api/photos/cities", s.photosCities)
+	usr("GET /api/photos/assets/{id}", s.photosAsset)
+	usr("GET /api/photos/media/{kind}/{id}", s.photosMedia)
+
+	mux.HandleFunc("GET /api/ws", s.ws)
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]string{"status": "ok", "version": s.Host.Version})
+	})
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Unbekannter Endpunkt"})
+	})
+	if s.Static != nil {
+		mux.Handle("/", spa(s.Static))
+	}
+	return securityHeaders(mux)
+}
+
+// spa serves the built frontend and falls back to index.html for client routes.
+func spa(static fs.FS) http.Handler {
+	files := http.FileServer(http.FS(static))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/")
+		if p != "" {
+			if f, err := static.Open(p); err == nil {
+				f.Close()
+				if strings.HasPrefix(p, "assets/") {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		b, err := fs.ReadFile(static, "index.html")
+		if err != nil {
+			http.Error(w, "Frontend nicht gebaut", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(b)
+	})
+}
+
+// ws streams hub events to an authenticated browser.
+func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
+	sess := s.Auth.Lookup(r)
+	if sess == nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	c, err := websocket.Accept(w, r, nil) // default: same-origin check
+	if err != nil {
+		return
+	}
+	defer c.CloseNow()
+	ctx := c.CloseRead(r.Context())
+	ch, unsub := s.Hub.Subscribe()
+	defer unsub()
+	send := func(b []byte) error {
+		wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return c.Write(wctx, websocket.MessageText, b)
+	}
+	init, _ := json.Marshal(hub.Event{Type: "hello", Data: map[string]any{"stats": s.Sampler.Last(), "jobs": s.Jobs.Active()}})
+	if send(init) != nil {
+		return
+	}
+	// re-validate the session periodically so logouts/password changes end the stream
+	check := time.NewTicker(30 * time.Second)
+	defer check.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-check.C:
+			if s.Auth.Lookup(r) == nil {
+				c.Close(websocket.StatusPolicyViolation, "session ended")
+				return
+			}
+		case b := <-ch:
+			if send(b) != nil {
+				return
+			}
+		}
+	}
+}

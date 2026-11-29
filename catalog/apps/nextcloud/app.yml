@@ -1,0 +1,37 @@
+manifestVersion: 1
+id: nextcloud
+name: Nextcloud
+version: "32.0.3"
+tagline: Dateien, Kalender und Kontakte in deiner Cloud
+description: >-
+  Produktivitätsplattform für Dateien, Kalender, Kontakte und Zusammenarbeit –
+  vollständig auf deinem eigenen Server.
+category: files
+developer: Nextcloud GmbH
+website: https://nextcloud.com
+source: https://github.com/nextcloud/server
+license: AGPL-3.0
+icon: icon.svg
+featured: true
+architectures: [amd64, arm64]
+port: 8081
+compose: compose.yml
+requires: { memoryMB: 1024, diskGB: 5 }
+env:
+  - key: NC_ADMIN_USER
+    label: Administrator-Benutzername
+    default: admin
+    required: true
+    pattern: "^[a-zA-Z0-9._-]{2,32}$"
+  - key: NC_ADMIN_PASSWORD
+    label: Administrator-Passwort
+    required: true
+    secret: true
+    pattern: "^.{10,}$"
+secrets:
+  - { key: DB_PASSWORD, length: 32 }
+  - { key: DB_ROOT_PASSWORD, length: 32 }
+health: { httpPath: /status.php, timeoutSec: 600 }
+critical: true
+backup: data-dir
+updateNotice: Nextcloud-Updates können nur Hauptversion für Hauptversion erfolgen. Vor dem Update wird eine Datensicherung empfohlen.

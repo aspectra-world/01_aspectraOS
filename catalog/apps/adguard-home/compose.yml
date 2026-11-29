@@ -1,0 +1,12 @@
+name: aspectra-app-adguard-home
+services:
+  adguard:
+    image: adguard/adguardhome:v0.107.69
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "3000:3000/tcp"
+    volumes:
+      - ${APP_DATA_DIR}/work:/opt/adguardhome/work
+      - ${APP_DATA_DIR}/conf:/opt/adguardhome/conf
+    restart: unless-stopped

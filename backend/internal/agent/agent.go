@@ -1,0 +1,276 @@
+// Package agent is aspectra-agent: it makes the Docker engine of another host
+// manageable from aspectraOS without exposing the Docker socket.
+//
+// The agent is a filtering reverse proxy in front of the local Docker socket:
+//   - HTTPS only (TLS 1.3, self-signed certificate pinned by aspectraOS),
+//   - every request needs the agent's bearer token,
+//   - only an allowlist of read-only endpoints plus start/stop/restart is
+//     forwarded; exec, create, build, pull, delete, volumes binds … are refused.
+package agent
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+const KeyPrefix = "aak1_"
+
+// ---------- connection key ----------
+
+// EncodeKey bundles token and certificate fingerprint into the one string the
+// user copies into aspectraOS.
+func EncodeKey(token, fingerprint string) string {
+	return KeyPrefix + base64.RawURLEncoding.EncodeToString([]byte(token+"."+fingerprint))
+}
+
+func DecodeKey(key string) (token, fingerprint string, err error) {
+	key = strings.TrimSpace(key)
+	if !strings.HasPrefix(key, KeyPrefix) {
+		return "", "", errors.New("Verbindungsschlüssel muss mit " + KeyPrefix + " beginnen")
+	}
+	b, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(key, KeyPrefix))
+	if err != nil {
+		return "", "", errors.New("Verbindungsschlüssel ist beschädigt")
+	}
+	token, fingerprint, ok := strings.Cut(string(b), ".")
+	if !ok || !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(token) || !regexp.MustCompile(`^[a-f0-9]{64}$`).MatchString(fingerprint) {
+		return "", "", errors.New("Verbindungsschlüssel ist unvollständig")
+	}
+	return token, fingerprint, nil
+}
+
+// ---------- identity (token + certificate) ----------
+
+type Identity struct {
+	Token       string
+	Fingerprint string
+	Cert        tls.Certificate
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// LoadIdentity reads or creates token and certificate in dir.
+func LoadIdentity(dir string) (*Identity, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	tokPath := filepath.Join(dir, "token")
+	tok, err := os.ReadFile(tokPath)
+	if err != nil {
+		tok = []byte(randomHex(32))
+		if err := os.WriteFile(tokPath, tok, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	if _, err := os.Stat(certPath); err != nil {
+		if err := newCert(certPath, keyPath); err != nil {
+			return nil, err
+		}
+	}
+	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256Hex(cert.Certificate[0])
+	return &Identity{Token: strings.TrimSpace(string(tok)), Fingerprint: sum, Cert: cert}, nil
+}
+
+// RotateToken replaces the token; existing aspectraOS connections stop working.
+func RotateToken(dir string) error {
+	return os.WriteFile(filepath.Join(dir, "token"), []byte(randomHex(32)), 0o600)
+}
+
+func newCert(certPath, keyPath string) error {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return err
+	}
+	host, _ := os.Hostname()
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(time.Now().UnixNano()),
+		Subject:      pkix.Name{CommonName: "aspectra-agent " + host},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().AddDate(20, 0, 0),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:     []string{"aspectra-agent"},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		return err
+	}
+	kb, _ := x509.MarshalECPrivateKey(key)
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb}), 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
+}
+
+// ---------- allowlist ----------
+
+type rule struct {
+	method string
+	path   *regexp.Regexp
+	query  map[string]bool // nil = any query parameter (read-only endpoints)
+}
+
+var id = `[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}`
+
+var rules = []rule{
+	{"GET", regexp.MustCompile(`^/_ping$`), nil},
+	{"GET", regexp.MustCompile(`^/version$`), nil},
+	{"GET", regexp.MustCompile(`^/info$`), nil},
+	{"GET", regexp.MustCompile(`^/containers/json$`), nil},
+	{"GET", regexp.MustCompile(`^/containers/` + id + `/json$`), nil},
+	{"GET", regexp.MustCompile(`^/containers/` + id + `/stats$`), nil},
+	{"GET", regexp.MustCompile(`^/containers/` + id + `/logs$`), nil},
+	{"GET", regexp.MustCompile(`^/images/json$`), nil},
+	{"GET", regexp.MustCompile(`^/volumes$`), nil},
+	{"GET", regexp.MustCompile(`^/networks$`), nil},
+	{"POST", regexp.MustCompile(`^/containers/` + id + `/(start|stop|restart)$`), map[string]bool{"t": true}},
+}
+
+var versionPrefix = regexp.MustCompile(`^/v1\.\d{1,3}(/.*)$`)
+
+// Allowed reports whether a request may be forwarded to the Docker engine.
+func Allowed(method, path string, q url.Values) bool {
+	if m := versionPrefix.FindStringSubmatch(path); m != nil {
+		path = m[1]
+	}
+	if strings.Contains(path, "..") || strings.Contains(path, "//") {
+		return false
+	}
+	for _, r := range rules {
+		if r.method != method || !r.path.MatchString(path) {
+			continue
+		}
+		if r.query != nil {
+			for k := range q {
+				if !r.query[k] {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// ---------- server ----------
+
+type Server struct {
+	Socket string
+	Token  func() string // re-read so a rotated token applies without restart
+	Log    *slog.Logger
+
+	mu    sync.Mutex
+	fails map[string][]time.Time
+}
+
+const (
+	maxFails   = 10
+	failWindow = 10 * time.Minute
+)
+
+func (s *Server) limited(ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cut := time.Now().Add(-failWindow)
+	l := s.fails[ip][:0]
+	for _, t := range s.fails[ip] {
+		if t.After(cut) {
+			l = append(l, t)
+		}
+	}
+	s.fails[ip] = l
+	return len(l) >= maxFails
+}
+
+func (s *Server) fail(ip string) {
+	s.mu.Lock()
+	s.fails[ip] = append(s.fails[ip], time.Now())
+	s.mu.Unlock()
+}
+
+func (s *Server) Handler() http.Handler {
+	s.fails = map[string][]time.Time{}
+	proxy := &httputil.ReverseProxy{
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", s.Socket)
+		}},
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", "docker", "docker"
+			r.Out.Header = http.Header{"User-Agent": {"aspectra-agent"}}
+			r.Out.Body, r.Out.ContentLength = http.NoBody, 0
+		},
+		FlushInterval: -1, // log streams
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			s.Log.Warn("docker unreachable", "err", err)
+			writeErr(w, http.StatusBadGateway, "Docker auf diesem Host nicht erreichbar")
+		},
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if s.limited(ip) {
+			writeErr(w, http.StatusTooManyRequests, "zu viele fehlgeschlagene Anmeldungen")
+			return
+		}
+		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if subtle.ConstantTimeCompare([]byte(got), []byte(s.Token())) != 1 {
+			s.fail(ip)
+			s.Log.Warn("rejected: bad token", "ip", ip)
+			writeErr(w, http.StatusUnauthorized, "ungültiger Token")
+			return
+		}
+		if !Allowed(r.Method, r.URL.Path, r.URL.Query()) {
+			s.Log.Warn("rejected: not allowed", "ip", ip, "method", r.Method, "path", r.URL.Path)
+			writeErr(w, http.StatusForbidden, "vom aspectra-agent nicht erlaubt")
+			return
+		}
+		if r.Method != http.MethodGet {
+			s.Log.Info("action", "ip", ip, "method", r.Method, "path", r.URL.Path)
+		}
+		proxy.ServeHTTP(w, r)
+	})
+}
+
+func writeErr(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	fmt.Fprintf(w, `{"message":%q}`, msg)
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}

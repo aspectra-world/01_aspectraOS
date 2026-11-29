@@ -1,0 +1,47 @@
+# Publishes an aspectraOS release when a tag like v0.2.0 is pushed:
+#   - signed update package (installed devices update themselves from it)
+#   - installable ISO + SHA-256
+#   - aspectra-agent image on ghcr.io
+# Needs the repository secret ASPECTRA_SIGNING_KEY (content of .secrets/update.key).
+name: release
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version from tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Check signing key
+        env: { ASPECTRA_SIGNING_KEY: "${{ secrets.ASPECTRA_SIGNING_KEY }}" }
+        run: test -n "$ASPECTRA_SIGNING_KEY" || { echo "::error::Secret ASPECTRA_SIGNING_KEY fehlt"; exit 1; }
+      - name: Tests
+        run: make test
+      - name: Signed update package
+        env: { ASPECTRA_SIGNING_KEY: "${{ secrets.ASPECTRA_SIGNING_KEY }}" }
+        run: make release VERSION="$VERSION"
+      - name: ISO
+        run: make iso VERSION="$VERSION"
+      - name: GitHub release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## "v" " {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "aspectraOS $VERSION" > notes.md
+          PRE=""; case "$VERSION" in *-*) PRE="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" $PRE --title "aspectraOS $VERSION" --notes-file notes.md \
+            release/aspectraos-update-amd64.tar.gz release/aspectraos-update-amd64.tar.gz.sig \
+            release/aspectraOS.iso release/aspectraOS.iso.sha256
+      - name: aspectra-agent image
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          IMG=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/aspectra-agent
+          docker build -f agent/Dockerfile --build-arg VERSION="$VERSION" -t "$IMG:$VERSION" -t "$IMG:latest" backend
+          docker push "$IMG:$VERSION" && docker push "$IMG:latest"

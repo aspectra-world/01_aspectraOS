@@ -1,0 +1,99 @@
+# aspectraOS
+
+Ein installierbares Home-Server-Betriebssystem auf Basis von Debian 13. Nach der
+Installation wird es ausschließlich über den Browser eines anderen Geräts bedient:
+Apps aus dem App Store installieren, Docker verwalten, Fotos ansehen (über Immich),
+Updates einspielen und das System konfigurieren.
+
+## Installation
+
+1. **ISO auf USB-Stick schreiben** (z. B. mit balenaEtcher oder `dd`) oder in
+   Proxmox/QEMU/VMware als CD-Laufwerk einbinden.
+   Datei: `release/aspectraOS.iso`, Prüfsumme: `release/aspectraOS.iso.sha256`.
+2. **Booten.** UEFI und Legacy-BIOS werden unterstützt. *Secure Boot muss deaktiviert sein.*
+3. Im Menü **„aspectraOS installieren“** wählen. Der Installer fragt nach
+   - dem Ziellaufwerk (wird vollständig gelöscht, ≥ 16 GB empfohlen),
+   - dem Hostnamen (Standard `aspectra`),
+   - optional einem Notfall-Passwort für die lokale Konsole (Benutzer `aspectra`).
+4. Nach „Installation abgeschlossen“ das Installationsmedium entfernen und neu starten.
+
+**VM-Empfehlung:** 2+ vCPU, 4 GB RAM (Immich: 6 GB+), 32 GB Disk, Netzwerk im Bridge-Modus,
+Firmware UEFI (OVMF) oder SeaBIOS. In Proxmox: Maschinentyp q35, Disk VirtIO-SCSI oder VirtIO-Block.
+
+## Erster Start
+
+1. Nach dem Booten zeigt die lokale Konsole die Adresse an, z. B.
+   `Weboberfläche: http://192.168.1.50/` bzw. `http://aspectra.local/`.
+2. Diese Adresse im Browser eines anderen Geräts öffnen.
+3. **Einrichtung starten** → Administratorkonto anlegen (Passwort ≥ 10 Zeichen).
+4. Fertig: Im App Store Apps installieren, unter *Einstellungen → Netzwerk* bei Bedarf
+   eine statische IP setzen.
+
+Für **aspectra Photos** zuerst Immich installieren, in Immich ein Konto anlegen,
+unter *Kontoeinstellungen → API-Schlüssel* einen Schlüssel erzeugen und in aspectra Photos
+eintragen. Der Schlüssel bleibt auf dem Server.
+
+## Updates von aspectraOS
+
+Installierte Systeme holen neue Versionen aus den GitHub-Releases von
+[aspectra-world/01_aspectraOS](https://github.com/aspectra-world/01_aspectraOS):
+*Updates → aspectraOS → Aktualisieren*. Pakete sind signiert, ein fehlgeschlagenes Update wird
+automatisch zurückgerollt. Veröffentlichen: siehe [docs/RELEASING.md](docs/RELEASING.md).
+
+## Weitere Docker-Hosts
+
+Mit dem `aspectra-agent` erscheinen Container anderer Rechner im Docker-Bereich
+(ansehen, Logs, starten/stoppen). Einrichtung: [docs/AGENT.md](docs/AGENT.md).
+
+## Bauen (reproduzierbar, nur Docker nötig)
+
+```bash
+make iso VERSION=0.2.0
+```
+
+Erzeugt `release/aspectraOS.iso` und `release/aspectraOS.iso.sha256`. Alle Werkzeuge
+(Node, Go, Debian-Rootfs, grub, xorriso) laufen in Containern; auf dem Host wird nichts
+installiert. Auf Apple-Silicon-Macs wird das amd64-Rootfs per Emulation gebaut.
+
+| Befehl | Zweck |
+|---|---|
+| `make preview` | Design-Vorschau als eine HTML-Datei mit Beispieldaten: `preview/aspectraOS-preview.html` (kein Server, keine ISO) |
+| `make release VERSION=x.y.z` | Signiertes Update-Paket für GitHub-Releases (`release/aspectraos-update-amd64.tar.gz`) |
+| `make agent` | aspectra-agent-Image bauen |
+| `python3 tests/agent/run.py` | Agent-Ende-zu-Ende-Test gegen die lokale Docker-Engine (`make dev` + `make agent`) |
+| `make dev` | Entwicklungsumgebung: Backend :8080, Vite :5180 (Daten in `.dev-data/`) |
+| `make test` | Go vet/Tests + TypeScript-Prüfung |
+| `python3 tests/e2e/run.py` | App-Lebenszyklus & Update-Abnahmetests (lokale Registry) |
+| `make iso-test` | ISO in QEMU booten, installieren und testen (`tests/qemu/out/report.txt`) |
+| `make clean` | Build-Zwischenstände, Builder-Images und ISO-Cache entfernen |
+| `make clean-all` | zusätzlich Go/Node-Caches (Docker-Volumes) und Dev-Daten löschen |
+
+Verwendete Docker-Volumes: `aspectra-gocache`, `aspectra-node-modules`, `aspectra-iso-cache`.
+Images: `aspectra-rootfs:<version>`, `aspectra-iso-builder`, `aspectra-dev-backend`,
+`aspectra-qemu-test`. Alles davon entfernt `make clean-all` bzw.
+`docker image rm aspectra-rootfs:0.1.0 aspectra-qemu-test`.
+
+### Design ändern ohne ISO
+
+Für Änderungen an der Oberfläche muss keine ISO gebaut werden:
+
+- `make preview` → `preview/aspectraOS-preview.html` per Doppelklick öffnen. Läuft komplett im
+  Browser mit Beispieldaten (installierte Apps, Updates, Fotos, Docker-Container); Klicks wie
+  „Installieren“ oder „Aktualisieren“ werden simuliert. Die Demo-Daten stehen in
+  `frontend/src/demo/` und sind im echten Build nicht enthalten.
+- `make dev` → http://localhost:5180 mit Live-Reload gegen das Entwicklungs-Backend.
+- Erst wenn das Design passt: `make iso`.
+
+## Dokumentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) – Aufbau, Sicherheit, Update-Strategie
+- [docs/TESTING.md](docs/TESTING.md) – was getestet wurde und wie
+- [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) – bekannte Einschränkungen
+- [docs/RELEASING.md](docs/RELEASING.md) – Releases, Signaturschlüssel, Selbst-Update
+- [docs/AGENT.md](docs/AGENT.md) – aspectra-agent für weitere Docker-Hosts
+- [CHANGELOG.md](CHANGELOG.md)
+
+## Lizenz der Apps
+
+Der App-Katalog verweist nur auf die offiziellen Images der jeweiligen Projekte; deren
+Lizenzen stehen in der App-Detailansicht. aspectraOS enthält keinen Code von umbrelOS.

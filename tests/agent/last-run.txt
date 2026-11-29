@@ -1,0 +1,28 @@
+PASS Agent erzeugt Verbindungsschlüssel
+PASS Agent-Log zeigt den Schlüssel
+PASS Falsches Zertifikat (Pin) wird abgelehnt
+PASS Falscher Token wird abgelehnt
+PASS Host mit gültigem Schlüssel eingebunden
+PASS Hostliste ohne Token
+PASS Container des Hosts werden gelistet
+PASS Container-Details über den Agent
+PASS Docker-Version des Hosts
+PASS Logs über den Agent
+PASS Ressourcen über den Agent
+PASS images über den Agent
+PASS volumes über den Agent
+PASS networks über den Agent
+PASS Container auf dem Host stoppen
+PASS Container auf dem Host starten
+PASS Löschen auf eingebundenem Host wird verweigert
+PASS Image-Pull auf eingebundenem Host wird verweigert
+PASS Agent erzwingt TLS 1.3 (TLS 1.2 abgelehnt)
+PASS Agent: ohne Token 401
+PASS Agent: exec/create verboten (403)
+PASS Agent: Dateien aus Container lesen verboten (403)
+PASS Nach Token-Wechsel ist der alte Zugang ungültig
+PASS Entfernen ohne korrekte Bestätigung abgelehnt
+PASS Host entfernt
+PASS Aktionen im Audit-Log
+
+26/26 checks passed

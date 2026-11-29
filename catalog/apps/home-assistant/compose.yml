@@ -1,0 +1,12 @@
+name: aspectra-app-home-assistant
+services:
+  homeassistant:
+    image: homeassistant/home-assistant:2026.11.3
+    network_mode: host
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ${APP_DATA_DIR}/config:/config
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro
+    restart: unless-stopped

@@ -1,0 +1,21 @@
+manifestVersion: 1
+id: adguard-home
+name: AdGuard Home
+version: "0.107.69"
+tagline: Netzwerkweiter Werbe- und Trackingschutz
+description: >-
+  DNS-Server mit Filterlisten, Kindersicherung und verschlüsseltem DNS. Belegt
+  Port 53 – nicht gleichzeitig mit Pi-hole nutzbar.
+category: network
+developer: AdGuard
+website: https://adguard.com/adguard-home/overview.html
+source: https://github.com/AdguardTeam/AdGuardHome
+license: GPL-3.0
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 3000
+compose: compose.yml
+conflicts: [pihole]
+requires: { memoryMB: 256, diskGB: 1 }
+health: { httpPath: /, timeoutSec: 180 }
+notes: Im Einrichtungsassistenten als Port der Admin-Oberfläche 3000 wählen, sonst ist sie danach nicht erreichbar.

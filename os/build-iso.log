@@ -1,0 +1,126 @@
+docker run --rm -v "/Users/robin/Documents/aspectraOS/frontend:/app" -v aspectra-node-modules:/app/node_modules -w /app node:22-alpine sh -c 'npm ci --no-audit --no-fund && npx tsc -b && npx vite build'
+
+added 48 packages in 4s
+npm notice
+npm notice New major version of npm available! 10.9.9 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 2594 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                       0.54 kB │ gzip:   0.33 kB
+dist/assets/index-aj4E9ghx.css       48.33 kB │ gzip:   9.24 kB
+dist/assets/arrow-left-nd92c-jg.js    0.19 kB │ gzip:   0.17 kB
+dist/assets/users-mWz704Fk.js         0.33 kB │ gzip:   0.24 kB
+dist/assets/square-ZKQHsv53.js        0.34 kB │ gzip:   0.26 kB
+dist/assets/search-CaSs9-bx.js        0.36 kB │ gzip:   0.26 kB
+dist/assets/trash-DkiSJYlX.js         0.37 kB │ gzip:   0.24 kB
+dist/assets/file-down-CYbhZ42i.js     0.38 kB │ gzip:   0.26 kB
+dist/assets/AppStore-D8YijO4H.js     12.38 kB │ gzip:   4.21 kB
+dist/assets/Photos-B4CscMxd.js       16.81 kB │ gzip:   5.54 kB
+dist/assets/Docker-BXLgsldT.js       17.96 kB │ gzip:   5.02 kB
+dist/assets/Updates-DM5qDps0.js      18.27 kB │ gzip:   5.56 kB
+dist/assets/Settings-D6j5Jpm5.js     20.21 kB │ gzip:   6.06 kB
+dist/assets/index-ClhRqfQH.js       406.36 kB │ gzip: 130.93 kB
+
+✓ built in 243ms
+rm -rf backend/internal/web/dist && mkdir -p backend/internal/web/dist && cp -R frontend/dist/. backend/internal/web/dist/ && touch backend/internal/web/dist/.keep
+docker run --rm -v "/Users/robin/Documents/aspectraOS/backend:/src" -v aspectra-gocache:/go -w /src golang:1-trixie sh -c 'CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.Version=0.1.0" -o /src/bin/aspectrad-amd64 ./cmd/aspectrad'
+./os/build-iso.sh 0.1.0
+» Rootfs bauen (linux/amd64)
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from rootfs.Dockerfile
+#1 transferring dockerfile: 2.90kB done
+#1 WARN: FromPlatformFlagConstDisallowed: FROM --platform flag should not use constant value "linux/amd64" (line 4)
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/debian:trixie
+#2 DONE 0.7s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/8] FROM docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+#4 resolve docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 13.47MB 0.1s done
+#5 DONE 0.1s
+
+#6 [2/8] RUN sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' /etc/apt/sources.list.d/debian.sources  && apt-get update  && apt-get install -y --no-install-recommends       systemd systemd-sysv systemd-resolved systemd-timesyncd dbus udev kmod       linux-image-amd64 initramfs-tools live-boot live-boot-initramfs-tools       grub-pc-bin grub-efi-amd64-bin grub2-common efibootmgr       firmware-linux-free firmware-realtek firmware-bnx2       e2fsprogs dosfstools gdisk parted squashfs-tools util-linux fdisk       whiptail ca-certificates curl gnupg apt-transport-https       iproute2 iputils-ping netbase nftables iptables       avahi-daemon libnss-mdns       qemu-guest-agent       sudo less nano procps psmisc lsof eject coreutils  && apt-get clean && rm -rf /var/lib/apt/lists/*
+#6 CACHED
+
+#7 [3/8] RUN install -m 0755 -d /etc/apt/keyrings  && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc  && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable" > /etc/apt/sources.list.d/docker.list  && apt-get update  && apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin  && apt-mark hold docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin  && apt-get clean && rm -rf /var/lib/apt/lists/*
+#7 CACHED
+
+#8 [4/8] COPY os/overlay/ /
+#8 CACHED
+
+#9 [5/8] COPY backend/bin/aspectrad-amd64 /opt/aspectra/bin/aspectrad
+#9 DONE 0.0s
+
+#10 [6/8] COPY catalog/ /opt/aspectra/catalog/
+#10 DONE 0.0s
+
+#11 [7/8] COPY README.md /opt/aspectra/README
+#11 DONE 0.0s
+
+#12 [8/8] RUN set -e  && echo "ASPECTRA_VERSION=0.1.0" > /etc/aspectra-release  && echo "aspectra" > /etc/hostname  && sed -i "s/^PRETTY_NAME=.*/PRETTY_NAME=\"aspectraOS 0.1.0 (Debian 13)\"/" /usr/lib/os-release  && chmod 0755 /opt/aspectra/bin/aspectrad /usr/sbin/aspectra-install  && useradd -m -s /bin/bash -G sudo,docker aspectra && passwd -l aspectra && passwd -l root  && systemctl enable systemd-networkd systemd-resolved systemd-timesyncd avahi-daemon docker containerd aspectrad aspectra-installer  && (systemctl disable apt-daily.timer apt-daily-upgrade.timer || true)  && mkdir -p /var/lib/aspectra && chmod 0700 /var/lib/aspectra  && update-initramfs -u -k all  && rm -rf /var/log/*.log /var/cache/apt/*.bin /tmp/* /var/tmp/*  && truncate -s0 /etc/machine-id
+#12 0.197 passwd: password changed.
+#12 0.217 passwd: password changed.
+#12 0.245 Synchronizing state of docker.service with SysV service script with /usr/lib/systemd/systemd-sysv-install.
+#12 0.245 Executing: /usr/lib/systemd/systemd-sysv-install enable docker
+#12 0.418 Created symlink '/etc/systemd/system/dbus-org.freedesktop.network1.service' → '/usr/lib/systemd/system/systemd-networkd.service'.
+#12 0.418 Created symlink '/etc/systemd/system/multi-user.target.wants/systemd-networkd.service' → '/usr/lib/systemd/system/systemd-networkd.service'.
+#12 0.418 Created symlink '/etc/systemd/system/sockets.target.wants/systemd-networkd.socket' → '/usr/lib/systemd/system/systemd-networkd.socket'.
+#12 0.418 Created symlink '/etc/systemd/system/sysinit.target.wants/systemd-network-generator.service' → '/usr/lib/systemd/system/systemd-network-generator.service'.
+#12 0.418 Created symlink '/etc/systemd/system/network-online.target.wants/systemd-networkd-wait-online.service' → '/usr/lib/systemd/system/systemd-networkd-wait-online.service'.
+#12 0.418 Created symlink '/etc/systemd/system/multi-user.target.wants/aspectrad.service' → '/etc/systemd/system/aspectrad.service'.
+#12 0.418 Created symlink '/etc/systemd/system/multi-user.target.wants/aspectra-installer.service' → '/etc/systemd/system/aspectra-installer.service'.
+#12 0.447 Removed '/etc/systemd/system/timers.target.wants/apt-daily-upgrade.timer'.
+#12 0.447 Removed '/etc/systemd/system/timers.target.wants/apt-daily.timer'.
+#12 0.706 update-initramfs: Generating /boot/initrd.img-6.12.118+deb13-amd64
+#12 0.768 W: No zstd in /usr/bin:/sbin:/bin, using gzip
+#12 34.45 live-boot: core filesystems dm-verity devices utils udev blockdev dns.
+#12 DONE 39.6s
+
+#13 exporting to image
+#13 exporting layers
+#13 exporting layers 0.6s done
+#13 exporting manifest sha256:a41539f00329d0b20854046b667298c5029fd81134894b9c0926e34b6cf7a6c0 done
+#13 exporting config sha256:2d3cd4db2a95e14d297562648e0eb600ef2163b937fd337fce4dff073697c1ff done
+#13 exporting attestation manifest sha256:1a4bd36bba5bc5a7c33c0425d1fb65d7ba1167feda10800a43366ef063f0e08a done
+#13 exporting manifest list sha256:c36e58ecea8b7d5caf86aa43384012c3101e9ccb6df67ca4ccd0d909adcfbb6c done
+#13 naming to docker.io/library/aspectra-rootfs:0.1.0 done
+#13 DONE 0.6s
+
+ [33m1 warning found (use docker --debug to expand):
+[0m - FromPlatformFlagConstDisallowed: FROM --platform flag should not use constant value "linux/amd64" (line 4)
+
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/o0hf7acltmeqmitp3zzbokbz5
+» Builder-Image
+» Rootfs entpacken
+» SquashFS erzeugen (Kernel 6.12.118+deb13-amd64)
+» ISO erzeugen
+xorriso 1.5.6 : RockRidge filesystem manipulator, libburnia project.
+
+Drive current: -outdev 'stdio:/out/aspectraOS.iso'
+Media current: stdio file, overwriteable
+Media status : is blank
+Media summary: 0 sessions, 0 data blocks, 0 data, 42.7g free
+Added to ISO image: directory '/'='/tmp/grub.WA0H8a'
+Added to ISO image: directory '/'='/work/iso'
+xorriso : NOTE : Copying to System Area: 512 bytes from file '/usr/lib/grub/i386-pc/boot_hybrid.img'
+ISO image produced: 219027 sectors
+Written to medium : 219027 sectors at LBA 0
+Writing to 'stdio:/out/aspectraOS.iso' completed successfully.
+
+» Fertig: 433M
+27f6b0993f78d95b0efefedd76354bc86b7a713323ab408a20875214d983610c  aspectraOS.iso
+ISO: release/aspectraOS.iso

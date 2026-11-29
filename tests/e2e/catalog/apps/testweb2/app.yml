@@ -1,0 +1,20 @@
+manifestVersion: 1
+id: testweb2
+name: Test Web 2
+version: "1.0.0"
+tagline: E2E test fixture
+description: Fixture app used by tests/e2e only.
+category: tools
+developer: aspectraOS tests
+website: https://example.invalid
+license: MIT
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 18082
+compose: compose.yml
+secrets:
+  - { key: DB_PASSWORD, length: 24 }
+env:
+  - { key: GREETING, label: Greeting, default: hello }
+health: { httpPath: /, timeoutSec: 40 }
+backup: data-dir

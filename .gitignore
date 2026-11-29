@@ -1,0 +1,16 @@
+.dev-data/
+frontend/node_modules/
+frontend/dist/
+backend/bin/
+backend/internal/web/dist/*
+!backend/internal/web/dist/.keep
+os/build/
+release/*.iso
+reference/
+frontend/dist-preview/
+preview/
+.secrets/
+release/aspectraos-update-*
+.DS_Store
+release/*.sha256
+tests/qemu/out/

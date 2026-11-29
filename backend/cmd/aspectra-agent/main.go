@@ -1,0 +1,85 @@
+// aspectra-agent exposes a restricted, authenticated view of a host's Docker
+// engine to aspectraOS. See docs/AGENT.md.
+//
+//	aspectra-agent          run the agent
+//	aspectra-agent key      print the connection key
+//	aspectra-agent rotate   issue a new token (old connections stop working)
+package main
+
+import (
+	"crypto/tls"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"aspectra.local/aspectrad/internal/agent"
+)
+
+var Version = "dev"
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	dir := env("AGENT_DATA", "/data")
+	cmd := ""
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	switch cmd {
+	case "rotate":
+		if err := agent.RotateToken(dir); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fallthrough
+	case "key":
+		id, err := agent.LoadIdentity(dir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(agent.EncodeKey(id.Token, id.Fingerprint))
+		return
+	case "version":
+		fmt.Println(Version)
+		return
+	case "":
+	default:
+		fmt.Fprintln(os.Stderr, "usage: aspectra-agent [key|rotate|version]")
+		os.Exit(2)
+	}
+
+	id, err := agent.LoadIdentity(dir)
+	if err != nil {
+		log.Error("identity", "err", err)
+		os.Exit(1)
+	}
+	tokenFile := filepath.Join(dir, "token")
+	srv := &agent.Server{Socket: env("DOCKER_SOCKET", "/var/run/docker.sock"), Log: log,
+		Token: func() string {
+			b, err := os.ReadFile(tokenFile)
+			if err != nil {
+				return id.Token
+			}
+			return strings.TrimSpace(string(b))
+		}}
+	addr := env("AGENT_LISTEN", ":7443")
+	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second,
+		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{id.Cert}}}
+	fmt.Fprintf(os.Stderr, "\naspectra-agent %s – Port %s\nVerbindungsschlüssel für aspectraOS (Docker → Hosts → Host hinzufügen):\n\n  %s\n\nErneut anzeigen: docker exec aspectra-agent aspectra-agent key\n\n",
+		Version, addr, agent.EncodeKey(id.Token, id.Fingerprint))
+	if err := hs.ListenAndServeTLS("", ""); err != nil {
+		log.Error("listen", "err", err)
+		os.Exit(1)
+	}
+}

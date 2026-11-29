@@ -1,0 +1,22 @@
+manifestVersion: 1
+id: jellyfin
+name: Jellyfin
+version: "10.11.3"
+tagline: Filme, Serien und Musik streamen
+description: >-
+  Freier Medienserver: organisiert deine Filme, Serien, Musik und Fotos und
+  streamt sie auf Browser, Smartphone, Smart-TV und Streaming-Geräte.
+category: media
+developer: Jellyfin-Projekt
+website: https://jellyfin.org
+source: https://github.com/jellyfin/jellyfin
+license: GPL-2.0
+icon: icon.svg
+featured: true
+architectures: [amd64, arm64]
+port: 8096
+compose: compose.yml
+requires: { memoryMB: 1024, diskGB: 2 }
+health: { httpPath: /health, timeoutSec: 240 }
+backup: data-dir
+notes: Medien unter /media im Container ablegen (App-Datenordner „media“).

@@ -1,0 +1,30 @@
+aspectraOS QEMU test – 2026-11-29 10:47:46 – accel=tcg,thread=multi
+PASS ISO bootet per Legacy-BIOS bis zum Installer-Menü
+PASS ISO bootet per UEFI bis zum Installer-Menü
+PASS Unbeaufsichtigte Installation auf leere Festplatte
+PASS Erststart von Festplatte (UEFI), DHCP und Weboberfläche erreichbar
+PASS Weboberfläche wird ausgeliefert
+PASS Konsole zeigt Hostname und Adresse
+PASS API-, Anmelde- und Sicherheitstests auf installiertem System
+PASS Anmeldung als Administrator
+PASS System läuft als installiertes aspectraOS (managed)
+PASS Betriebssystem ist aspectraOS/Debian 13
+PASS Docker Engine und Compose laufen
+PASS Netzwerk per DHCP konfiguriert
+PASS Speichergeräte werden erkannt
+PASS Image-Download über Docker im installierten System
+PASS Heruntergeladenes Image wird angezeigt
+PASS Update-Prüfung auf echtem System (apt + Docker)
+PASS Systemlogs abrufbar (journald)
+PASS Neustart über Weboberfläche ausgelöst
+PASS System kommt nach Neustart zurück
+PASS Benutzer und Passwort nach Neustart vorhanden (persistent)
+PASS Weitere Benutzer persistent
+PASS Docker-Daten persistent
+PASS Audit-Log persistent
+PASS aspectraOS-Update wird im Repository gefunden
+PASS aspectraOS-Update 0.2.0 → 0.2.1 mit einem Klick (Signatur, Tausch, Neustart)
+PASS Nach dem Update: Anmeldung, Daten und App-Katalog intakt
+PASS Defektes Update wird automatisch zurückgerollt
+PASS Update mit falscher Signatur wird abgelehnt, System unverändert
+PASS Start von Festplatte per Legacy-BIOS

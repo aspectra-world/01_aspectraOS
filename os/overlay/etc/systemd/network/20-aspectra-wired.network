@@ -1,0 +1,10 @@
+# Managed by aspectraOS – changes are overwritten from the web UI.
+[Match]
+Name=en* eth*
+
+[Network]
+DHCP=yes
+MulticastDNS=no
+
+[DHCPv4]
+UseHostname=no

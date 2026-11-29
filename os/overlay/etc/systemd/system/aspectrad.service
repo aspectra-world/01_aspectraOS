@@ -1,0 +1,29 @@
+[Unit]
+Description=aspectraOS management daemon
+Documentation=file:///opt/aspectra/README
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+ConditionKernelCommandLine=!aspectra.mode=install
+
+[Service]
+Type=simple
+Environment=ASPECTRA_LISTEN=:80
+Environment=ASPECTRA_DATA=/var/lib/aspectra
+Environment=ASPECTRA_CATALOG=/opt/aspectra/catalog
+ExecStart=/opt/aspectra/bin/aspectrad
+Restart=always
+RestartSec=3
+# runs as root: it must manage Docker, networking and power. Hardened where possible.
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=no
+RestrictSUIDSGID=yes
+LockPersonality=yes
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

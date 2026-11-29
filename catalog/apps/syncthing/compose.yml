@@ -1,0 +1,17 @@
+name: aspectra-app-syncthing
+services:
+  syncthing:
+    image: syncthing/syncthing:2.0
+    hostname: aspectra-syncthing
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      STGUIADDRESS: 0.0.0.0:8384
+    volumes:
+      - ${APP_DATA_DIR}/sync:/var/syncthing
+    ports:
+      - "8384:8384"
+      - "22000:22000/tcp"
+      - "22000:22000/udp"
+      - "21027:21027/udp"
+    restart: unless-stopped

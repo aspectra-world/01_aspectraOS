@@ -1,0 +1,21 @@
+manifestVersion: 1
+id: syncthing
+name: Syncthing
+version: "2.0"
+tagline: Ordner zwischen Geräten synchronisieren
+description: >-
+  Kontinuierliche, verschlüsselte Peer-to-Peer-Dateisynchronisation zwischen
+  deinen Geräten – ohne Cloud-Anbieter.
+category: files
+developer: Syncthing Foundation
+website: https://syncthing.net
+source: https://github.com/syncthing/syncthing
+license: MPL-2.0
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 8384
+compose: compose.yml
+requires: { memoryMB: 256, diskGB: 1 }
+health: { httpPath: /rest/noauth/health, timeoutSec: 120 }
+backup: data-dir
+notes: Beim ersten Öffnen in den Einstellungen ein GUI-Passwort setzen.

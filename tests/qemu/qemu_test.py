@@ -1,0 +1,296 @@
+"""Boots, installs and tests the aspectraOS ISO in QEMU. Runs inside tests/qemu/Dockerfile.
+
+Phases (each reported PASS/FAIL in /out/report.txt):
+  1. ISO boots to the installer menu via legacy BIOS (SeaBIOS)
+  2. ISO boots to the installer menu via UEFI (OVMF)
+  3. Unattended installation onto an empty virtual disk
+  4. First boot from disk via UEFI: DHCP, web UI reachable, API smoke/security tests
+  5. Docker runs on the installed system; image pull works
+  6. Reboot via web UI; users/sessions/data persist; services come back
+  7. Boot from disk via legacy BIOS
+"""
+import json, os, platform, shutil, subprocess, sys, time, urllib.request, http.cookiejar, secrets
+
+ISO = "/iso/aspectraOS.iso"
+OUT = "/out"
+DISK = "/work/disk.qcow2"
+os.makedirs("/work", exist_ok=True)
+NATIVE = platform.machine() in ("x86_64", "AMD64")
+ACCEL = ["-accel", "kvm"] if NATIVE and os.path.exists("/dev/kvm") else ["-accel", "tcg,thread=multi"]
+SLOW = 1 if "kvm" in ACCEL[1] else 8   # timeout multiplier under emulation
+report = []
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def result(name, ok, info=""):
+    report.append((name, ok, info))
+    log(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  -> {info}"))
+    with open(f"{OUT}/report.txt", "w") as f:
+        f.write(f"aspectraOS QEMU test – {time.strftime('%Y-%m-%d %H:%M:%S')} – accel={ACCEL[1]}\n")
+        for n, o, i in report:
+            f.write(("PASS " if o else "FAIL ") + n + ("" if o else f"  -> {i}") + "\n")
+
+
+def ovmf_vars():
+    shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", "/work/vars.fd")
+    return ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd",
+            "-drive", "if=pflash,format=raw,file=/work/vars.fd"]
+
+
+def qemu(name, args, serial_log):
+    cmd = ["qemu-system-x86_64", "-m", "3072", "-smp", "4", *ACCEL, "-machine", "q35", "-display", "none",
+           "-serial", f"file:{serial_log}", "-monitor", "none", "-no-reboot", *args]
+    log(f"» {name}: {' '.join(cmd)}")
+    return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=open(serial_log + ".stderr", "w"))
+
+
+def wait_serial(path, needle, timeout, proc=None):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            if needle in open(path, errors="replace").read():
+                return True
+        except FileNotFoundError:
+            pass
+        if proc and proc.poll() is not None:
+            return needle in open(path, errors="replace").read()
+        time.sleep(3)
+    return False
+
+
+def stop(p):
+    if p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+# ---------------------------------------------------------------- 1 + 2
+p = qemu("bios-iso", ["-cdrom", ISO, "-boot", "d"], f"{OUT}/1-bios-iso.log")
+result("ISO bootet per Legacy-BIOS bis zum Installer-Menü", wait_serial(f"{OUT}/1-bios-iso.log", "installieren", 120 * SLOW // 4))
+stop(p)
+p = qemu("uefi-iso", [*ovmf_vars(), "-cdrom", ISO, "-boot", "d"], f"{OUT}/2-uefi-iso.log")
+result("ISO bootet per UEFI bis zum Installer-Menü", wait_serial(f"{OUT}/2-uefi-iso.log", "installieren", 180 * SLOW // 4))
+stop(p)
+
+# ---------------------------------------------------------------- 3 install
+subprocess.run(["xorriso", "-osirrox", "on", "-indev", ISO, "-extract", "/live/vmlinuz", "/work/vmlinuz",
+                "-extract", "/live/initrd.img", "/work/initrd.img"], check=True, capture_output=True)
+subprocess.run(["qemu-img", "create", "-f", "qcow2", DISK, "24G"], check=True, capture_output=True)
+append = "boot=live components aspectra.mode=install aspectra.install=auto aspectra.disk=/dev/vda aspectra.hostname=aspectra-test console=tty1 console=ttyS0,115200n8"
+p = qemu("install", ["-kernel", "/work/vmlinuz", "-initrd", "/work/initrd.img", "-append", append, "-cdrom", ISO,
+                     "-drive", f"file={DISK},if=virtio,format=qcow2", "-nic", "user,model=virtio-net-pci"], f"{OUT}/3-install.log")
+ok = wait_serial(f"{OUT}/3-install.log", "ASPECTRA_INSTALL_OK", 900 * SLOW, p)
+failed = "ASPECTRA_INSTALL_FAILED" in open(f"{OUT}/3-install.log", errors="replace").read()
+result("Unbeaufsichtigte Installation auf leere Festplatte", ok and not failed, "siehe out/3-install.log")
+try:
+    p.wait(120)
+except subprocess.TimeoutExpired:
+    stop(p)
+if not ok:
+    sys.exit(1)
+
+# ---------------------------------------------------------------- 4 first boot (UEFI)
+BASE = "http://127.0.0.1:18080"
+NET = ["-nic", "user,model=virtio-net-pci,hostfwd=tcp:0.0.0.0:18080-:80"]
+
+
+def boot_disk(name, uefi=True):
+    fw = ovmf_vars() if uefi else []
+    return qemu(name, [*fw, "-drive", f"file={DISK},if=virtio,format=qcow2", *NET], f"{OUT}/{name}.log")
+
+
+def wait_http(timeout):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            with urllib.request.urlopen(BASE + "/api/health", timeout=5) as r:
+                if r.status == 200:
+                    return True
+        except Exception:
+            time.sleep(5)
+    return False
+
+
+p = boot_disk("4-first-boot-uefi", uefi=True)
+t0 = time.time()
+up = wait_http(600 * SLOW // 2)
+result("Erststart von Festplatte (UEFI), DHCP und Weboberfläche erreichbar", up, "siehe out/4-first-boot-uefi.log")
+if not up:
+    stop(p); sys.exit(1)
+log(f"  web UI after {int(time.time() - t0)} s")
+with urllib.request.urlopen(BASE + "/") as r:
+    html = r.read().decode()
+result("Weboberfläche wird ausgeliefert", "<div id=\"root\">" in html, html[:200])
+serial = open(f"{OUT}/4-first-boot-uefi.log", errors="replace").read()
+result("Konsole zeigt Hostname und Adresse", "aspectra-test" in serial and "http://" in serial, "issue not on serial")
+
+ADMIN_PW = "Qemu-" + secrets.token_urlsafe(12)
+smoke = subprocess.run([sys.executable, "/tests/api/smoke.py"], env=dict(os.environ, BASE=BASE, ADMIN_PASSWORD=ADMIN_PW, SKIP_RATELIMIT="1"), capture_output=True, text=True, timeout=900)
+open(f"{OUT}/4-smoke.txt", "w").write(smoke.stdout + smoke.stderr)
+result("API-, Anmelde- und Sicherheitstests auf installiertem System", smoke.returncode == 0, smoke.stdout.strip().splitlines()[-1] if smoke.stdout else smoke.stderr[-300:])
+
+
+
+class Client:
+    def __init__(self):
+        self.jar = http.cookiejar.CookieJar()
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def req(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        r = urllib.request.Request(BASE + "/api" + path, data=data, method=method)
+        if data is not None:
+            r.add_header("Content-Type", "application/json")
+        for c in self.jar:
+            if c.name == "aspectra_csrf":
+                r.add_header("X-CSRF-Token", c.value)
+        try:
+            with self.op.open(r, timeout=300) as resp:
+                raw = resp.read()
+                return resp.status, json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            try:
+                return e.code, json.loads(raw)
+            except Exception:
+                return e.code, raw.decode(errors="replace")
+
+
+def login():
+    c = Client()
+    s, b = c.req("POST", "/auth/login", {"username": "admin", "password": ADMIN_PW})
+    return c if s == 200 else None
+
+
+import urllib.error  # noqa: E402
+
+# ---------------------------------------------------------------- 5 docker + system on the real OS
+c = login()
+result("Anmeldung als Administrator", c is not None)
+if c is None:
+    stop(p); sys.exit(1)
+s, info = c.req("GET", "/system/info")
+result("System läuft als installiertes aspectraOS (managed)", s == 200 and info["managed"] and info["hostname"] == "aspectra-test", info)
+result("Betriebssystem ist aspectraOS/Debian 13", "aspectraOS" in info.get("os", ""), info.get("os"))
+s, d = c.req("GET", "/docker/info")
+result("Docker Engine und Compose laufen", s == 200 and d["engine"]["Version"] and d["compose"], d)
+s, net = c.req("GET", "/system/network")
+result("Netzwerk per DHCP konfiguriert", s == 200 and net["config"]["mode"] == "dhcp" and any(i["addrs"] for i in net["interfaces"]), net)
+s, disks = c.req("GET", "/system/disks")
+result("Speichergeräte werden erkannt", s == 200 and any(x["name"] == "vda" for x in disks), disks)
+s, j = c.req("POST", "/docker/images/pull", {"image": "ghcr.io/project-zot/zot-minimal:latest"})
+ok = False
+if s == 200:
+    end = time.time() + 600 * SLOW // 2
+    while time.time() < end:
+        s2, b = c.req("GET", f"/jobs/{j['id']}")
+        if b["job"]["status"] != "running":
+            ok = b["job"]["status"] == "succeeded"
+            break
+        time.sleep(5)
+result("Image-Download über Docker im installierten System", ok, (s, j))
+s, imgs = c.req("GET", "/docker/images")
+result("Heruntergeladenes Image wird angezeigt", s == 200 and any("zot-minimal" in t for i in imgs for t in i["RepoTags"]), "")
+s, upd = c.req("POST", "/updates/check")
+result("Update-Prüfung auf echtem System (apt + Docker)", s == 200 and upd["docker"]["installed"] != "" and not upd["system"].get("error"), upd if s != 200 else {k: upd[k] for k in ("docker", "compose", "system")})
+s, logs = c.req("GET", "/system/logs?unit=aspectrad&lines=50")
+result("Systemlogs abrufbar (journald)", s == 200 and "aspectrad" in logs["log"], str(logs)[:200])
+
+# ---------------------------------------------------------------- 6 reboot + persistence
+s, _ = c.req("POST", "/system/power", {"action": "reboot", "confirm": "reboot"})
+result("Neustart über Weboberfläche ausgelöst", s == 200, s)
+time.sleep(20)
+# -no-reboot makes QEMU exit on guest reboot → start again from the same disk
+try:
+    p.wait(300 * SLOW // 2)
+except subprocess.TimeoutExpired:
+    stop(p)
+p = boot_disk("6-reboot-uefi", uefi=True)
+up = wait_http(600 * SLOW // 2)
+result("System kommt nach Neustart zurück", up)
+c = login() if up else None
+result("Benutzer und Passwort nach Neustart vorhanden (persistent)", c is not None)
+if c:
+    s, users = c.req("GET", "/users")
+    result("Weitere Benutzer persistent", s == 200 and any(u["username"] == "family" for u in users), users)
+    s, imgs = c.req("GET", "/docker/images")
+    result("Docker-Daten persistent", s == 200 and any("zot-minimal" in t for i in imgs for t in i["RepoTags"]), "")
+    s, a = c.req("GET", "/system/audit")
+    result("Audit-Log persistent", s == 200 and any(e["action"] == "system.power" for e in a), "")
+
+# ---------------------------------------------------------------- 6b aspectraOS self-update
+FX = "/out/fx"
+if c and os.path.exists(f"{FX}/versions"):
+    n1, n2, n3 = open(f"{FX}/versions").read().split()
+    gh = subprocess.Popen([sys.executable, "/tests/qemu/fake_github.py", FX, "8099"])
+
+    def publish(v):
+        open(f"{FX}/visible", "w").write(v)
+
+    def health():
+        try:
+            with urllib.request.urlopen(BASE + "/api/health", timeout=5) as r:
+                return json.loads(r.read()).get("version")
+        except Exception:
+            return None
+
+    def self_update(expect_version):
+        """start the update, wait for the job to end; returns (job, running version)"""
+        global c
+        s, j = c.req("POST", "/updates/aspectra", {"confirm": True})
+        if s != 200:
+            return {"status": f"start {s}: {j}"}, health()
+        end = time.time() + 900 * SLOW // 2
+        last = None
+        while time.time() < end:
+            time.sleep(8)
+            try:
+                c2 = login()
+                if c2:
+                    c = c2
+                    s2, b = c.req("GET", f"/jobs/{j['id']}")
+                    if s2 == 200:
+                        last = b["job"]
+                        if last["status"] not in ("running", "interrupted"):
+                            return last, health()
+            except Exception:
+                pass
+        return last or {"status": "timeout"}, health()
+
+    before = health()
+    publish(n1)
+    s, st = c.req("PUT", "/updates/aspectra/config", {"repo": "test/aspectraos", "channel": "stable", "apiBase": "http://10.0.2.2:8099"})
+    result("aspectraOS-Update wird im Repository gefunden", s == 200 and st.get("update") and st["release"]["version"] == n1 and st.get("canInstall"), st)
+    job, v = self_update(n1)
+    result(f"aspectraOS-Update {before} → {n1} mit einem Klick (Signatur, Tausch, Neustart)", job.get("status") == "succeeded" and v == n1, {"job": job.get("status"), "error": job.get("error"), "running": v})
+    s, ap = c.req("GET", "/apps")
+    result("Nach dem Update: Anmeldung, Daten und App-Katalog intakt", s == 200 and len(ap["apps"]) >= 7, s)
+
+    publish(n2)
+    c.req("GET", "/updates/aspectra?check=1")
+    job, v = self_update(n2)
+    result("Defektes Update wird automatisch zurückgerollt", job.get("status") == "rolled_back" and v == n1, {"job": job.get("status"), "error": job.get("error"), "running": v})
+
+    publish(n3)
+    c.req("GET", "/updates/aspectra?check=1")
+    job, v = self_update(n3)
+    result("Update mit falscher Signatur wird abgelehnt, System unverändert", job.get("status") == "failed" and "Signatur" in (job.get("error") or "") and v == n1, {"job": job.get("status"), "error": job.get("error"), "running": v})
+    gh.terminate()
+else:
+    log("  (self-update fixtures missing – phase skipped)")
+stop(p)
+
+# ---------------------------------------------------------------- 7 legacy BIOS boot from disk
+p = boot_disk("7-bios-disk", uefi=False)
+result("Start von Festplatte per Legacy-BIOS", wait_http(600 * SLOW // 2))
+stop(p)
+
+passed = sum(1 for _, o, _ in report if o)
+log(f"\n{passed}/{len(report)} Prüfungen bestanden")
+sys.exit(0 if passed == len(report) else 1)

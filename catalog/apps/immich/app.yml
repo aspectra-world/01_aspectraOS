@@ -1,0 +1,30 @@
+manifestVersion: 1
+id: immich
+name: Immich
+version: "3.4.2"
+tagline: Fotos und Videos sichern – deine eigene Fotomediathek
+description: >-
+  Selbst gehostete Foto- und Videosicherung mit Smartphone-Apps, Alben,
+  Gesichtserkennung, Orten und intelligenter Suche. Liefert das Backend für
+  aspectra Photos.
+category: files
+developer: Immich-Team
+website: https://immich.app
+source: https://github.com/immich-app/immich
+license: AGPL-3.0
+icon: icon.svg
+featured: true
+architectures: [amd64, arm64]
+port: 2283
+compose: compose.yml
+requires: { memoryMB: 4096, diskGB: 10 }
+secrets:
+  - { key: DB_PASSWORD, length: 32 }
+health: { httpPath: /api/server/ping, timeoutSec: 600 }
+critical: true
+backup: data-dir
+changelog: Immich 3.4.2 – Fehlerbehebungen bei Kamera-Filtern, Videowiedergabe und Integritätsberichten.
+notes: >-
+  Nach der Installation in Immich ein Administratorkonto anlegen, dann unter
+  Kontoeinstellungen → API-Schlüssel einen Schlüssel erzeugen und in aspectra
+  Photos hinterlegen.

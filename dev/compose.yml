@@ -1,0 +1,39 @@
+# aspectraOS development environment – everything runs in containers.
+#   make dev        → backend :8080 (API + built UI), Vite dev server :5180
+#   make dev-down   → stop (data stays in ./.dev-data)
+name: aspectra-dev
+services:
+  backend:
+    build: { context: ., dockerfile: backend.Dockerfile }
+    image: aspectra-dev-backend
+    command: ["go", "run", "./cmd/aspectrad"]
+    environment:
+      ASPECTRA_LISTEN: ":8080"
+      ASPECTRA_DATA: ${ASPECTRA_ROOT}/.dev-data
+      ASPECTRA_CATALOG: /src/catalog
+      ASPECTRA_PROBE_HOST: host.docker.internal
+      ASPECTRA_MANAGED: "0"
+      GOFLAGS: -buildvcs=false
+    volumes:
+      - ../backend:/src/backend
+      - ../catalog:/src/catalog:ro
+      # same absolute path inside and outside: compose bind mounts of apps resolve on the Docker host
+      - ${ASPECTRA_ROOT}/.dev-data:${ASPECTRA_ROOT}/.dev-data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - aspectra-gocache:/go
+    ports: ["127.0.0.1:8080:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["npx", "vite", "--host", "0.0.0.0", "--port", "5180"]
+    environment:
+      ASPECTRA_BACKEND: http://backend:8080
+    volumes:
+      - ../frontend:/app
+      - aspectra-node-modules:/app/node_modules
+    ports: ["127.0.0.1:5180:5180"]
+    depends_on: [backend]
+volumes:
+  aspectra-gocache: { external: true }
+  aspectra-node-modules: { external: true }

@@ -1,0 +1,26 @@
+# E2E environment: local OCI registry (zot) + an isolated aspectrad instance with the fixture catalog.
+name: aspectra-e2e
+services:
+  registry:
+    image: ghcr.io/project-zot/zot-minimal:latest
+    ports: ["127.0.0.1:5555:5000"]
+  backend:
+    image: aspectra-dev-backend
+    command: ["go", "run", "./cmd/aspectrad"]
+    environment:
+      ASPECTRA_LISTEN: ":8090"
+      ASPECTRA_DATA: ${ASPECTRA_ROOT}/tests/.e2e-data
+      ASPECTRA_CATALOG: /src/catalog
+      ASPECTRA_PROBE_HOST: host.docker.internal
+      ASPECTRA_MANAGED: "0"
+      GOFLAGS: -buildvcs=false
+    volumes:
+      - ../../backend:/src/backend
+      - ./catalog:/src/catalog:ro
+      - ${ASPECTRA_ROOT}/tests/.e2e-data:${ASPECTRA_ROOT}/tests/.e2e-data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - aspectra-gocache:/go
+    ports: ["127.0.0.1:8090:8090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+volumes:
+  aspectra-gocache: { external: true }

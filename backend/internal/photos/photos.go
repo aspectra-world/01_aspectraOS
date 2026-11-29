@@ -1,0 +1,319 @@
+// Package photos is a narrow server-side proxy to the Immich API. The API key
+// never leaves the server; only allow-listed read operations are forwarded.
+package photos
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"aspectra.local/aspectrad/internal/store"
+)
+
+type Service struct {
+	Store      *store.Store
+	DefaultURL func() string // URL of the locally installed Immich app, or ""
+	hc         *http.Client
+}
+
+func New(s *store.Store, def func() string) *Service {
+	return &Service{Store: s, DefaultURL: def, hc: &http.Client{Timeout: 60 * time.Second}}
+}
+
+var uuidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+func ValidID(id string) bool { return uuidRe.MatchString(id) }
+
+type Config struct {
+	URL    string `json:"url"`
+	APIKey string `json:"-"`
+}
+
+func (s *Service) config() Config {
+	c := Config{URL: s.Store.Setting("photos.url", ""), APIKey: s.Store.Setting("photos.apikey", "")}
+	if c.URL == "" && s.DefaultURL != nil {
+		c.URL = s.DefaultURL()
+	}
+	return c
+}
+
+type Status struct {
+	Configured bool   `json:"configured"` // URL + key present
+	Reachable  bool   `json:"reachable"`
+	Authorized bool   `json:"authorized"`
+	URL        string `json:"url"`
+	Version    string `json:"version"`
+	User       string `json:"user"`
+	ImmichApp  bool   `json:"immichInstalled"`
+	Error      string `json:"error,omitempty"`
+}
+
+func (s *Service) Status(ctx context.Context) Status {
+	c := s.config()
+	st := Status{URL: c.URL, Configured: c.URL != "" && c.APIKey != "", ImmichApp: s.DefaultURL != nil && s.DefaultURL() != ""}
+	if c.URL == "" {
+		return st
+	}
+	var ver struct{ Major, Minor, Patch int }
+	if err := s.getJSON(ctx, c, "/api/server/version", &ver); err != nil {
+		st.Error = "Immich nicht erreichbar: " + err.Error()
+		return st
+	}
+	st.Reachable = true
+	st.Version = fmt.Sprintf("%d.%d.%d", ver.Major, ver.Minor, ver.Patch)
+	if c.APIKey == "" {
+		return st
+	}
+	var me struct {
+		Name  string `json:"name"`
+		Email string `json:"email"`
+	}
+	if err := s.getJSON(ctx, c, "/api/users/me", &me); err != nil {
+		st.Error = "API-Schlüssel ungültig oder ohne Berechtigung"
+		return st
+	}
+	st.Authorized, st.User = true, me.Name
+	return st
+}
+
+func normalizeURL(u string) (string, error) {
+	u = strings.TrimRight(strings.TrimSpace(u), "/")
+	p, err := url.Parse(u)
+	if err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Host == "" || p.User != nil {
+		return "", errors.New("URL muss mit http:// oder https:// beginnen")
+	}
+	return strings.TrimSuffix(u, "/api"), nil
+}
+
+// Configure validates the credentials against Immich before storing them.
+func (s *Service) Configure(ctx context.Context, rawURL, key string) (Status, error) {
+	u, err := normalizeURL(rawURL)
+	if err != nil {
+		return Status{}, err
+	}
+	key = strings.TrimSpace(key)
+	if key == "" {
+		key = s.Store.Setting("photos.apikey", "") // keep existing key when only URL changes
+	}
+	if len(key) < 20 || len(key) > 200 {
+		return Status{}, errors.New("API-Schlüssel fehlt oder hat ein ungültiges Format")
+	}
+	c := Config{URL: u, APIKey: key}
+	var me struct{ Name string }
+	if err := s.getJSON(ctx, c, "/api/users/me", &me); err != nil {
+		return Status{}, fmt.Errorf("Anmeldung bei Immich fehlgeschlagen: %v", err)
+	}
+	s.Store.SetSetting("photos.url", u)
+	s.Store.SetSetting("photos.apikey", key)
+	return s.Status(ctx), nil
+}
+
+func (s *Service) Disconnect() {
+	s.Store.SetSetting("photos.url", "")
+	s.Store.SetSetting("photos.apikey", "")
+}
+
+func (s *Service) req(ctx context.Context, c Config, method, path string, body any) (*http.Response, error) {
+	if c.URL == "" {
+		return nil, errors.New("Immich ist nicht eingerichtet")
+	}
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	r, err := http.NewRequestWithContext(ctx, method, c.URL+path, rd)
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("Accept", "application/json")
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if c.APIKey != "" {
+		r.Header.Set("x-api-key", c.APIKey)
+	}
+	resp, err := s.hc.Do(r)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		resp.Body.Close()
+		return nil, fmt.Errorf("Immich antwortet mit HTTP %d", resp.StatusCode)
+	}
+	return resp, nil
+}
+
+func (s *Service) getJSON(ctx context.Context, c Config, path string, out any) error {
+	resp, err := s.req(ctx, c, http.MethodGet, path, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out)
+}
+
+// Forward copies an allow-listed JSON API response to w.
+func (s *Service) forward(w http.ResponseWriter, r *http.Request, method, path string, body any) {
+	resp, err := s.req(r.Context(), s.config(), method, path, body)
+	if err != nil {
+		http.Error(w, `{"error":`+jsonString(err.Error())+`}`, http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	w.Header().Set("Content-Type", "application/json")
+	io.Copy(w, io.LimitReader(resp.Body, 64<<20))
+}
+
+func jsonString(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+type SearchRequest struct {
+	Page        int      `json:"page"`
+	Size        int      `json:"size"`
+	Type        string   `json:"type"`  // IMAGE | VIDEO | ""
+	Query       string   `json:"query"` // smart (CLIP) search, needs ML
+	FileName    string   `json:"fileName"`
+	PersonIDs   []string `json:"personIds"`
+	City        string   `json:"city"`
+	Favorite    bool     `json:"favorite"`
+	TakenAfter  string   `json:"takenAfter"`
+	TakenBefore string   `json:"takenBefore"`
+}
+
+func (s *Service) Search(w http.ResponseWriter, r *http.Request) {
+	var q SearchRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<10)).Decode(&q); err != nil {
+		http.Error(w, `{"error":"ungültige Anfrage"}`, http.StatusBadRequest)
+		return
+	}
+	if q.Page < 1 {
+		q.Page = 1
+	}
+	if q.Size < 1 || q.Size > 250 {
+		q.Size = 120
+	}
+	body := map[string]any{"page": q.Page, "size": q.Size, "withExif": true}
+	if q.Type == "IMAGE" || q.Type == "VIDEO" {
+		body["type"] = q.Type
+	}
+	if q.FileName != "" {
+		body["originalFileName"] = trim(q.FileName, 200)
+	}
+	if q.City != "" {
+		body["city"] = trim(q.City, 200)
+	}
+	if q.Favorite {
+		body["isFavorite"] = true
+	}
+	for _, t := range []struct{ k, v string }{{"takenAfter", q.TakenAfter}, {"takenBefore", q.TakenBefore}} {
+		if _, err := time.Parse(time.RFC3339, t.v); err == nil {
+			body[t.k] = t.v
+		}
+	}
+	ids := []string{}
+	for _, p := range q.PersonIDs {
+		if ValidID(p) {
+			ids = append(ids, p)
+		}
+	}
+	if len(ids) > 0 {
+		body["personIds"] = ids
+	}
+	path := "/api/search/metadata"
+	if strings.TrimSpace(q.Query) != "" {
+		path = "/api/search/smart"
+		body["query"] = trim(q.Query, 300)
+	} else {
+		body["order"] = "desc"
+	}
+	s.forward(w, r, http.MethodPost, path, body)
+}
+
+func trim(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func (s *Service) Albums(w http.ResponseWriter, r *http.Request) {
+	s.forward(w, r, http.MethodGet, "/api/albums", nil)
+}
+
+func (s *Service) Album(w http.ResponseWriter, r *http.Request, id string) {
+	s.forward(w, r, http.MethodGet, "/api/albums/"+id, nil)
+}
+
+func (s *Service) People(w http.ResponseWriter, r *http.Request) {
+	s.forward(w, r, http.MethodGet, "/api/people?withHidden=false", nil)
+}
+
+func (s *Service) Cities(w http.ResponseWriter, r *http.Request) {
+	s.forward(w, r, http.MethodGet, "/api/search/cities", nil)
+}
+
+func (s *Service) Asset(w http.ResponseWriter, r *http.Request, id string) {
+	s.forward(w, r, http.MethodGet, "/api/assets/"+id, nil)
+}
+
+// Media streams thumbnails, previews, originals and video with Range support.
+func (s *Service) Media(w http.ResponseWriter, r *http.Request, kind, id string) {
+	var path string
+	switch kind {
+	case "thumbnail":
+		path = "/api/assets/" + id + "/thumbnail?size=thumbnail"
+	case "preview":
+		path = "/api/assets/" + id + "/thumbnail?size=preview"
+	case "original":
+		path = "/api/assets/" + id + "/original"
+	case "video":
+		path = "/api/assets/" + id + "/video/playback"
+	case "person":
+		path = "/api/people/" + id + "/thumbnail"
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	c := s.config()
+	if c.URL == "" {
+		http.Error(w, "not configured", http.StatusServiceUnavailable)
+		return
+	}
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, c.URL+path, nil)
+	req.Header.Set("x-api-key", c.APIKey)
+	for _, h := range []string{"Range", "If-None-Match", "If-Modified-Since"} {
+		if v := r.Header.Get(h); v != "" {
+			req.Header.Set(h, v)
+		}
+	}
+	hc := &http.Client{} // no timeout: videos may stream for a long time
+	resp, err := hc.Do(req)
+	if err != nil {
+		http.Error(w, "Immich nicht erreichbar", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	for _, h := range []string{"Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Content-Disposition"} {
+		if v := resp.Header.Get(h); v != "" {
+			w.Header().Set(h, v)
+		}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "image/") && !strings.HasPrefix(ct, "video/") {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", "attachment")
+	}
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
+}

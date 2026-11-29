@@ -1,0 +1,160 @@
+#!/bin/bash
+# aspectraOS installer – runs on tty1 of the live system.
+# Interactive (whiptail) by default. Unattended for automated tests with kernel
+# parameters: aspectra.install=auto aspectra.disk=/dev/vda [aspectra.hostname=name]
+set -uo pipefail
+
+TITLE="aspectraOS Installation"
+SQUASH=/run/live/medium/live/filesystem.squashfs
+TARGET=/mnt/target
+LOG=/var/log/aspectra-install.log
+CMDLINE=$(cat /proc/cmdline)
+AUTO=0
+[[ " $CMDLINE " == *" aspectra.install=auto "* ]] && AUTO=1
+param() { tr ' ' '\n' </proc/cmdline | sed -n "s/^$1=//p" | tail -1; }
+
+exec 3>&1
+log() { echo "[$(date +%T)] $*" >>"$LOG"; [ "$AUTO" = 1 ] && echo "aspectra-install: $*" >/dev/console; }
+
+msg() { [ "$AUTO" = 1 ] && { log "$2"; return; }; whiptail --title "$1" --msgbox "$2" 16 72; }
+fail() {
+  log "FEHLER: $*"
+  if [ "$AUTO" = 1 ]; then echo "ASPECTRA_INSTALL_FAILED: $*" >/dev/console; sleep 5; poweroff -f; fi
+  whiptail --title "Installation fehlgeschlagen" --msgbox "$*\n\nDetails: $LOG\nDrücke OK für eine Shell, 'exit' startet den Installer neu." 16 72
+  setsid -c bash -l </dev/tty1 >/dev/tty1 2>&1
+  exec "$0"
+}
+
+live_disk() {
+  local src; src=$(findmnt -no SOURCE /run/live/medium 2>/dev/null || true)
+  [ -n "$src" ] && lsblk -no PKNAME "$src" 2>/dev/null | head -1
+}
+
+pick_disk() {
+  local live; live=$(live_disk)
+  local items=()
+  while read -r name size model tran; do
+    [ "$name" = "$live" ] && continue
+    items+=("/dev/$name" "$(printf '%-8s %s %s' "$size" "${model:-Laufwerk}" "${tran:-}")")
+  done < <(lsblk -dno NAME,SIZE,MODEL,TRAN,TYPE | awk '$NF=="disk"{ $NF=""; print }' | grep -vE '^(loop|sr|zram)')
+  [ ${#items[@]} -eq 0 ] && fail "Kein geeignetes Laufwerk gefunden (mindestens 16 GB empfohlen)."
+  whiptail --title "$TITLE" --menu "Auf welches Laufwerk soll aspectraOS installiert werden?\n\nACHTUNG: Alle Daten auf dem gewählten Laufwerk werden gelöscht." 20 76 8 "${items[@]}" 2>&1 1>&3
+}
+
+# ---------------------------------------------------------------- dialogs
+if [ "$AUTO" = 1 ]; then
+  DISK=$(param aspectra.disk); HOSTNAME_NEW=$(param aspectra.hostname); HOSTNAME_NEW=${HOSTNAME_NEW:-aspectra}; CONSOLE_PW=""
+  [ -b "$DISK" ] || fail "aspectra.disk=$DISK ist kein Blockgerät"
+else
+  sleep 1
+  whiptail --title "$TITLE" --yes-button "Installieren" --no-button "Abbrechen" --yesno \
+"Willkommen bei aspectraOS!
+
+Dieser Assistent installiert aspectraOS auf ein Laufwerk dieses Rechners.
+Danach startet der Server automatisch und ist im Browser eines anderen
+Geräts unter seiner IP-Adresse erreichbar.
+
+Netzwerk: $(ip -4 -o addr show scope global | awk '{print $2": "$4}' | head -3 | tr '\n' ' ')" 18 76 || { whiptail --msgbox "Installation abgebrochen. Der Rechner wird ausgeschaltet." 8 60; poweroff; exit 0; }
+  DISK=$(pick_disk) || exec "$0"
+  SIZE=$(lsblk -dbno SIZE "$DISK")
+  [ "$SIZE" -lt $((8*1024*1024*1024)) ] && fail "$DISK ist zu klein (mindestens 8 GB, empfohlen 32 GB+)."
+  HOSTNAME_NEW=$(whiptail --title "$TITLE" --inputbox "Name des Servers im Netzwerk (Hostname).\nErreichbar dann z. B. als http://NAME.local" 11 70 "aspectra" 2>&1 1>&3) || exec "$0"
+  HOSTNAME_NEW=$(echo "$HOSTNAME_NEW" | tr 'A-Z' 'a-z')
+  [[ "$HOSTNAME_NEW" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || { msg "$TITLE" "Ungültiger Hostname. Erlaubt: a–z, 0–9 und Bindestrich."; exec "$0"; }
+  while true; do
+    CONSOLE_PW=$(whiptail --title "$TITLE" --passwordbox "Passwort für die lokale Konsole (Benutzer 'aspectra').\nNur für Notfälle direkt am Gerät. Leer lassen = Konsolen-Login deaktiviert.\n\nDas Konto für die Weboberfläche legst du danach im Browser an." 13 76 2>&1 1>&3) || exec "$0"
+    [ -z "$CONSOLE_PW" ] && break
+    [ ${#CONSOLE_PW} -lt 8 ] && { msg "$TITLE" "Mindestens 8 Zeichen."; continue; }
+    PW2=$(whiptail --title "$TITLE" --passwordbox "Passwort wiederholen" 9 70 2>&1 1>&3) || exec "$0"
+    [ "$CONSOLE_PW" = "$PW2" ] && break
+    msg "$TITLE" "Die Passwörter stimmen nicht überein."
+  done
+  whiptail --title "Letzte Bestätigung" --defaultno --yes-button "Löschen & installieren" --no-button "Zurück" --yesno \
+"Laufwerk:  $DISK ($(lsblk -dno SIZE,MODEL "$DISK" | xargs))
+Hostname:  $HOSTNAME_NEW
+
+ALLE DATEN AUF $DISK WERDEN UNWIDERRUFLICH GELÖSCHT." 13 72 || exec "$0"
+fi
+
+# ---------------------------------------------------------------- install
+gauge() { [ "$AUTO" = 1 ] && { cat >/dev/null; return; }; whiptail --title "$TITLE" --gauge "$1" 8 72 0; }
+ERRFILE=/run/aspectra-install.error
+rm -f "$ERRFILE"
+# inside the progress pipeline: record the error and leave the subshell
+abort() { echo "$*" >"$ERRFILE"; log "FEHLER: $*"; [ "$AUTO" = 1 ] && tail -n 8 "$LOG" | sed 's/^/  | /' >/dev/console; exit 1; }
+run() { log "+ $*"; "$@" >>"$LOG" 2>&1 || abort "Schritt fehlgeschlagen: $*"; }
+
+log "Installing to $DISK as $HOSTNAME_NEW"
+[ -f "$SQUASH" ] || fail "Installationsabbild nicht gefunden ($SQUASH)."
+{
+  echo 3; echo "XXX"; echo 3; echo "Laufwerk wird vorbereitet …"; echo "XXX"
+  umount -R "$TARGET" 2>/dev/null
+  for p in $(lsblk -lnpo NAME "$DISK" | tail -n +2); do umount "$p" 2>/dev/null; done
+  run wipefs -af "$DISK"
+  run sgdisk --zap-all "$DISK"
+  run sgdisk -n1:1M:+1M -t1:EF02 -c1:bios -n2:0:+512M -t2:EF00 -c2:esp -n3:0:0 -t3:8300 -c3:aspectra-root "$DISK"
+  run partprobe "$DISK"; udevadm settle; sleep 1
+  P=$DISK; [[ "$DISK" =~ [0-9]$ ]] && P="${DISK}p"
+  ESP=${P}2; ROOT=${P}3
+  echo 8
+  run mkfs.vfat -F32 -n ASPECTRAEFI "$ESP"
+  run mkfs.ext4 -F -q -L aspectra-root "$ROOT"
+  mkdir -p "$TARGET"
+  run mount "$ROOT" "$TARGET"
+  mkdir -p "$TARGET/boot/efi"
+  run mount "$ESP" "$TARGET/boot/efi"
+  echo "XXX"; echo 10; echo "System wird kopiert (einige Minuten) …"; echo "XXX"
+  log "+ unsquashfs"
+  unsquashfs -f -n -d "$TARGET" "$SQUASH" 2>>"$LOG" | stdbuf -oL tr '\r' '\n' | while read -r line; do
+    pct=$(echo "$line" | grep -oE '[0-9]+%' | tail -1 | tr -d %)
+    [ -n "$pct" ] && echo $((10 + pct * 70 / 100))
+  done
+  [ -x "$TARGET/opt/aspectra/bin/aspectrad" ] || abort "Kopieren des Systems fehlgeschlagen."
+  echo "XXX"; echo 82; echo "System wird konfiguriert …"; echo "XXX"
+  RUUID=$(blkid -s UUID -o value "$ROOT"); EUUID=$(blkid -s UUID -o value "$ESP")
+  cat >"$TARGET/etc/fstab" <<EOF
+UUID=$RUUID  /          ext4  defaults,errors=remount-ro,noatime  0 1
+UUID=$EUUID  /boot/efi  vfat  umask=0077  0 2
+EOF
+  echo "$HOSTNAME_NEW" >"$TARGET/etc/hostname"
+  printf '127.0.0.1\tlocalhost\n127.0.1.1\t%s %s.local\n::1\tlocalhost ip6-localhost ip6-loopback\n' "$HOSTNAME_NEW" "$HOSTNAME_NEW" >"$TARGET/etc/hosts"
+  : >"$TARGET/etc/machine-id"
+  rm -f "$TARGET/var/lib/dbus/machine-id"
+  for d in dev proc sys run; do mount --rbind /$d "$TARGET/$d"; mount --make-rslave "$TARGET/$d"; done
+  mountpoint -q /sys/firmware/efi/efivars && mount --bind /sys/firmware/efi/efivars "$TARGET/sys/firmware/efi/efivars" 2>/dev/null
+  run chroot "$TARGET" systemctl disable aspectra-installer.service
+  run chroot "$TARGET" dpkg --purge live-boot live-boot-initramfs-tools live-tools
+  if [ -n "${CONSOLE_PW:-}" ]; then
+    echo "aspectra:$CONSOLE_PW" | chroot "$TARGET" chpasswd || abort "Konsolenpasswort konnte nicht gesetzt werden"
+    chroot "$TARGET" usermod -U aspectra >>"$LOG" 2>&1
+  fi
+  echo 86
+  echo "XXX"; echo 88; echo "Bootloader wird installiert …"; echo "XXX"
+  run chroot "$TARGET" update-initramfs -u -k all
+  run chroot "$TARGET" grub-install --target=i386-pc "$DISK"
+  run chroot "$TARGET" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=aspectraOS --removable --no-nvram
+  if [ -d /sys/firmware/efi ]; then
+    chroot "$TARGET" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=aspectraOS >>"$LOG" 2>&1 || log "NVRAM entry not created (removable path is used)"
+  fi
+  run chroot "$TARGET" update-grub
+  cp "$LOG" "$TARGET/var/log/aspectra-install.log"
+  sync
+  umount -R "$TARGET" || umount -lR "$TARGET"
+  echo 100
+} | gauge "Installation wird vorbereitet …"
+
+[ -f "$ERRFILE" ] && fail "$(cat "$ERRFILE")"
+log "Installation abgeschlossen"
+if [ "$AUTO" = 1 ]; then
+  echo "ASPECTRA_INSTALL_OK" >/dev/console
+  sleep 2; poweroff -f
+fi
+whiptail --title "$TITLE" --msgbox "aspectraOS wurde erfolgreich installiert!
+
+Entferne jetzt das Installationsmedium (USB-Stick/ISO) und drücke OK,
+um neu zu starten.
+
+Nach dem Start erscheint die Adresse der Weboberfläche auf diesem
+Bildschirm, z. B. http://$HOSTNAME_NEW.local" 15 72
+eject /dev/sr0 2>/dev/null
+reboot
