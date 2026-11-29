@@ -52,7 +52,7 @@ agent:
 
 test: volumes
 	docker run --rm -v "$(ROOT)/backend:/src" -v "$(ROOT)/catalog:/catalog:ro" -e ASPECTRA_CATALOG=/catalog -v aspectra-gocache:/go -w /src golang:1-trixie sh -c 'go vet ./... && go test ./...'
-	$(NODE) npx tsc -b
+	$(NODE) sh -c 'npm ci --no-audit --no-fund >/dev/null && npx tsc -b'
 
 dev: volumes
 	mkdir -p .dev-data
