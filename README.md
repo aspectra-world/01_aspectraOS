@@ -40,6 +40,19 @@ Installierte Systeme holen neue Versionen aus den GitHub-Releases von
 *Updates → aspectraOS → Aktualisieren*. Pakete sind signiert, ein fehlgeschlagenes Update wird
 automatisch zurückgerollt. Veröffentlichen: siehe [docs/RELEASING.md](docs/RELEASING.md).
 
+## aspectra Printing
+
+Bambu-Lab-3D-Drucker im LAN-Modus: Live-Kamera, Steuerung, Dateien und Warteschlange, Archiv,
+Statistik, Filament und Wartung. Einrichtung und Funktionen: [docs/PRINTING.md](docs/PRINTING.md).
+
+## Personalisierung, Profilbilder, eigene App-Quellen
+
+- *Einstellungen → Personalisierung*: 16 Hintergründe (Verläufe, Weltraum-Szenen, vier animierte),
+  eigenes Hintergrundbild, Unschärfe/Abdunklung, Akzentfarbe, Dock-Größe, Hell/Dunkel – pro Konto gespeichert.
+- *Einstellungen → Konto*: Profilbild hochladen, zuschneiden, entfernen (serverseitig neu kodiert, 256 × 256).
+- *App Store → Quellen* (Admins): weitere App-Kataloge per https-Link, auch CasaOS-AppStores.
+  Formate und Sicherheitsregeln: [docs/APP_SOURCES.md](docs/APP_SOURCES.md).
+
 ## Weitere Docker-Hosts
 
 Mit dem `aspectra-agent` erscheinen Container anderer Rechner im Docker-Bereich
@@ -90,7 +103,9 @@ Für Änderungen an der Oberfläche muss keine ISO gebaut werden:
 - [docs/TESTING.md](docs/TESTING.md) – was getestet wurde und wie
 - [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) – bekannte Einschränkungen
 - [docs/RELEASING.md](docs/RELEASING.md) – Releases, Signaturschlüssel, Selbst-Update
+- [docs/PRINTING.md](docs/PRINTING.md) – aspectra Printing (3D-Druck)
 - [docs/AGENT.md](docs/AGENT.md) – aspectra-agent für weitere Docker-Hosts
+- [docs/APP_SOURCES.md](docs/APP_SOURCES.md) – eigene App-Store-Quellen (aspectraOS- und CasaOS-Format)
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## Lizenz der Apps

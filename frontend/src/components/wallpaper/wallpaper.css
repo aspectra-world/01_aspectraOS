@@ -1,0 +1,132 @@
+/* Desktop wallpapers. Full-size layers and the small previews share the same
+   pictures; previews of animated wallpapers are still pictures. */
+
+.wp-root { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--bg); pointer-events: none; }
+.wp-layer { position: absolute; inset: 0; transition: filter 0.3s; }
+.wp-fill { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wp-dim { position: absolute; inset: 0; background: #000; transition: opacity 0.3s; }
+.wp-custom { background: #111 center / cover no-repeat; }
+.wp-stars { display: block; }
+
+/* previews: declared before the pictures so their own background wins */
+.wp-thumb { position: relative; width: 100%; height: 100%; overflow: hidden; background: #05060d center / cover no-repeat; }
+
+/* ---- gradients ---- */
+.wp-aurora {
+  background:
+    radial-gradient(60% 50% at 15% 10%, rgba(139, 124, 246, 0.55), transparent 70%),
+    radial-gradient(50% 45% at 85% 20%, rgba(56, 189, 248, 0.45), transparent 70%),
+    radial-gradient(60% 60% at 70% 95%, rgba(244, 114, 182, 0.35), transparent 70%),
+    radial-gradient(50% 50% at 10% 90%, rgba(45, 212, 191, 0.25), transparent 70%),
+    var(--bg);
+}
+.dark .wp-aurora {
+  background:
+    radial-gradient(55% 45% at 12% 8%, rgba(124, 92, 246, 0.42), transparent 70%),
+    radial-gradient(45% 40% at 88% 18%, rgba(14, 165, 233, 0.32), transparent 70%),
+    radial-gradient(60% 55% at 72% 100%, rgba(219, 39, 119, 0.22), transparent 70%),
+    radial-gradient(45% 45% at 5% 95%, rgba(20, 184, 166, 0.18), transparent 70%),
+    var(--bg);
+}
+.wp-aurora::after, .wp-thumb--aurora::after {
+  content: ""; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+.wp-dawn, .wp-thumb--dawn {
+  background:
+    radial-gradient(70% 55% at 80% 100%, rgba(251, 146, 60, 0.55), transparent 70%),
+    radial-gradient(60% 50% at 20% 85%, rgba(244, 63, 94, 0.45), transparent 70%),
+    radial-gradient(70% 60% at 50% 0%, rgba(76, 29, 149, 0.6), transparent 75%),
+    #120a1c;
+}
+.wp-ocean, .wp-thumb--ocean {
+  background:
+    radial-gradient(70% 60% at 10% 0%, rgba(14, 165, 233, 0.45), transparent 70%),
+    radial-gradient(60% 50% at 90% 70%, rgba(20, 184, 166, 0.4), transparent 70%),
+    radial-gradient(80% 60% at 40% 110%, rgba(30, 64, 175, 0.55), transparent 70%),
+    #031321;
+}
+.wp-graphite, .wp-thumb--graphite {
+  background: radial-gradient(80% 70% at 30% 20%, #2a2f3a, transparent 70%), radial-gradient(70% 60% at 90% 90%, #1d2129, transparent 70%), #0c0e12;
+}
+.wp-paper, .wp-thumb--paper {
+  background: radial-gradient(70% 60% at 20% 10%, #ffffff, transparent 70%), radial-gradient(60% 50% at 90% 90%, #dfe5f0, transparent 70%), #eceff5;
+}
+
+/* ---- scenes from the earlier aspectraOS (vector, a few KB each) ---- */
+.wp-night, .wp-scene-bg { background: #05060d; }
+.wp-scene-bg--saturn { background: linear-gradient(180deg, #05060d 0%, #090c1f 70%, #141838 100%); }
+.wp-scene-bg--chart-light { background: #e9edf6; }
+.wp-scene--saturn { background: url('../../assets/wallpapers/saturn-rise.svg') center bottom / cover no-repeat; }
+.wp-scene--orbits { background: url('../../assets/wallpapers/orbits.svg') center / cover no-repeat; }
+.wp-scene--rings { background: url('../../assets/wallpapers/rings.svg') left top / cover no-repeat; }
+.wp-scene--horizon { background: url('../../assets/wallpapers/horizon.svg') center bottom / cover no-repeat; }
+.wp-scene--cassini { background: url('../../assets/wallpapers/cassini.svg') right bottom / cover no-repeat; }
+.wp-scene--chart { background: url('../../assets/wallpapers/star-chart.svg') center / cover no-repeat; }
+.wp-scene--chart-light { background: url('../../assets/wallpapers/star-chart-light.svg') center / cover no-repeat; }
+
+/* ---- animated: polar light (transform-only animation, cheap to composite) ---- */
+.wp-flow { background: #03050c; overflow: hidden; }
+.wp-flow span {
+  position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%;
+  filter: blur(60px); opacity: 0.55; will-change: transform;
+  animation: wp-drift 26s ease-in-out infinite alternate;
+}
+.wp-flow span:nth-child(1) { background: var(--flow-accent); left: -20vmax; top: -25vmax; }
+.wp-flow span:nth-child(2) { background: #22d3ee; right: -25vmax; top: -10vmax; animation-duration: 32s; animation-delay: -8s; opacity: 0.4; }
+.wp-flow span:nth-child(3) { background: #10b981; left: 10vmax; bottom: -35vmax; animation-duration: 38s; animation-delay: -15s; opacity: 0.35; }
+.wp-flow span:nth-child(4) { background: #db2777; right: -10vmax; bottom: -40vmax; animation-duration: 44s; animation-delay: -4s; opacity: 0.25; }
+.wp-paused span { animation-play-state: paused; }
+@keyframes wp-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(12vmax, 8vmax, 0) scale(1.15); }
+  100% { transform: translate3d(-8vmax, 14vmax, 0) scale(0.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wp-flow span { animation: none; }
+}
+
+/* ---- previews ---- */
+
+.wp-thumb--aurora {
+  background:
+    radial-gradient(55% 45% at 12% 8%, rgba(124, 92, 246, 0.6), transparent 70%),
+    radial-gradient(45% 40% at 88% 18%, rgba(14, 165, 233, 0.5), transparent 70%),
+    radial-gradient(60% 55% at 72% 100%, rgba(219, 39, 119, 0.35), transparent 70%),
+    #0b0d14;
+}
+.wp-thumb--starfield { background: url('../../assets/wallpapers/stars-preview.svg') center / cover, #05060d; }
+.wp-thumb--saturn { background: url('../../assets/wallpapers/saturn-rise.svg') center bottom / cover no-repeat, url('../../assets/wallpapers/stars-preview.svg') center / cover, linear-gradient(180deg, #05060d 0%, #090c1f 70%, #141838 100%); }
+.wp-thumb--orbits { background: url('../../assets/wallpapers/orbits.svg') center / cover no-repeat, url('../../assets/wallpapers/stars-preview.svg') center / cover, #05060d; }
+.wp-thumb--rings { background: url('../../assets/wallpapers/rings.svg') left top / cover no-repeat, url('../../assets/wallpapers/stars-preview.svg') center / cover, #05060d; }
+.wp-thumb--horizon { background: url('../../assets/wallpapers/horizon.svg') center bottom / cover no-repeat, url('../../assets/wallpapers/stars-preview.svg') center / cover, #05060d; }
+.wp-thumb--cassini { background: url('../../assets/wallpapers/cassini.svg') right bottom / cover no-repeat, url('../../assets/wallpapers/stars-preview.svg') center / cover, #05060d; }
+.wp-thumb--chart { background: url('../../assets/wallpapers/star-chart.svg') center / cover no-repeat, #05060d; }
+.wp-thumb--chart-light { background: url('../../assets/wallpapers/star-chart-light.svg') center / cover no-repeat, #e9edf6; }
+.wp-thumb--aurora-flow {
+  background:
+    radial-gradient(50% 60% at 20% 20%, color-mix(in oklab, var(--color-accent) 80%, transparent), transparent 70%),
+    radial-gradient(45% 55% at 85% 30%, rgba(34, 211, 238, 0.6), transparent 70%),
+    radial-gradient(55% 50% at 45% 100%, rgba(16, 185, 129, 0.5), transparent 70%),
+    #03050c;
+}
+.wp-thumb--waves {
+  background:
+    repeating-radial-gradient(120% 60% at 50% 140%, transparent 0 14px, rgba(56, 189, 248, 0.35) 15px 16px, transparent 17px 30px),
+    linear-gradient(180deg, #05070f, #0b1024);
+}
+.wp-thumb--constellation {
+  background:
+    linear-gradient(32deg, transparent 47%, rgba(139, 124, 246, 0.5) 49%, transparent 51%) 0 0 / 60% 70% no-repeat,
+    linear-gradient(-20deg, transparent 47%, rgba(139, 124, 246, 0.45) 49%, transparent 51%) 100% 100% / 55% 60% no-repeat,
+    url('../../assets/wallpapers/stars-preview.svg') center / cover,
+    #04060d;
+}
+
+/* ---- dock sizes (Einstellungen → Personalisierung) ---- */
+:root { --dock-btn: 44px; --dock-icon: 21px; }
+@media (min-width: 640px) { :root { --dock-btn: 48px; } }
+:root[data-dock='sm'] { --dock-btn: 38px; --dock-icon: 18px; }
+:root[data-dock='lg'] { --dock-btn: 46px; --dock-icon: 23px; }
+@media (min-width: 640px) { :root[data-dock='lg'] { --dock-btn: 60px; --dock-icon: 26px; } }

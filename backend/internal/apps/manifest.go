@@ -74,6 +74,11 @@ type Manifest struct {
 	DefaultLogin string `yaml:"defaultLogin" json:"defaultLogin"`
 	Notes        string `yaml:"notes" json:"notes"`
 
+	// set for apps from additional store sources (never read from app.yml)
+	SourceID   string `yaml:"-" json:"sourceId,omitempty"`
+	SourceName string `yaml:"-" json:"sourceName,omitempty"`
+	Unverified bool   `yaml:"-" json:"unverified"`
+
 	dir string
 }
 

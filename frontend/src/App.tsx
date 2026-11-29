@@ -5,6 +5,8 @@ import { startLive, stopLive } from './lib/live'
 import { Shell } from './components/Shell'
 import { Button, ErrorNote, Input, Spinner } from './components/ui'
 import { Logo } from './components/Logo'
+import { Wallpaper } from './components/wallpaper/Wallpaper'
+import { loadPrefs } from './lib/prefs'
 
 type Phase = { kind: 'loading' } | { kind: 'setup'; hostname: string } | { kind: 'login' } | { kind: 'ready'; user: User } | { kind: 'offline' }
 
@@ -32,13 +34,13 @@ export default function App() {
   }, [boot])
 
   useEffect(() => {
-    if (phase.kind === 'ready') startLive()
+    if (phase.kind === 'ready') { startLive(); loadPrefs() }
     else stopLive()
   }, [phase.kind])
 
   return (
     <>
-      <div className="wallpaper" />
+      <Wallpaper authed={phase.kind === 'ready'} />
       <div className="relative z-10 h-full">
         <AnimatePresence mode="wait">
           {phase.kind === 'loading' && (

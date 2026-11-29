@@ -1,0 +1,5 @@
+=== RUN   TestAgainstSimulator
+time=2026-11-29T19:32:29.105Z level=WARN msg="printer connection problem" host=printersim err="not Authorized"
+--- PASS: TestAgainstSimulator (9.43s)
+PASS
+ok  	aspectra.local/aspectrad/internal/printing	9.445s

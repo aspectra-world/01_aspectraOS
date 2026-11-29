@@ -116,6 +116,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, sess *auth.S
 	if err != nil {
 		return bad(err.Error())
 	}
+	s.removeProfile(id)
 	return ok(w, map[string]bool{"ok": true})
 }
 

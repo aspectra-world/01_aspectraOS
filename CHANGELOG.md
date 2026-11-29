@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.0 – 2026-11-29
+
+### Deutsch
+- **Neue App aspectra Printing** für Bambu-Lab-3D-Drucker, mit allen Funktionen des Druck-Moduls aus aspectra.home:
+  - Live-Kamera, Status, Fortschritt, Steuerung (Pause, Abbrechen, Licht, Geschwindigkeit), AMS, Fehlermeldungen mit Bambu-Texten, Temperaturverlauf.
+  - Dateien hochladen, drucken und einreihen.
+  - Automatisches Archiv mit 3MF, Vorschaubild, Kamerabild, Zeitraffer, Kosten und Strom.
+  - Statistik mit Kalender, Wartungsplan.
+  - Home-Assistant-Steckdose mit Auto-Aus, Bambu-Konto, CSV-Export.
+- Filament wird direkt in Printing verwaltet: Spulen mit Rest, Preis und AMS-Platz, automatisch abgezogen nach jedem Druck, Warnung, wenn es für die Warteschlange nicht reicht.
+- **Bambu Lab P2S:** neues Druckauftrags-Format, AMS HT, Kammertemperatur und Kamera über RTSPS (1080p, mit ffmpeg). Wird an der Seriennummer erkannt; am Drucker LAN-Modus, Entwicklermodus und „LAN Only Liveview“ einschalten. Lehnt der Drucker einen Befehl ab, erklärt die App, woran es liegt.
+- **Bambu-Konto wie in aspectra.home:** Status, AMS, Temperaturen und Meldungen kommen über das Konto – der Drucker bleibt in der Cloud, ohne LAN-only- oder Entwicklermodus. Kamera und Dateien laufen direkt im Heimnetz; die Adresse findet aspectraOS selbst, weil sich der Drucker im Netz meldet, und zieht sie bei neuer IP nach. Dateien lassen sich auf den Drucker kopieren und dort starten.
+- ffmpeg ist jetzt im System enthalten. Bestehende Installationen bekommen es über den Knopf „ffmpeg installieren“ in der Kamera-Ansicht.
+- **Personalisierung** (Einstellungen → Personalisierung): 16 Hintergründe – Verläufe, die Weltraum-Szenen aus dem früheren aspectraOS (Saturnaufgang, Umlaufbahnen, Ringe, Horizont, Cassini, Sternkarte hell/dunkel) und vier animierte (Sternenhimmel mit Sternschnuppen, Polarlicht, Wellen, Sternbilder). Animationen laufen sparsam, pausieren in Hintergrund-Tabs und stehen still bei „Bewegung reduzieren“ oder per Schalter.
+- **Eigener Hintergrund** per Upload (JPEG, PNG, WebP, GIF). Dazu Unschärfe und Abdunklung des Hintergrunds, Akzentfarbe (10 Vorgaben oder frei wählbar), Dock-Größe und Hell/Dunkel. Die Einstellungen gehören zum Konto und gelten auf allen Geräten.
+- **Profilbilder:** Jeder Benutzer kann unter Einstellungen → Konto ein Profilbild hochladen, zuschneiden, zoomen und wieder entfernen. Der Server prüft das Bild, kodiert es neu (256 × 256 JPEG) und begrenzt die Größe. Es erscheint in der Menüleiste, im Benutzermenü und in der Benutzerliste.
+- **Eigene App-Store-Quellen:** Administratoren fügen im App Store unter „Quellen“ einen https-Link hinzu – ein ZIP-/tar.gz-Archiv oder ein GitHub-Repository. Unterstützt werden das aspectraOS-Katalogformat und CasaOS-App-Stores (docker-compose mit `x-casaos`), die beim Import umgewandelt werden. Quellen lassen sich aktualisieren und entfernen. Apps daraus tragen das Kennzeichen „Nicht geprüft“, lassen sich nach Quelle filtern und brauchen vor der Installation eine Bestätigung. Compose-Dateien mit Docker-Socket, privileged-Modus, Host-Namespaces, gefährlichen Capabilities oder Host-Pfaden außerhalb des App-Datenordners werden abgelehnt; Download und Entpacken sind in Größe und Zeit begrenzt.
+
+### English
+- **New app aspectra Printing** for Bambu Lab 3D printers, with all features of the aspectra.home printing module:
+  - Live camera, status, progress, control (pause, stop, light, speed), AMS, error messages with Bambu's texts, temperature history.
+  - Upload, print and queue files.
+  - Automatic archive with 3MF, thumbnail, camera picture, time-lapse, costs and energy.
+  - Statistics with calendar, maintenance plan.
+  - Home Assistant plug with auto-off, Bambu account, CSV export.
+- Filament is managed in Printing itself: spools with remaining amount, price and AMS slot, counted down after each print, with a warning when the queue needs more than is left.
+- **Bambu Lab P2S:** new print job format, AMS HT, chamber temperature and camera via RTSPS (1080p, through ffmpeg). Detected from the serial number; turn on LAN mode, Developer mode and "LAN Only Liveview" on the printer. When the printer rejects a command, the app explains why.
+- **Bambu account like in aspectra.home:** status, AMS, temperatures and messages come through the account – the printer stays in the cloud, no LAN-only or developer mode. Camera and files go directly over the home network; aspectraOS finds the printer's address from its own network announcements and follows IP changes. Files can be copied onto the printer and started there.
+- ffmpeg is now part of the system. Existing installations get it with the "Install ffmpeg" button in the camera view.
+- **Personalization** (Settings → Personalization): 16 wallpapers – gradients, the space scenes from the earlier aspectraOS (Saturn rise, orbits, rings, horizon, Cassini, star chart light/dark) and four animated ones (starry sky with shooting stars, polar light, waves, constellations). Animations are lightweight, pause in background tabs and stand still with "reduce motion" or a switch.
+- **Own wallpaper** by upload (JPEG, PNG, WebP, GIF), plus wallpaper blur and dimming, accent colour (10 presets or any colour), dock size and light/dark. The settings belong to the account and follow it to every device.
+- **Profile pictures:** every user can upload, crop, zoom and remove a profile picture under Settings → Account. The server validates and re-encodes it (256 × 256 JPEG) and limits its size. It is shown in the menu bar, the user menu and the user list.
+- **Own app store sources:** administrators add an https link under "Sources" in the App Store – a ZIP/tar.gz archive or a GitHub repository. The aspectraOS catalog format and CasaOS app stores (docker-compose with `x-casaos`, converted on import) are supported. Sources can be refreshed and removed. Their apps carry a "Not verified" badge, can be filtered by source and need a confirmation before installing. Compose files with the Docker socket, privileged mode, host namespaces, dangerous capabilities or host paths outside the app data folder are rejected; download and extraction are limited in size and time.
+
 ## 0.3.0 – 2026-11-29
 
 ### Deutsch

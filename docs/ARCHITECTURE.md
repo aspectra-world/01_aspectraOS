@@ -47,6 +47,13 @@ Browser ──HTTP :80──▶ aspectrad (systemd, root, gehärtete Unit)
 - Rollen: `admin` (alles) und `user` (lesen, Apps öffnen, Fotos).
 - Audit-Log für jede schreibende Aktion; Geheimnisse werden vor dem Loggen maskiert.
 - Login-Rate-Limit pro IP.
+- Hochgeladene Bilder (Profilbild, eigener Hintergrund) werden nie unverändert gespeichert:
+  `internal/imaging` prüft Format (JPEG/PNG/GIF/WebP) und Bildmaße aus dem Header (gegen
+  Dekompressionsbomben), skaliert und kodiert neu als JPEG. Ablage unter `<data>/profiles/<user-id>/`.
+- App-Store-Quellen (`internal/apps/sources.go`): nur https, Größen- und Zeitlimits, kein Pfad-Traversal
+  beim Entpacken, Compose-Prüfung für Fremd-Apps (kein Docker-Socket, kein privileged, keine Host-Pfade),
+  Kennzeichnung „nicht geprüft“. Der Katalog wird als Ganzes ausgetauscht (atomarer Zeiger), nie verändert.
+  Details: docs/APP_SOURCES.md.
 
 ### Updates (siehe 02_aspectraOS_docker_updates.md)
 - Job-System in SQLite: jeder Update-Auftrag hat Status (`queued/running/succeeded/failed/rolled_back/interrupted`).

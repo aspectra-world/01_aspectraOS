@@ -1,0 +1,25 @@
+# RTSPS camera like a Bambu P2S: port 322, TLS, user bblp / access code, path streaming/live/1.
+logLevel: warn
+rtsp: yes
+rtspTransports: [tcp]
+encryption: optional
+rtspAddress: :8554
+rtspsAddress: :322
+serverKey: /certs/key.pem
+serverCert: /certs/cert.pem
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+api: no
+authInternalUsers:
+  - user: bblp
+    pass: "12345678"
+    ips: []
+    permissions:
+      - action: publish
+      - action: read
+paths:
+  streaming/live/1:
+    runOnInit: ffmpeg -loglevel error -re -f lavfi -i testsrc2=size=1280x720:rate=10 -c:v libx264 -preset ultrafast -tune zerolatency -pix_fmt yuv420p -f rtsp rtsp://bblp:12345678@localhost:8554/streaming/live/1
+    runOnInitRestart: yes

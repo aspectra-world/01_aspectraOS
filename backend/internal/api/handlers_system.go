@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
 
 	"aspectra.local/aspectrad/internal/auth"
+	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/system"
 )
 
@@ -139,4 +141,29 @@ func (s *Server) readNotifications(w http.ResponseWriter, r *http.Request, _ *au
 		return err
 	}
 	return ok(w, map[string]bool{"ok": true})
+}
+
+// installFFmpeg installs ffmpeg through apt (camera of Bambu P2S/X1/H2): systems
+// installed before 0.4.1 do not have it, and aspectraOS updates do not add packages.
+func (s *Server) installFFmpeg(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	if !s.Host.Managed {
+		return bad("Nur auf einem installierten aspectraOS möglich")
+	}
+	job, err := s.Jobs.Start("package-install", "ffmpeg", "manual", user(sess), func(j *jobs.Job) error {
+		ctx := context.Background()
+		j.Step("Paketquellen aktualisieren", 20)
+		if out, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+			j.Logf("%s", out)
+			return err
+		}
+		j.Step("ffmpeg installieren", 50)
+		out, err := system.Run(ctx, 15*time.Minute, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-install-recommends", "ffmpeg")
+		j.Logf("%s", out)
+		return err
+	})
+	s.Audit.Record(user(sess), "package.install", "ffmpeg", err, "")
+	if err != nil {
+		return err
+	}
+	return ok(w, job)
 }

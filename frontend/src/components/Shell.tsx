@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Bell, Boxes, CheckCircle2, Cpu, Download, HardDrive, Home, Image, LayoutGrid, Loader2, LogOut, MemoryStick,
-  Moon, Network, RefreshCw, Settings as SettingsIcon, Sun, X, XCircle,
+  Moon, Network, Palette, Printer, RefreshCw, Settings as SettingsIcon, Sun, X, XCircle,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { apiSrc, appURL, get, post, type App, type Notification, type User } from '../lib/api'
@@ -10,11 +10,13 @@ import { dismissToast, jobLabel, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
 import { cx, ErrorBoundary, Progress, Spinner, StatusDot } from './ui'
 import { ContainerBoard } from './ContainerBoard'
+import { Avatar } from './Avatar'
 
 const AppStore = lazy(() => import('../pages/AppStore'))
 const DockerPage = lazy(() => import('../pages/Docker'))
 const UpdatesPage = lazy(() => import('../pages/Updates'))
 const PhotosPage = lazy(() => import('../pages/photos'))
+const PrintingPage = lazy(() => import('../pages/printing'))
 const SettingsPage = lazy(() => import('../pages/Settings'))
 
 export type ShellCtx = { user: User; onUserChange: (u: User) => void }
@@ -23,6 +25,7 @@ const dock = [
   { path: '/', label: 'Home', icon: Home, admin: false },
   { path: '/store', label: 'App Store', icon: LayoutGrid, admin: false },
   { path: '/photos', label: 'Fotos', icon: Image, admin: false },
+  { path: '/printing', label: 'Printing', icon: Printer, admin: false },
   { path: '/docker', label: 'Docker', icon: Boxes, admin: true },
   { path: '/updates', label: 'Updates', icon: RefreshCw, admin: true },
   { path: '/settings', label: 'Einstellungen', icon: SettingsIcon, admin: false },
@@ -39,6 +42,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
     case '/docker': page = user.role === 'admin' ? <DockerPage /> : null; title = 'Docker'; break
     case '/updates': page = user.role === 'admin' ? <UpdatesPage /> : null; title = 'Updates'; break
     case '/photos': page = <PhotosPage {...ctx} />; title = 'aspectra Photos'; break
+    case '/printing': page = <PrintingPage {...ctx} />; title = 'aspectra Printing'; break
     case '/settings': page = <SettingsPage {...ctx} />; title = 'Einstellungen'; break
   }
   useEffect(() => {
@@ -65,7 +69,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
                 </button>
               </div>
               {/* full-bleed apps (Photos) manage their own layout and scrolling */}
-              <div className={cx('min-h-0 flex-1', section === '/photos' ? 'flex flex-col pt-3' : 'scroll-thin overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8')}>
+              <div className={cx('min-h-0 flex-1', section === '/photos' || section === '/printing' ? 'flex flex-col pt-3' : 'scroll-thin overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8')}>
                 <ErrorBoundary key={section} onClose={() => navigate('/')}>
                   <Suspense fallback={<div className="grid h-40 place-items-center"><Spinner /></div>}>{page}</Suspense>
                 </ErrorBoundary>
@@ -109,7 +113,7 @@ function TopBar({ user, onLogout }: { user: User; onLogout: () => void }) {
         localStorage.setItem('aspectra-theme', d ? 'dark' : 'light')
       }}>{dark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}</IconBtn>
       <button onClick={() => setOpen(open === 'user' ? 'none' : 'user')} className="glass ml-1 flex h-9 items-center gap-2 rounded-full pl-1 pr-3 text-sm font-medium">
-        <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-violet-400 to-sky-400 text-[13px] font-semibold text-white">{user.displayName.slice(0, 1).toUpperCase()}</span>
+        <Avatar user={user} className="size-7 text-[11px]" />
         <span className="hidden sm:inline">{user.displayName}</span>
       </button>
 
@@ -158,8 +162,12 @@ function TopBar({ user, onLogout }: { user: User; onLogout: () => void }) {
               )}
               {open === 'user' && (
                 <div className="p-1">
-                  <div className="px-3 py-2 text-sm"><div className="font-semibold">{user.displayName}</div><div className="text-muted">@{user.username} · {user.role === 'admin' ? 'Administrator' : 'Benutzer'}</div></div>
-                  <MenuItem onClick={() => { setOpen('none'); navigate('/settings/account') }} icon={<SettingsIcon className="size-4" />}>Konto & Passwort</MenuItem>
+                  <div className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <Avatar user={user} className="size-10 text-sm" />
+                    <div className="min-w-0"><div className="truncate font-semibold">{user.displayName}</div><div className="truncate text-muted">@{user.username} · {user.role === 'admin' ? 'Administrator' : 'Benutzer'}</div></div>
+                  </div>
+                  <MenuItem onClick={() => { setOpen('none'); navigate('/settings/account') }} icon={<SettingsIcon className="size-4" />}>Konto & Profilbild</MenuItem>
+                  <MenuItem onClick={() => { setOpen('none'); navigate('/settings/personalization') }} icon={<Palette className="size-4" />}>Personalisierung</MenuItem>
                   <MenuItem onClick={onLogout} icon={<LogOut className="size-4" />}>Abmelden</MenuItem>
                 </div>
               )}
@@ -193,8 +201,9 @@ function Dock({ user, active }: { user: User; active: string }) {
           const on = active === d.path
           return (
             <motion.button key={d.path} whileHover={{ y: -3 }} whileTap={{ scale: 0.92 }} onClick={() => navigate(d.path)} aria-label={d.label} title={d.label}
-              className={cx('group relative grid size-11 place-items-center rounded-2xl transition sm:size-12', on ? 'bg-[var(--fg)] text-[var(--bg)]' : 'hover:bg-chip')}>
-              <d.icon className="size-[21px]" strokeWidth={1.8} />
+              style={{ width: 'var(--dock-btn)', height: 'var(--dock-btn)' }}
+              className={cx('group relative grid place-items-center rounded-2xl transition', on ? 'bg-[var(--fg)] text-[var(--bg)]' : 'hover:bg-chip')}>
+              <d.icon style={{ width: 'var(--dock-icon)', height: 'var(--dock-icon)' }} strokeWidth={1.8} />
               <span className="pointer-events-none absolute -top-9 hidden whitespace-nowrap rounded-lg bg-[var(--glass-strong)] px-2 py-1 text-xs opacity-0 shadow transition group-hover:opacity-100 sm:block">{d.label}</span>
             </motion.button>
           )

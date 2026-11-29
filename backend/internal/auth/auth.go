@@ -42,6 +42,7 @@ type User struct {
 	DisplayName string `json:"displayName"`
 	Role        string `json:"role"`
 	CreatedAt   int64  `json:"createdAt"`
+	Avatar      int64  `json:"avatar"` // version of the profile picture, 0 = none
 }
 
 func (u *User) IsAdmin() bool { return u != nil && u.Role == "admin" }
@@ -133,7 +134,7 @@ func (s *Service) CreateUser(username, display, password, role string) (*User, e
 }
 
 func (s *Service) ListUsers() ([]User, error) {
-	rows, err := s.db.Query(`SELECT id,username,display_name,role,created_at FROM users ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id,username,display_name,role,created_at,avatar FROM users ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +142,7 @@ func (s *Service) ListUsers() ([]User, error) {
 	out := []User{}
 	for rows.Next() {
 		var u User
-		rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.CreatedAt)
+		rows.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.CreatedAt, &u.Avatar)
 		out = append(out, u)
 	}
 	return out, nil
@@ -250,8 +251,8 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request, username, passwo
 	}
 	var u User
 	var h string
-	err := s.db.QueryRow(`SELECT id,username,display_name,role,created_at,password_hash FROM users WHERE username=?`,
-		strings.ToLower(strings.TrimSpace(username))).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.CreatedAt, &h)
+	err := s.db.QueryRow(`SELECT id,username,display_name,role,created_at,avatar,password_hash FROM users WHERE username=?`,
+		strings.ToLower(strings.TrimSpace(username))).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.CreatedAt, &u.Avatar, &h)
 	if err != nil {
 		bcrypt.CompareHashAndPassword(dummyHash, []byte(password)) // timing equalization
 		s.fail(ip)
@@ -300,9 +301,9 @@ func (s *Service) Lookup(r *http.Request) *Session {
 	var sess Session
 	var u User
 	var exp int64
-	err = s.db.QueryRow(`SELECT u.id,u.username,u.display_name,u.role,u.created_at,s.csrf,s.expires_at
+	err = s.db.QueryRow(`SELECT u.id,u.username,u.display_name,u.role,u.created_at,u.avatar,s.csrf,s.expires_at
 		FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`, h).
-		Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.CreatedAt, &sess.CSRF, &exp)
+		Scan(&u.ID, &u.Username, &u.DisplayName, &u.Role, &u.CreatedAt, &u.Avatar, &sess.CSRF, &exp)
 	if err != nil || exp < time.Now().Unix() {
 		return nil
 	}
@@ -329,4 +330,23 @@ func CheckCSRF(r *http.Request, sess *Session) bool {
 	}
 	h := r.Header.Get(CSRFHeader)
 	return h != "" && subtle.ConstantTimeCompare([]byte(h), []byte(sess.CSRF)) == 1
+}
+
+// SetAvatar records the version of a user's profile picture (0 = removed).
+func (s *Service) SetAvatar(id, version int64) error {
+	res, err := s.db.Exec(`UPDATE users SET avatar=? WHERE id=?`, version, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errors.New("Benutzer nicht gefunden")
+	}
+	return nil
+}
+
+// AvatarVersion returns the profile picture version of a user (0 = none or unknown user).
+func (s *Service) AvatarVersion(id int64) int64 {
+	var v int64
+	s.db.QueryRow(`SELECT avatar FROM users WHERE id=?`, id).Scan(&v)
+	return v
 }

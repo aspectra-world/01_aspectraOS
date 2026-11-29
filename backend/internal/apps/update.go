@@ -36,7 +36,7 @@ type AppUpdate struct {
 func (m *Manager) CheckUpdates(ctx context.Context) []AppUpdate {
 	out := []AppUpdate{}
 	for id, inst := range m.InstalledApps() {
-		man, ok := m.Catalog.Apps[id]
+		man, ok := m.Cat().Apps[id]
 		if !ok {
 			continue
 		}
@@ -122,7 +122,7 @@ type UpdateOptions struct {
 var ErrNeedsAck = errors.New("Dieses Update enthält wichtige Hinweise und muss bestätigt werden")
 
 func (m *Manager) Update(id string, o UpdateOptions) (jobs.Info, error) {
-	man, ok := m.Catalog.Apps[id]
+	man, ok := m.Cat().Apps[id]
 	if !ok {
 		return jobs.Info{}, errors.New("App nicht im Katalog")
 	}

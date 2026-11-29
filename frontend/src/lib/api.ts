@@ -6,7 +6,7 @@ export class ApiError extends Error {
   }
 }
 
-function csrf(): string {
+export function csrf(): string {
   const m = document.cookie.match(/(?:^|; )aspectra_csrf=([^;]+)/)
   return m ? decodeURIComponent(m[1]) : ''
 }
@@ -56,7 +56,7 @@ export const del = <T,>(p: string, body?: unknown) => api<T>(p, { method: 'DELET
 
 // ---- types mirrored from the backend ----
 
-export type User = { id: number; username: string; displayName: string; role: 'admin' | 'user'; createdAt: number }
+export type User = { id: number; username: string; displayName: string; role: 'admin' | 'user'; createdAt: number; avatar: number }
 
 export type Stats = {
   ts: number; cpu: number; load: [number, number, number]; memTotal: number; memUsed: number
@@ -87,6 +87,12 @@ export type App = {
   env: EnvField[] | null; critical: boolean; backup: string; changelog: string; updateNotice: string; notes: string
   installed: boolean; installedVersion?: string; autoUpdate: boolean; status?: AppStatus
   availability: { installable: boolean; reasons: string[] }; busy: boolean; config?: Record<string, string>
+  sourceId?: string; sourceName?: string; unverified: boolean
+}
+
+export type StoreSource = {
+  id: string; name: string; url: string; format: '' | 'aspectra' | 'casaos' | 'mixed'
+  addedAt: number; updatedAt: number; apps: number; skipped: number; error?: string
 }
 
 export type Notification = { id: number; ts: number; level: string; title: string; body: string; read: boolean }
@@ -99,4 +105,15 @@ export function appURL(a: Pick<App, 'port' | 'path'>) {
 export function apiSrc(p: string): string {
   const demo = (globalThis as { __demoSrc?: (p: string) => string }).__demoSrc
   return demo ? demo(p) : '/api' + p
+}
+
+/** Uploads a file as the raw request body (3MF, photos); JSON answer. */
+export async function upload<T = unknown>(path: string, file: Blob, contentType: string, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
+  const res = await fetch('/api' + path, {
+    method, body: file, credentials: 'same-origin',
+    headers: { 'Content-Type': contentType, 'X-CSRF-Token': csrf(), Accept: 'application/json' },
+  })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? `Fehler ${res.status}`)
+  return data as T
 }

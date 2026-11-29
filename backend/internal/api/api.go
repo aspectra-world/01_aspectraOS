@@ -23,6 +23,7 @@ import (
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/photos"
+	"aspectra.local/aspectrad/internal/printing"
 	"aspectra.local/aspectrad/internal/remotes"
 	"aspectra.local/aspectrad/internal/selfupdate"
 	"aspectra.local/aspectrad/internal/store"
@@ -31,23 +32,28 @@ import (
 )
 
 type Server struct {
-	Store   *store.Store
-	Auth    *auth.Service
-	Audit   *audit.Log
-	Hub     *hub.Hub
-	Docker  *docker.Client
-	Host    *system.Host
-	Sampler *system.Sampler
-	Apps    *apps.Manager
-	Jobs    *jobs.Manager
-	Updates *updates.Service
-	Self    *selfupdate.Service
-	Remotes *remotes.Registry
-	Photos  *photos.Service
-	Static  fs.FS // built frontend (may be nil in development)
+	Store    *store.Store
+	Auth     *auth.Service
+	Audit    *audit.Log
+	Hub      *hub.Hub
+	Docker   *docker.Client
+	Host     *system.Host
+	Sampler  *system.Sampler
+	Apps     *apps.Manager
+	Jobs     *jobs.Manager
+	Updates  *updates.Service
+	Self     *selfupdate.Service
+	Remotes  *remotes.Registry
+	Printing *printing.Service
+	Photos   *photos.Service
+	Sources  *apps.Sources
+	DataDir  string // profile pictures and own wallpapers live below <DataDir>/profiles
+	Static   fs.FS  // built frontend (may be nil in development)
 
 	setupMu sync.Mutex
 }
+
+type sessKey struct{}
 
 type handler func(w http.ResponseWriter, r *http.Request, s *auth.Session) error
 
@@ -167,6 +173,16 @@ func (s *Server) Handler() http.Handler {
 	adm("DELETE /api/users/{id}", s.deleteUser)
 	adm("PUT /api/users/{id}/role", s.setRole)
 	adm("PUT /api/users/{id}/password", s.resetPassword)
+	usr("GET /api/users/{id}/avatar", s.userAvatar)
+
+	// profile picture & personalization (always the signed-in user's own)
+	usr("PUT /api/profile/avatar", s.putAvatar)
+	usr("DELETE /api/profile/avatar", s.deleteAvatar)
+	usr("GET /api/profile/prefs", s.getPrefs)
+	usr("PUT /api/profile/prefs", s.putPrefs)
+	usr("GET /api/profile/wallpaper", s.getWallpaper)
+	usr("PUT /api/profile/wallpaper", s.putWallpaper)
+	usr("DELETE /api/profile/wallpaper", s.deleteWallpaper)
 
 	// system
 	usr("GET /api/system/info", s.systemInfo)
@@ -177,6 +193,7 @@ func (s *Server) Handler() http.Handler {
 	adm("PUT /api/system/hostname", s.putHostname)
 	adm("POST /api/system/power", s.power)
 	adm("GET /api/system/logs", s.journal)
+	adm("POST /api/system/ffmpeg", s.installFFmpeg)
 	adm("GET /api/system/audit", s.auditLog)
 	usr("GET /api/notifications", s.notifications)
 	usr("POST /api/notifications/read", s.readNotifications)
@@ -190,6 +207,10 @@ func (s *Server) Handler() http.Handler {
 	adm("POST /api/apps/{id}/uninstall", s.uninstallApp)
 	adm("POST /api/apps/{id}/action/{action}", s.appAction)
 	adm("PUT /api/apps/{id}/autoupdate", s.appAutoUpdate)
+	adm("GET /api/store/sources", s.listSources)
+	adm("POST /api/store/sources", s.addSource)
+	adm("POST /api/store/sources/{id}/refresh", s.refreshSource)
+	adm("DELETE /api/store/sources/{id}", s.removeSource)
 	adm("GET /api/backups", s.listBackups)
 	adm("DELETE /api/backups/{app}/{name}", s.deleteBackup)
 
@@ -254,6 +275,25 @@ func (s *Server) Handler() http.Handler {
 	usr("GET /api/photos/timeline/bucket", s.photosBucket)
 	usr("PUT /api/photos/assets/{id}/favorite", s.photosFavorite)
 	usr("GET /api/photos/people/{id}/statistics", s.photosPersonStats)
+
+	// aspectra Printing: its own API under /api/printing (login checked here, roles inside)
+	if s.Printing != nil {
+		ph := s.Printing.Handler(printing.Auth{
+			IsAdmin: func(r *http.Request) bool {
+				sess, _ := r.Context().Value(sessKey{}).(*auth.Session)
+				return sess != nil && sess.User.IsAdmin()
+			},
+			User: func(r *http.Request) string {
+				sess, _ := r.Context().Value(sessKey{}).(*auth.Session)
+				return user(sess)
+			},
+			Audit: func(u, action, target string, err error) { s.Audit.Record(u, action, target, err, "") },
+		})
+		mux.HandleFunc("/api/printing/", s.wrap(func(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+			ph.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessKey{}, sess)))
+			return nil
+		}, true, false))
+	}
 
 	mux.HandleFunc("GET /api/ws", s.ws)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
