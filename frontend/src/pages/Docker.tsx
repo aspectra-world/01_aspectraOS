@@ -1,7 +1,7 @@
 import { Copy, Download, FileDown, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { del, get, post, type Job } from '../lib/api'
-import { bytes, dateTime, ago } from '../lib/format'
+import { ago, bytes, copyText, dateTime } from '../lib/format'
 import { toast, trackJob, useLive } from '../lib/live'
 import { navigate } from '../lib/router'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Field, Input, Modal, Section, Spinner, StatusDot, Tabs } from '../components/ui'
@@ -87,6 +87,8 @@ function HostsDialog({ open, onClose, hosts, reload, onAdded }: { open: boolean;
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [rm, setRm] = useState<HostStatus | null>(null)
+  const pre = useRef<HTMLPreElement>(null)
+  const selectPre = () => { if (pre.current) window.getSelection()?.selectAllChildren(pre.current) }
   useEffect(() => { if (open) { reload(); setErr('') } }, [open]) // eslint-disable-line
   const add = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('')
@@ -118,8 +120,11 @@ function HostsDialog({ open, onClose, hosts, reload, onAdded }: { open: boolean;
           <ol className="mb-4 list-decimal space-y-2 pl-5 text-sm text-muted">
             <li>Auf dem anderen Docker-Host den aspectra-agent starten:
               <div className="relative mt-2">
-                <pre className="scroll-thin overflow-x-auto rounded-xl bg-black/80 p-3 pr-10 font-mono text-[11.5px] text-zinc-200">{agentRun}</pre>
-                <button type="button" onClick={() => { navigator.clipboard?.writeText(agentRun); toast('success', 'Befehl kopiert') }} className="absolute right-2 top-2 grid size-7 place-items-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Befehl kopieren"><Copy className="size-3.5" /></button>
+                <pre ref={pre} className="scroll-thin select-all overflow-x-auto rounded-xl bg-black/80 p-3 pr-10 font-mono text-[11.5px] text-zinc-200">{agentRun}</pre>
+                <button type="button" onClick={async () => {
+                  if (await copyText(agentRun)) toast('success', 'Befehl kopiert')
+                  else { selectPre(); toast('error', 'Kopieren nicht möglich', 'Der Befehl ist markiert – bitte mit Strg/⌘+C kopieren.') }
+                }} className="absolute right-2 top-2 grid size-7 place-items-center rounded-lg text-zinc-400 hover:bg-white/10 hover:text-white" aria-label="Befehl kopieren"><Copy className="size-3.5" /></button>
               </div>
             </li>
             <li>Den Verbindungsschlüssel anzeigen: <code className="rounded bg-chip px-1 font-mono text-xs">docker logs aspectra-agent</code></li>

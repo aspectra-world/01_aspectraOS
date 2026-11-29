@@ -1,21 +1,28 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, Heart, ImageOff, MapPin, Play, Search, Settings2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { apiSrc, del, get, post, put } from '../lib/api'
 import { navigate } from '../lib/router'
 import type { ShellCtx } from '../components/Shell'
 import { Badge, Button, cx, Empty, ErrorNote, Input, Modal, Spinner, Tabs } from '../components/ui'
 
 type Status = { configured: boolean; reachable: boolean; authorized: boolean; url: string; version: string; user: string; immichInstalled: boolean; error?: string }
-type Asset = { id: string; type: 'IMAGE' | 'VIDEO'; originalFileName: string; fileCreatedAt: string; localDateTime?: string; isFavorite: boolean; duration?: string; exifInfo?: { city?: string; country?: string; make?: string; model?: string; exifImageWidth?: number; exifImageHeight?: number } }
+type Asset = { id: string; type: 'IMAGE' | 'VIDEO'; originalFileName: string; fileCreatedAt: string; localDateTime?: string; isFavorite: boolean; duration?: string | number | null; exifInfo?: { city?: string; country?: string; make?: string; model?: string; exifImageWidth?: number; exifImageHeight?: number } }
 type Album = { id: string; albumName: string; assetCount: number; albumThumbnailAssetId: string | null; startDate?: string; endDate?: string }
 type Person = { id: string; name: string; isHidden: boolean }
 
 const thumb = (id: string) => apiSrc(`/photos/media/thumbnail/${id}`)
-// Immich duration "HH:MM:SS.ffffff" → "0:14" / "1:02:03"
-function fmtDuration(d?: string) {
-  const [h = 0, m = 0, s = 0] = (d ?? '').split(':').map((x) => Math.floor(parseFloat(x) || 0))
-  const ss = String(s).padStart(2, '0')
+// Immich ≥ 3 sends the duration in milliseconds (4000), older versions as
+// "HH:MM:SS.ffffff". Anything else shows nothing instead of breaking the page.
+function fmtDuration(d: unknown): string {
+  let sec: number
+  if (typeof d === 'number') sec = d / 1000
+  else if (typeof d === 'string' && d.includes(':')) sec = d.split(':').reduce((acc, x) => acc * 60 + (parseFloat(x) || 0), 0)
+  else return ''
+  if (!Number.isFinite(sec) || sec < 0) return ''
+  sec = Math.round(sec)
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), ss = String(sec % 60).padStart(2, '0')
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 const preview = (id: string) => apiSrc(`/photos/media/preview/${id}`)
@@ -183,8 +190,19 @@ function AssetStream({ query, grouped, title }: { query: Record<string, unknown>
   )
 }
 
+// Rendered into <body>: the app sheet is a transformed, clipped container that
+// would otherwise trap this fullscreen view inside itself (black screen, close
+// button out of reach).
 function Lightbox({ assets, index, onIndex }: { assets: Asset[]; index: number | null; onIndex: (i: number | null) => void }) {
   const a = index !== null ? assets[index] : null
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [a?.id])
+  useEffect(() => {
+    if (index === null) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [index === null]) // eslint-disable-line
   useEffect(() => {
     if (index === null) return
     const k = (e: KeyboardEvent) => {
@@ -195,10 +213,10 @@ function Lightbox({ assets, index, onIndex }: { assets: Asset[]; index: number |
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [index, assets.length, onIndex])
-  return (
+  return createPortal(
     <AnimatePresence>
       {a && index !== null && (
-        <motion.div className="fixed inset-0 z-[85] flex flex-col bg-black/95" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div role="dialog" aria-modal="true" aria-label={a.originalFileName} className="fixed inset-0 z-[85] flex flex-col bg-black/95" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
           <div className="flex items-center gap-3 p-4 text-white">
             <button onClick={() => onIndex(null)} className="grid size-9 place-items-center rounded-full bg-white/10" aria-label="Schließen"><X className="size-5" /></button>
             <div className="min-w-0 flex-1">
@@ -207,19 +225,21 @@ function Lightbox({ assets, index, onIndex }: { assets: Asset[]; index: number |
             </div>
             <a href={`/api/photos/media/original/${a.id}`} download className="grid size-9 place-items-center rounded-full bg-white/10" aria-label="Original herunterladen"><Download className="size-4" /></a>
           </div>
-          <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-6">
+          <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-6" onClick={(e) => { if (e.target === e.currentTarget) onIndex(null) }}>
+            {failed && <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-white/60"><div className="flex flex-col items-center gap-2"><ImageOff className="size-8" />Vorschau konnte nicht geladen werden</div></div>}
             {index > 0 && <button onClick={() => onIndex(index - 1)} className="absolute left-3 z-10 grid size-11 place-items-center rounded-full bg-white/10 text-white" aria-label="Zurück"><ChevronLeft /></button>}
             <AnimatePresence mode="popLayout">
               {a.type === 'VIDEO'
-                ? <motion.video key={a.id} src={apiSrc(`/photos/media/video/${a.id}`)} poster={preview(a.id)} controls autoPlay className="max-h-full max-w-full rounded-lg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-                : <motion.img key={a.id} src={preview(a.id)} alt="" className="max-h-full max-w-full rounded-lg object-contain" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
+                ? <motion.video key={a.id} src={apiSrc(`/photos/media/video/${a.id}`)} poster={preview(a.id)} onError={() => setFailed(true)} controls autoPlay playsInline className="max-h-full max-w-full rounded-lg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+                : <motion.img key={a.id} src={preview(a.id)} alt="" onError={() => setFailed(true)} className="max-h-full max-w-full rounded-lg object-contain" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
                   drag="x" dragConstraints={{ left: 0, right: 0 }} onDragEnd={(_, info) => { if (info.offset.x < -80 && index < assets.length - 1) onIndex(index + 1); if (info.offset.x > 80 && index > 0) onIndex(index - 1) }} />}
             </AnimatePresence>
             {index < assets.length - 1 && <button onClick={() => onIndex(index + 1)} className="absolute right-3 z-10 grid size-11 place-items-center rounded-full bg-white/10 text-white" aria-label="Weiter"><ChevronRight /></button>}
           </div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   )
 }
 
@@ -246,24 +266,10 @@ function Albums({ onOpen }: { onOpen: (a: Album) => void }) {
 }
 
 function AlbumView({ album, onBack }: { album: Album; onBack: () => void }) {
-  const [assets, setAssets] = useState<Asset[] | null>(null)
-  const [open, setOpen] = useState<number | null>(null)
-  const [err, setErr] = useState('')
-  useEffect(() => { get<{ assets: Asset[] }>(`/photos/albums/${album.id}`).then((r) => setAssets(r.assets)).catch((e) => setErr(e.message)) }, [album.id])
   return (
     <div className="space-y-4">
       <Back onClick={onBack}>{album.albumName}</Back>
-      {err && <ErrorNote>{err}</ErrorNote>}
-      {!assets ? <div className="grid h-40 place-items-center"><Spinner /></div> : (
-        <div className="grid grid-cols-3 gap-1 sm:grid-cols-5 lg:grid-cols-7">
-          {assets.map((a, i) => (
-            <button key={a.id} onClick={() => setOpen(i)} className="group relative aspect-square overflow-hidden rounded-md bg-chip">
-              <img src={thumb(a.id)} loading="lazy" alt="" className="size-full object-cover transition group-hover:scale-[1.04]" />
-            </button>
-          ))}
-        </div>
-      )}
-      {assets && <Lightbox assets={assets} index={open} onIndex={setOpen} />}
+      <AssetStream key={album.id} query={{ albumIds: [album.id] }} />
     </div>
   )
 }
@@ -290,13 +296,14 @@ function People({ onOpen }: { onOpen: (p: Person) => void }) {
 function Places({ onOpen }: { onOpen: (city: string) => void }) {
   const [places, setPlaces] = useState<Asset[] | null>(null)
   const [err, setErr] = useState('')
-  useEffect(() => { get<Asset[]>('/photos/cities').then(setPlaces).catch((e) => setErr(e.message)) }, [])
+  // Immich also lists assets without a resolved city here – keep only real places
+  useEffect(() => { get<Asset[]>('/photos/cities').then((l) => setPlaces((l ?? []).filter((p) => p.exifInfo?.city))).catch((e) => setErr(e.message)) }, [])
   if (err) return <ErrorNote>{err}</ErrorNote>
   if (!places) return <div className="grid h-40 place-items-center"><Spinner /></div>
   if (places.length === 0) return <Empty icon={<MapPin className="size-6" />} title="Keine Orte">Orte erscheinen, wenn Fotos GPS-Daten enthalten und die Ortsbestimmung in Immich aktiv ist.</Empty>
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-      {places.filter((p) => p.exifInfo?.city).map((p) => (
+      {places.map((p) => (
         <button key={p.id} onClick={() => onOpen(p.exifInfo!.city!)} className="group relative aspect-square overflow-hidden rounded-2xl bg-chip text-left">
           <img src={thumb(p.id)} alt="" loading="lazy" className="size-full object-cover transition duration-300 group-hover:scale-[1.04]" />
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-3 text-sm font-medium text-white">{p.exifInfo!.city}<div className="text-xs font-normal text-white/70">{p.exifInfo?.country}</div></div>

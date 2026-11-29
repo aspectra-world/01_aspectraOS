@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, Check, Loader2, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Component, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ')
@@ -224,4 +224,29 @@ export function Section({ title, action, children }: { title: string; action?: R
 
 export function SuccessIcon() {
   return <span className="grid size-5 place-items-center rounded-full bg-emerald-500/20 text-emerald-500"><Check className="size-3.5" /></span>
+}
+
+/**
+ * Catches render errors of one area (e.g. an app sheet) so a bug there shows a
+ * message instead of unmounting the whole interface. Reset by changing `key`.
+ */
+export class ErrorBoundary extends Component<{ children: ReactNode; onClose?: () => void; closeLabel?: string }, { error: Error | null }> {
+  state = { error: null as Error | null }
+  static getDerivedStateFromError(error: Error) { return { error } }
+  componentDidCatch(error: Error) { console.error('[aspectraOS] UI-Fehler:', error) }
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <div className="mx-auto max-w-md py-10 text-center">
+        <div className="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-red-500/10 text-red-500"><AlertTriangle className="size-6" /></div>
+        <h2 className="text-lg font-semibold tracking-tight">Hier ist etwas schiefgelaufen</h2>
+        <p className="mt-1.5 text-sm text-muted">Dieser Bereich konnte nicht angezeigt werden. Der Rest von aspectraOS läuft normal weiter.</p>
+        <p className="mt-3 break-words rounded-xl bg-chip px-3 py-2 font-mono text-xs text-muted">{this.state.error.message}</p>
+        <div className="mt-5 flex justify-center gap-2">
+          <Button onClick={() => this.setState({ error: null })}>Erneut versuchen</Button>
+          {this.props.onClose && <Button variant="primary" onClick={this.props.onClose}>{this.props.closeLabel ?? 'Schließen'}</Button>}
+        </div>
+      </div>
+    )
+  }
 }

@@ -8,7 +8,7 @@ import { apiSrc, appURL, get, post, type App, type Notification, type User } fro
 import { bytes, duration, greeting, pct, rate, ago } from '../lib/format'
 import { dismissToast, jobLabel, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
-import { cx, Progress, Spinner, StatusDot } from './ui'
+import { cx, ErrorBoundary, Progress, Spinner, StatusDot } from './ui'
 
 const AppStore = lazy(() => import('../pages/AppStore'))
 const DockerPage = lazy(() => import('../pages/Docker'))
@@ -64,7 +64,9 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
                 </button>
               </div>
               <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8">
-                <Suspense fallback={<div className="grid h-40 place-items-center"><Spinner /></div>}>{page}</Suspense>
+                <ErrorBoundary key={section} onClose={() => navigate('/')}>
+                  <Suspense fallback={<div className="grid h-40 place-items-center"><Spinner /></div>}>{page}</Suspense>
+                </ErrorBoundary>
               </div>
             </motion.div>
           </motion.div>

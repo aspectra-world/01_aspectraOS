@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.1 – 2026-11-29
+
+### Deutsch
+- **aspectra Photos mit Immich 3:** Das Öffnen der Fotos führte zu einem schwarzen Bildschirm, sobald ein Video in der Bibliothek war (Immich 3 liefert die Videolänge in einem neuen Format). Behoben, beide Formate werden unterstützt.
+- Alben zeigen ihre Fotos wieder (Immich 3 liefert sie nicht mehr mit dem Album aus).
+- Die Vollbildansicht von Fotos und Videos liegt jetzt immer über der gesamten Oberfläche und lässt sich zuverlässig schließen, auch per Tipp neben das Bild.
+- „Orte“ zeigt den Hinweis „Keine Orte“, wenn keine Fotos mit Ortsangabe vorhanden sind, statt einer leeren Seite.
+- **Fehlerschutz:** Tritt in einem Bereich ein unerwarteter Fehler auf, erscheint dort eine Meldung mit „Erneut versuchen“ und „Schließen“. Der Rest von aspectraOS bleibt bedienbar.
+- **Immich (Katalog 3.4.2-1):** Das maschinelle Lernen ist jetzt korrekt angebunden, sodass intelligente Suche sowie Gesichts- und Personenerkennung funktionieren. Bestehende Installationen bekommen das als App-Update.
+- Der Kopier-Button für den aspectra-agent-Befehl funktioniert jetzt auch über `http://` im Heimnetz.
+- Das aspectra-agent-Image gibt es jetzt auch für ARM (Raspberry Pi, ARM-NAS).
+
+### English
+- **aspectra Photos with Immich 3:** opening Photos showed a black screen as soon as the library contained a video (Immich 3 reports video durations in a new format). Fixed; both formats are supported.
+- Albums show their photos again (Immich 3 no longer embeds them in the album response).
+- The fullscreen photo/video view now always covers the whole interface and can be closed reliably, also by tapping next to the image.
+- "Places" shows "No places" instead of an empty page when no photos carry a location.
+- **Error safety net:** an unexpected error in one section now shows a message with "Try again" and "Close"; the rest of aspectraOS stays usable.
+- **Immich (catalog 3.4.2-1):** machine learning is now wired up correctly, so smart search and face/person recognition work. Existing installations receive this as an app update.
+- The copy button for the aspectra-agent command now also works over `http://` on the local network.
+- The aspectra-agent image is now also available for ARM (Raspberry Pi, ARM NAS).
+
 ## 0.2.0 – 2026-11-29
 
 ### Deutsch

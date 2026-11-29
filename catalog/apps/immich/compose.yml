@@ -12,6 +12,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       DB_DATABASE_NAME: immich
       REDIS_HOSTNAME: redis
+      # the service is called "machine-learning" here, not Immich's default host name
+      IMMICH_MACHINE_LEARNING_URL: http://machine-learning:3003
     ports:
       - "2283:2283"
     depends_on: [redis, database]

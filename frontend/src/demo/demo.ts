@@ -169,7 +169,7 @@ const cities = ['Berlin', 'Lissabon', 'München', 'Wien', 'Kopenhagen']
 const assets = Array.from({ length: 140 }, (_, i) => {
   const d = new Date(Date.now() - i * 86400e3 * 1.7 - (i % 5) * 3600e3)
   return { id: `a${String(i).padStart(4, '0')}`, type: i % 11 === 3 ? 'VIDEO' : 'IMAGE', originalFileName: `IMG_${4200 - i}.jpg`, fileCreatedAt: d.toISOString(), localDateTime: d.toISOString(),
-    isFavorite: i % 7 === 0, duration: i % 11 === 3 ? '00:00:14.000000' : undefined, exifInfo: { city: cities[i % 5], country: 'Deutschland', make: 'Apple', model: 'iPhone 17 Pro', exifImageWidth: 4032, exifImageHeight: 3024 } }
+    isFavorite: i % 7 === 0, duration: i % 11 === 3 ? 14000 : null, exifInfo: { city: cities[i % 5], country: 'Deutschland', make: 'Apple', model: 'iPhone 17 Pro', exifImageWidth: 4032, exifImageHeight: 3024 } }
 })
 const albums = ['Sommer am See', 'Portugal 2026', 'Familie', 'Konzerte', 'Garten'].map((n, i) => ({ id: `al${i}`, albumName: n, assetCount: 12 + i * 7, albumThumbnailAssetId: assets[i * 9].id, startDate: assets[i * 9 + 8].fileCreatedAt, endDate: assets[i * 9].fileCreatedAt }))
 const people = ['Mia', 'Jonas', 'Lea', 'Opa Karl', 'Sofia', 'Ben'].map((n, i) => ({ id: `p${i}`, name: n, isHidden: false }))
@@ -297,6 +297,7 @@ function route(method: string, path: string, body: Any): unknown {
     if (body.city) list = list.filter((a) => a.exifInfo.city === body.city)
     if (body.personIds) list = list.filter((_, i) => i % 3 === +String(body.personIds[0]).slice(1) % 3)
     if (body.query) list = list.filter((_, i) => i % 4 === 0)
+    if (body.albumIds) { const i = +String(body.albumIds[0]).slice(2); list = list.slice(i * 9, i * 9 + albums[i].assetCount) }
     const page = body.page ?? 1, size = body.size ?? 150
     return { assets: { items: list.slice((page - 1) * size, page * size), nextPage: page * size < list.length ? String(page + 1) : null } }
   }

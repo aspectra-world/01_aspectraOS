@@ -182,6 +182,7 @@ type SearchRequest struct {
 	Query       string   `json:"query"` // smart (CLIP) search, needs ML
 	FileName    string   `json:"fileName"`
 	PersonIDs   []string `json:"personIds"`
+	AlbumIDs    []string `json:"albumIds"` // Immich ≥ 3 no longer embeds assets in /albums/{id}
 	City        string   `json:"city"`
 	Favorite    bool     `json:"favorite"`
 	TakenAfter  string   `json:"takenAfter"`
@@ -226,6 +227,15 @@ func (s *Service) Search(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(ids) > 0 {
 		body["personIds"] = ids
+	}
+	albums := []string{}
+	for _, a := range q.AlbumIDs {
+		if ValidID(a) {
+			albums = append(albums, a)
+		}
+	}
+	if len(albums) > 0 {
+		body["albumIds"] = albums
 	}
 	path := "/api/search/metadata"
 	if strings.TrimSpace(q.Query) != "" {

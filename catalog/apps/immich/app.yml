@@ -1,7 +1,7 @@
 manifestVersion: 1
 id: immich
 name: Immich
-version: "3.4.2"
+version: "3.4.2-1"
 tagline: Fotos und Videos sichern – deine eigene Fotomediathek
 description: >-
   Selbst gehostete Foto- und Videosicherung mit Smartphone-Apps, Alben,
@@ -23,7 +23,7 @@ secrets:
 health: { httpPath: /api/server/ping, timeoutSec: 600 }
 critical: true
 backup: data-dir
-changelog: Immich 3.4.2 – Fehlerbehebungen bei Kamera-Filtern, Videowiedergabe und Integritätsberichten.
+changelog: Immich 3.4.2 (Katalog-Revision 1) – Maschinelles Lernen ist jetzt korrekt angebunden. Dadurch funktionieren intelligente Suche, Gesichts- und Personenerkennung.
 notes: >-
   Nach der Installation in Immich ein Administratorkonto anlegen, dann unter
   Kontoeinstellungen → API-Schlüssel einen Schlüssel erzeugen und in aspectra
