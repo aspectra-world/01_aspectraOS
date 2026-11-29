@@ -79,7 +79,8 @@ func main() {
 		InstallRoot: env("ASPECTRA_INSTALL_ROOT", "/opt/aspectra"), Listen: addr,
 		APIBase: env("ASPECTRA_GITHUB_API", "https://api.github.com"), HTTP: &http.Client{Timeout: 10 * time.Minute},
 		Launch: selfupdate.SystemdLaunch}
-	up := &updates.Service{Store: st, Apps: am, Docker: dc, Jobs: jm, Hub: h, Host: host, Self: self}
+	rem := &remotes.Registry{Store: st}
+	up := &updates.Service{Store: st, Apps: am, Docker: dc, Jobs: jm, Hub: h, Host: host, Self: self, Remotes: rem}
 	jm.OnFinish = up.JobFinished
 	ph := photos.New(st, func() string {
 		if _, ok := am.InstalledApps()["immich"]; ok {
@@ -89,7 +90,7 @@ func main() {
 	})
 
 	srv := &api.Server{Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
-		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: &remotes.Registry{Store: st}, Photos: ph, Static: web.FS()}
+		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS()}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

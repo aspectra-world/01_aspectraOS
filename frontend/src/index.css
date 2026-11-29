@@ -83,10 +83,11 @@ body {
   -webkit-backdrop-filter: blur(36px) saturate(170%);
   border: 1px solid var(--line);
 }
-.text-muted { color: var(--muted); }
-.border-line { border-color: var(--line); }
-.bg-chip { background: var(--chip); }
-.shadow-float { box-shadow: var(--shadow); }
+/* real utilities (not plain classes), so variants like md:, hover: and dark: can override them */
+@utility text-muted { color: var(--muted); }
+@utility border-line { border-color: var(--line); }
+@utility bg-chip { background-color: var(--chip); }
+@utility shadow-float { box-shadow: var(--shadow); }
 
 .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }

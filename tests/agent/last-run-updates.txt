@@ -1,0 +1,25 @@
+PASS Ausgangslage: Container liefert Version 1
+PASS Host eingebunden
+PASS Agent meldet Update-Unterstützung
+PASS Ohne neues Image: kein Update gemeldet
+PASS Neues Image in der Registry wird erkannt
+PASS Update über den Agent erfolgreich
+PASS Container neu erstellt, Name gleich
+PASS Neue Version wird ausgeliefert
+PASS Port-Freigabe erhalten
+PASS Volume und Daten erhalten
+PASS Eigene Umgebungsvariable erhalten
+PASS Eigenes Label erhalten
+PASS Netzwerk und Alias erhalten
+PASS Neustart-Richtlinie erhalten
+PASS Alter Container entfernt
+PASS Nach dem Update kein Update mehr gemeldet
+PASS Homescreen-Kachel folgt dem neuen Container
+PASS Defektes Image: Auftrag als zurückgerollt markiert
+PASS Alter Container läuft wieder unter seinem Namen
+PASS Weiterhin Version 2 erreichbar
+PASS Kein Reste-Container vom Fehlversuch
+PASS Agent aktualisiert sich nicht selbst
+PASS Update im Audit-Log
+
+23/23 checks passed

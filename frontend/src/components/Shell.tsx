@@ -9,11 +9,12 @@ import { bytes, duration, greeting, pct, rate, ago } from '../lib/format'
 import { dismissToast, jobLabel, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
 import { cx, ErrorBoundary, Progress, Spinner, StatusDot } from './ui'
+import { ContainerBoard } from './ContainerBoard'
 
 const AppStore = lazy(() => import('../pages/AppStore'))
 const DockerPage = lazy(() => import('../pages/Docker'))
 const UpdatesPage = lazy(() => import('../pages/Updates'))
-const PhotosPage = lazy(() => import('../pages/Photos'))
+const PhotosPage = lazy(() => import('../pages/photos'))
 const SettingsPage = lazy(() => import('../pages/Settings'))
 
 export type ShellCtx = { user: User; onUserChange: (u: User) => void }
@@ -63,7 +64,8 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
                   <X className="size-[18px]" />
                 </button>
               </div>
-              <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8">
+              {/* full-bleed apps (Photos) manage their own layout and scrolling */}
+              <div className={cx('min-h-0 flex-1', section === '/photos' ? 'flex flex-col pt-3' : 'scroll-thin overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8')}>
                 <ErrorBoundary key={section} onClose={() => navigate('/')}>
                   <Suspense fallback={<div className="grid h-40 place-items-center"><Spinner /></div>}>{page}</Suspense>
                 </ErrorBoundary>
@@ -215,6 +217,7 @@ function Desktop({ user, dimmed }: { user: User; dimmed: boolean }) {
           {greeting()}, {user.displayName.split(' ')[0]}
         </motion.h1>
         <Widgets />
+        {user.role === 'admin' && <ContainerBoard />}
         <div className="mt-10">
           {apps === null ? <div className="grid h-24 place-items-center"><Spinner /></div>
             : apps.length === 0 ? (

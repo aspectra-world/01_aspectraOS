@@ -79,3 +79,35 @@ func (s *Server) photosMedia(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 	s.Photos.Media(w, r, r.PathValue("kind"), id)
 	return nil
 }
+
+func (s *Server) photosBuckets(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	s.Photos.Buckets(w, r)
+	return nil
+}
+
+func (s *Server) photosBucket(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	s.Photos.Bucket(w, r)
+	return nil
+}
+
+func (s *Server) photosFavorite(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	id := r.PathValue("id")
+	if !photos.ValidID(id) {
+		return bad("ungültige ID")
+	}
+	var in struct{ Favorite bool }
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	s.Photos.SetFavorite(w, r, id, in.Favorite)
+	return nil
+}
+
+func (s *Server) photosPersonStats(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	id := r.PathValue("id")
+	if !photos.ValidID(id) {
+		return bad("ungültige ID")
+	}
+	s.Photos.PersonStats(w, r, id)
+	return nil
+}

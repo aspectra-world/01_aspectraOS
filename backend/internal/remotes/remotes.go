@@ -182,3 +182,157 @@ func (r *Registry) List(ctx context.Context) []Status {
 	wg.Wait()
 	return out
 }
+
+// ---------- image updates on remote hosts ----------
+
+type ContainerUpdate struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Image  string `json:"image"`
+	Update bool   `json:"update"`
+	Error  string `json:"error,omitempty"`
+}
+
+type HostUpdates struct {
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Online       bool              `json:"online"`
+	AgentVersion string            `json:"agentVersion"`
+	CanUpdate    bool              `json:"canUpdate"` // agent supports updates
+	Error        string            `json:"error,omitempty"`
+	Containers   []ContainerUpdate `json:"containers"` // only those with an update or a check error
+	Checked      int               `json:"checked"`    // containers checked
+}
+
+func hasFeature(fs []string, f string) bool {
+	for _, x := range fs {
+		if x == f {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckUpdates compares, for every container on every connected host, the
+// image digest it runs with the registry's current digest for its tag. The
+// registry is asked by the remote engine (its own credentials and network).
+func (r *Registry) CheckUpdates(ctx context.Context) []HostUpdates {
+	hs := r.load()
+	out := make([]HostUpdates, len(hs))
+	var wg sync.WaitGroup
+	for i, h := range hs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			out[i] = checkHost(ctx, h)
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+func checkHost(ctx context.Context, h Host) HostUpdates {
+	hu := HostUpdates{ID: h.ID, Name: h.Name, Containers: []ContainerUpdate{}}
+	c := docker.NewRemote(h.URL, h.Token, h.Fingerprint)
+	var info struct {
+		Version  string   `json:"version"`
+		Features []string `json:"features"`
+	}
+	ictx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	if err := c.Raw(ictx, "GET", "/aspectra/v1/info", nil, nil, &info); err != nil {
+		if docker.IsNotFound(err) || strings.Contains(err.Error(), "nicht erlaubt") {
+			hu.Online = true
+			hu.Error = "aspectra-agent ist zu alt für Updates – bitte auf dem Host aktualisieren (docker pull ghcr.io/aspectra-world/aspectra-agent:latest, Container neu erstellen)"
+			return hu
+		}
+		hu.Error = err.Error()
+		return hu
+	}
+	hu.Online, hu.AgentVersion, hu.CanUpdate = true, info.Version, hasFeature(info.Features, "update")
+	cs, err := c.Containers(ctx)
+	if err != nil {
+		hu.Error = err.Error()
+		return hu
+	}
+	// one registry lookup per image reference
+	type res struct {
+		digest string
+		err    error
+	}
+	refs := map[string]*res{}
+	for _, x := range cs {
+		if x.Image != "" && !strings.HasPrefix(x.Image, "sha256:") && !strings.Contains(x.Image, "@") {
+			refs[x.Image] = nil
+		}
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4)
+	for ref := range refs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			d, err := c.RemoteDigest(ctx, ref)
+			mu.Lock()
+			refs[ref] = &res{d, err}
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	local := map[string][]string{} // image id → repo digests
+	for _, x := range cs {
+		name := strings.TrimPrefix(firstName(x.Names), "/")
+		rr, ok := refs[x.Image]
+		if !ok {
+			continue // pinned by digest or started from an image id: nothing to compare
+		}
+		hu.Checked++
+		if rr.err != nil {
+			hu.Containers = append(hu.Containers, ContainerUpdate{ID: x.ID, Name: name, Image: x.Image, Error: "Registry nicht erreichbar: " + rr.err.Error()})
+			continue
+		}
+		ds, seen := local[x.ImageID]
+		if !seen {
+			ds, _, _ = c.ImageDigests(ctx, x.ImageID)
+			local[x.ImageID] = ds
+		}
+		if len(ds) == 0 {
+			continue // locally built image, no registry version to compare
+		}
+		current := false
+		for _, d := range ds {
+			if strings.HasSuffix(d, "@"+rr.digest) {
+				current = true
+			}
+		}
+		if !current {
+			hu.Containers = append(hu.Containers, ContainerUpdate{ID: x.ID, Name: name, Image: x.Image, Update: true})
+		}
+	}
+	return hu
+}
+
+func firstName(n []string) string {
+	if len(n) == 0 {
+		return ""
+	}
+	return n[0]
+}
+
+// UpdateContainer asks the host's agent to update one container. It blocks
+// until the agent finished (pull, re-create, health check, rollback).
+func (r *Registry) UpdateContainer(ctx context.Context, hostID, containerID string) (agent.UpdateResult, error) {
+	h, ok := r.Get(hostID)
+	if !ok {
+		return agent.UpdateResult{}, errors.New("unbekannter Docker-Host")
+	}
+	if !docker.ValidID(containerID) {
+		return agent.UpdateResult{}, errors.New("ungültige Container-ID")
+	}
+	var res agent.UpdateResult
+	err := docker.NewRemote(h.URL, h.Token, h.Fingerprint).Raw(ctx, "POST", "/aspectra/v1/containers/"+containerID+"/update", nil, nil, &res)
+	return res, err
+}

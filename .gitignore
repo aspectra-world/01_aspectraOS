@@ -14,3 +14,4 @@ release/aspectraos-update-*
 .DS_Store
 release/*.sha256
 tests/qemu/out/
+frontend/*.tsbuildinfo

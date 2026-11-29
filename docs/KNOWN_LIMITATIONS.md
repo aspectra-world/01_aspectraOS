@@ -1,4 +1,4 @@
-# Bekannte Einschränkungen (v0.2.0)
+# Bekannte Einschränkungen (v0.3.0)
 
 **Installation & Boot**
 - **Secure Boot wird nicht unterstützt** (ISO und Installation nutzen unsignierte GRUB-Images). Im UEFI deaktivieren.
@@ -29,13 +29,16 @@
 - Katalog-Apps wurden auf Verfügbarkeit (Image/Tag, amd64+arm64) und Lizenz geprüft; **eine vollständige Installation jeder Katalog-App auf dem fertigen System wurde nicht durchgeführt** (siehe TESTING.md).
 
 **Eingebundene Docker-Hosts (aspectra-agent)**
-- Auf fremden Hosts nur Ansehen, Logs, Ressourcen sowie Starten/Stoppen/Neustarten – kein Anlegen, Löschen, Image-Pull, keine Compose-Verwaltung und keine App-Installation.
+- Auf fremden Hosts: Ansehen, Logs, Ressourcen, Starten/Stoppen/Neustarten und Image-Updates bestehender Container. Kein freies Anlegen oder Löschen, keine Compose-Verwaltung, keine App-Installation.
+- Container-Updates auf Hosts erstellen den Container neu (wie Watchtower). Bei Compose-Projekten mit mehreren abhängigen Diensten wird jeder Dienst einzeln aktualisiert, nicht das Projekt als Ganzes. Automatische Updates gibt es für Hosts nicht; jedes Update wird von Hand gestartet.
+- Der Agent aktualisiert sich nicht selbst (Befehl in docs/AGENT.md).
 - Das Agent-Image `ghcr.io/aspectra-world/aspectra-agent` existiert erst nach dem ersten Release über GitHub Actions; bis dahin lokal bauen (`make agent`).
 - Der Host muss den Port 7443 für aspectraOS erreichbar machen; Docker Desktop/Windows-Hosts wurden nicht getestet.
 
 **aspectra Photos**
 - Nutzt einen API-Schlüssel eines Immich-Kontos für alle aspectraOS-Benutzer (keine Zuordnung pro Benutzer).
-- Hochladen, Bearbeiten und Teilen erfolgen weiterhin in der Immich-App; aspectra Photos ist eine Galerie-/Ansichts-App.
+- Hochladen, Bearbeiten, Alben anlegen, Personen benennen und Teilen erfolgen in der Immich-App; aspectra Photos ist eine Galerie mit Favoriten-Markierung.
+- Eine Kartenansicht gibt es nicht (Orte werden als Liste nach Ländern gezeigt), um keine externen Kartendienste einzubinden.
 - Intelligente Suche, Personen und Orte hängen von der Immich-Konfiguration (Machine Learning, Reverse Geocoding) ab.
 - Gegen eine echte Immich-Instanz wurde die Anbindung in dieser Version nicht automatisiert getestet.
 

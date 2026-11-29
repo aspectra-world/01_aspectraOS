@@ -206,11 +206,15 @@ func (s *Server) Handler() http.Handler {
 	adm("POST /api/updates/docker", s.updateDocker)
 	adm("POST /api/updates/system", s.updateSystem)
 	adm("POST /api/updates/compose/{name}", s.updateComposeProject)
+	adm("POST /api/updates/hosts/{host}/containers/{id}", s.updateHostContainer)
 	adm("GET /api/updates/aspectra", s.selfStatus)
 	adm("PUT /api/updates/aspectra/config", s.selfConfig)
 	adm("POST /api/updates/aspectra", s.selfApply)
 
 	// docker
+	adm("GET /api/desktop/pins", s.getPins)
+	adm("PUT /api/desktop/pins", s.putPins)
+	adm("GET /api/desktop/containers", s.desktopContainers)
 	adm("GET /api/docker/hosts", s.dockerHosts)
 	adm("POST /api/docker/hosts", s.addDockerHost)
 	adm("DELETE /api/docker/hosts/{id}", s.removeDockerHost)
@@ -246,6 +250,10 @@ func (s *Server) Handler() http.Handler {
 	usr("GET /api/photos/cities", s.photosCities)
 	usr("GET /api/photos/assets/{id}", s.photosAsset)
 	usr("GET /api/photos/media/{kind}/{id}", s.photosMedia)
+	usr("GET /api/photos/timeline/buckets", s.photosBuckets)
+	usr("GET /api/photos/timeline/bucket", s.photosBucket)
+	usr("PUT /api/photos/assets/{id}/favorite", s.photosFavorite)
+	usr("GET /api/photos/people/{id}/statistics", s.photosPersonStats)
 
 	mux.HandleFunc("GET /api/ws", s.ws)
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {

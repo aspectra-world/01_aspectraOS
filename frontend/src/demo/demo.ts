@@ -66,7 +66,8 @@ function updates(): Any {
     system: { installed: 'Debian 13.4', available: 'Debian 13.4', update: true },
     systemPackages: ['openssl 3.5.4-1~deb13u2', 'libc6 2.41-12+deb13u1', 'tzdata 2026c-0+deb13u1'],
     aspectra: { installed: selfVersion, available: '0.2.0', update: selfVersion !== '0.2.0' },
-    rebootNeeded: false, count: apps.length + 2 + (selfVersion !== '0.2.0' ? 1 : 0),
+    rebootNeeded: false, count: apps.length + 2 + (selfVersion !== '0.2.0' ? 1 : 0) + hostUpdates().reduce((n, h) => n + h.containers.filter((c: Any) => c.update).length, 0),
+    hosts: hostUpdates(),
   }
 }
 
@@ -168,11 +169,22 @@ function placeholder(seed: string, kind: number) {
 const cities = ['Berlin', 'Lissabon', 'München', 'Wien', 'Kopenhagen']
 const assets = Array.from({ length: 140 }, (_, i) => {
   const d = new Date(Date.now() - i * 86400e3 * 1.7 - (i % 5) * 3600e3)
-  return { id: `a${String(i).padStart(4, '0')}`, type: i % 11 === 3 ? 'VIDEO' : 'IMAGE', originalFileName: `IMG_${4200 - i}.jpg`, fileCreatedAt: d.toISOString(), localDateTime: d.toISOString(),
-    isFavorite: i % 7 === 0, duration: i % 11 === 3 ? 14000 : null, exifInfo: { city: cities[i % 5], country: 'Deutschland', make: 'Apple', model: 'iPhone 17 Pro', exifImageWidth: 4032, exifImageHeight: 3024 } }
+  const [w, h] = [[4032, 3024], [3024, 4032], [1920, 1080], [3024, 4032], [4032, 3024], [2048, 2048]][i % 6]
+  return { id: `a${String(i).padStart(4, '0')}`, type: i % 11 === 3 ? 'VIDEO' : 'IMAGE', originalFileName: i % 3 ? `IMG_${4200 - i}.HEIC` : `IMG_${4200 - i}.jpg`, originalMimeType: i % 3 ? 'image/heic' : 'image/jpeg',
+    fileCreatedAt: d.toISOString(), localDateTime: d.toISOString(), width: w, height: h, thumbhash: null, livePhotoVideoId: i % 5 === 1 ? `a${String(i).padStart(4, '0')}` : null,
+    isFavorite: i % 7 === 0, duration: i % 11 === 3 ? 14000 : null, people: i % 4 === 0 ? [{ id: 'p0', name: 'Mia' }, { id: 'p2', name: 'Lea' }] : [],
+    exifInfo: { city: cities[i % 5], state: null, country: i % 5 === 1 ? 'Portugal' : 'Deutschland', make: 'Apple', model: 'iPhone 17 Pro', lensModel: 'iPhone 17 Pro back camera 6.86mm f/1.78', fNumber: 1.8, exposureTime: '1/120', iso: 64, focalLength: 6.9, exifImageWidth: w, exifImageHeight: h, fileSizeInByte: 2_400_000 + i * 1000 } }
 })
 const albums = ['Sommer am See', 'Portugal 2026', 'Familie', 'Konzerte', 'Garten'].map((n, i) => ({ id: `al${i}`, albumName: n, assetCount: 12 + i * 7, albumThumbnailAssetId: assets[i * 9].id, startDate: assets[i * 9 + 8].fileCreatedAt, endDate: assets[i * 9].fileCreatedAt }))
-const people = ['Mia', 'Jonas', 'Lea', 'Opa Karl', 'Sofia', 'Ben'].map((n, i) => ({ id: `p${i}`, name: n, isHidden: false }))
+const people = ['Mia', 'Jonas', 'Lea', 'Opa Karl', 'Sofia', 'Ben', '', '', ''].map((n, i) => ({ id: `p${i}`, name: n, isHidden: false }))
+const favs: Record<string, boolean> = {}
+function photoFilter(q: URLSearchParams) {
+  let list = assets
+  if (q.get('favorite') === '1') list = list.filter((a) => favs[a.id] ?? a.isFavorite)
+  const al = q.get('albumId'); if (al) { const i = +al.slice(2); list = list.slice(i * 9, i * 9 + albums[i].assetCount) }
+  const pe = q.get('personId'); if (pe) list = list.filter((_, i) => i % 3 === +pe.slice(1) % 3)
+  return list
+}
 
 // ---------- media URLs (img src) ----------
 ;(globalThis as Any).__demoSrc = (p: string) => {
@@ -202,6 +214,27 @@ const remoteContainers = () => [
   ctr('paperless-broker-1', 'redis:7', 'running', { origin: 'compose', project: 'paperless', service: 'broker' }),
   ctr('restic-backup', 'restic/restic:0.18', 'exited', { origin: 'manual', health: '' }),
 ]
+
+const updatedRemote = new Set<string>()
+function hostUpdates(): Any[] {
+  return [
+    { id: 'hnas01', name: 'NAS', online: true, agentVersion: '0.3.0', canUpdate: true, checked: 5,
+      containers: remoteContainers().filter((c) => ['paperless-webserver-1', 'samba'].includes(c.name) && !updatedRemote.has(c.name)).map((c) => ({ id: c.id, name: c.name, image: c.image, update: true })) },
+    { id: 'hpi001', name: 'Raspberry Pi', online: false, agentVersion: '', canUpdate: false, checked: 0, error: 'Docker nicht erreichbar: no route to host', containers: [] },
+  ]
+}
+let pins: Any[] = [{ host: '', name: 'aspectra-app-immich-server-1' }, { host: 'hnas01', name: 'paperless-webserver-1' }, { host: '', name: 'aspectra-app-jellyfin-server-1' }, { host: 'hnas01', name: 'restic-backup' }]
+function pinViews(): Any[] {
+  return pins.map((p) => {
+    const list = p.host ? remoteContainers() : containers()
+    const c = list.find((x) => x.name === p.name)
+    const hostName = p.host ? remoteHosts.find((h) => h.id === p.host)?.name ?? '?' : 'Dieser Server'
+    if (!c) return { ...p, hostName, hostAddr: '', found: false, ports: [], cpu: 0, mem: 0, memLimit: 0, error: 'Container nicht gefunden' }
+    const run = c.state === 'running'
+    return { ...p, hostName, hostAddr: p.host ? '192.168.1.20' : '', found: true, id: c.id, image: c.image, state: c.state, status: c.status, health: c.health, ports: c.ports,
+      cpu: run ? Math.random() * 12 : 0, mem: run ? 2.5e8 + Math.random() * 6e8 : 0, memLimit: 8e9 }
+  })
+}
 
 function route(method: string, path: string, body: Any): unknown {
   const [p, q = ''] = path.split('?')
@@ -254,6 +287,13 @@ function route(method: string, path: string, body: Any): unknown {
     { app: 'jellyfin', name: '20261126-030001', version: '10.11.2', createdAt: T0 - 86400 * 2, hasData: false, size: 2.1e5 },
     { app: 'nextcloud', name: '20261123-030004', version: '32.0.2', createdAt: T0 - 86400 * 5, hasData: true, size: 4.8e9 }] }
 
+  if (is('GET', /^\/desktop\/pins$/)) return pins
+  if (is('PUT', /^\/desktop\/pins$/)) { pins = body as unknown as Any[]; return pins }
+  if (is('GET', /^\/desktop\/containers$/)) return pinViews()
+  if (is('POST', /^\/updates\/hosts\/(\w+)\/containers\/(\w+)$/)) {
+    const c = remoteContainers().find((x) => x.id === m![2])
+    return runJob('host-update', `NAS/${c?.name ?? '?'}`, {}, () => { if (c) updatedRemote.add(c.name) })
+  }
   if (is('GET', /^\/docker\/hosts$/)) return remoteHosts
   if (is('POST', /^\/docker\/hosts$/)) { const h = { id: 'h' + Date.now().toString(16), name: body.name, url: 'https://' + String(body.url).replace(/^https:\/\//, ''), fingerprint: '', addedAt: now(), online: true, version: '28.5.1', containers: 3, running: 3 }; remoteHosts.push(h); return h }
   if (is('DELETE', /^\/docker\/hosts\/(\w+)$/)) { remoteHosts.splice(remoteHosts.findIndex((h) => h.id === m![1]), 1); return {} }
@@ -291,8 +331,24 @@ function route(method: string, path: string, body: Any): unknown {
   if (is('GET', /^\/photos\/albums\/(.+)$/)) { const i = +m![1].slice(2); return { ...albums[i], assets: assets.slice(i * 9, i * 9 + albums[i].assetCount) } }
   if (is('GET', /^\/photos\/people$/)) return { people }
   if (is('GET', /^\/photos\/cities$/)) return cities.map((c) => assets.find((a) => a.exifInfo.city === c))
+  if (is('GET', /^\/photos\/timeline\/buckets$/) || is('GET', /^\/photos\/timeline\/bucket$/)) {
+    let list = photoFilter(qs)
+    if (p.endsWith('/buckets')) {
+      const counts = new Map<string, number>()
+      for (const a of list) { const k = a.localDateTime.slice(0, 7) + '-01'; counts.set(k, (counts.get(k) ?? 0) + 1) }
+      return [...counts].map(([timeBucket, count]) => ({ timeBucket, count }))
+    }
+    list = list.filter((a) => a.localDateTime.startsWith(String(qs.get('timeBucket')).slice(0, 7)))
+    return { id: list.map((a) => a.id), isImage: list.map((a) => a.type === 'IMAGE'), ratio: list.map((a) => a.width / a.height), thumbhash: list.map(() => null),
+      fileCreatedAt: list.map((a) => a.localDateTime.slice(0, 19)), localOffsetHours: list.map(() => 0), isFavorite: list.map((a) => favs[a.id] ?? a.isFavorite),
+      duration: list.map((a) => a.duration), livePhotoVideoId: list.map((a) => a.livePhotoVideoId), city: list.map((a) => a.exifInfo.city), country: list.map((a) => a.exifInfo.country) }
+  }
+  if (is('GET', /^\/photos\/assets\/(\w+)$/)) { const a = assets.find((x) => x.id === m![1]); return a && { ...a, isFavorite: favs[a.id] ?? a.isFavorite } }
+  if (is('PUT', /^\/photos\/assets\/(\w+)\/favorite$/)) { favs[m![1]] = !!body.favorite; return {} }
+  if (is('GET', /^\/photos\/people\/(\w+)\/statistics$/)) return { assets: photoFilter(new URLSearchParams({ personId: m![1] })).length }
   if (is('POST', /^\/photos\/search$/)) {
     let list = assets
+    if (body.type) list = list.filter((a) => a.type === body.type)
     if (body.isFavorite) list = list.filter((a) => a.isFavorite)
     if (body.city) list = list.filter((a) => a.exifInfo.city === body.city)
     if (body.personIds) list = list.filter((_, i) => i % 3 === +String(body.personIds[0]).slice(1) % 3)

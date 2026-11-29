@@ -63,6 +63,7 @@ func NewRemote(baseURL, token, fingerprint string) *Client {
 		DialContext:         (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 		TLSHandshakeTimeout: 5 * time.Second,
 		MaxIdleConns:        4,
+		IdleConnTimeout:     30 * time.Second,
 	}
 	return &Client{hc: &http.Client{Transport: tr}, base: strings.TrimRight(baseURL, "/"), token: token}
 }
@@ -535,3 +536,52 @@ func (c *Client) CreateNetwork(ctx context.Context, name string) error {
 func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
 	return c.simple(ctx, http.MethodDelete, "/networks/"+url.PathEscape(id), nil, nil)
 }
+
+// Raw performs a request with the path used as given (no API version
+// prefix) and decodes a JSON response into out (if not nil). Used for the
+// agent's own endpoints and for passing complete objects through unchanged.
+func (c *Client) Raw(ctx context.Context, method, path string, q url.Values, body, out any) error {
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rd = strings.NewReader(string(b))
+	}
+	u := c.base + path
+	if len(q) > 0 {
+		u += "?" + q.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, rd)
+	if err != nil {
+		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return fmt.Errorf("Docker nicht erreichbar: %w", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if resp.StatusCode >= 400 {
+		var m struct{ Message string }
+		json.Unmarshal(b, &m)
+		if m.Message == "" {
+			m.Message = strings.TrimSpace(string(b))
+		}
+		return &APIError{Status: resp.StatusCode, Message: m.Message}
+	}
+	if out != nil && len(b) > 0 {
+		return json.Unmarshal(b, out)
+	}
+	return nil
+}
+
+// V is the Docker API version prefix used by this client.
+const V = "/v1.44"

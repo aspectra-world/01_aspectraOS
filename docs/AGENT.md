@@ -28,11 +28,46 @@ Zugang widerrufen (neuer Token, alte Verbindungen ungültig): `docker exec aspec
 |---|---|
 | Container, Images, Volumes, Netzwerke auflisten | Container erstellen, löschen, `exec`, `attach` |
 | Container-Details, Ressourcen, Logs (auch live) | Dateien aus Containern lesen/schreiben (`archive`, `export`) |
-| Container starten, stoppen, neu starten | Images ziehen, bauen, löschen; Volumes/Netzwerke ändern |
+| Container starten, stoppen, neu starten | Images bauen oder löschen; Volumes/Netzwerke ändern |
+| Image-Infos und Registry-Digests lesen (Update-Prüfung) | Container frei anlegen oder Images beliebig ziehen |
+| **Update eines bestehenden Containers** (ab 0.3.0, siehe unten) | |
 | | Swarm, Plugins, Secrets, Systemeinstellungen |
 
 Die Liste ist im Agent fest hinterlegt (`backend/internal/agent`). Alles andere beantwortet er
 mit 403, unabhängig davon, was aspectraOS sendet.
+
+## Container-Updates (ab Agent 0.3.0)
+
+aspectraOS prüft bei jeder Update-Suche, ob es für die Images der Container auf dem Host neuere
+Versionen in der Registry gibt. Ein Klick auf *Aktualisieren* lässt den Agent genau eine Aktion
+ausführen:
+
+1. neues Image für denselben Namen/Tag laden (mit den Registry-Zugangsdaten des Hosts),
+2. den Container anhalten und umbenennen (Sicherung),
+3. einen neuen Container mit identischer Konfiguration anlegen (Ports, Volumes, Netzwerke mit
+   Aliasen, Umgebung, Labels, Neustart-Richtlinie, Ressourcen-Limits). Werte, die nur aus dem alten
+   Image stammten (z. B. dessen Standard-Umgebung oder Startbefehl), übernimmt der neue Container
+   aus dem neuen Image,
+4. starten und warten, bis er stabil läuft bzw. sein Healthcheck „healthy“ meldet,
+5. alten Container entfernen. Volumes bleiben immer erhalten.
+
+Scheitert Schritt 3 oder 4, entfernt der Agent den neuen Container und startet den alten wieder
+unter seinem Namen. Nicht aktualisiert werden Container, die auf einen festen Digest gepinnt sind,
+mit einer Image-ID gestartet wurden, das Netzwerk eines anderen Containers nutzen oder der Agent
+selbst. Compose-Container werden wie oben neu erstellt; ihre Compose-Labels bleiben erhalten.
+
+**Agent aktualisieren** (ältere Agents zeigen in aspectraOS „zu alt für Updates“):
+
+```bash
+docker pull ghcr.io/aspectra-world/aspectra-agent:latest
+docker rm -f aspectra-agent
+docker run -d --name aspectra-agent --restart unless-stopped \
+  -p 7443:7443 -v /var/run/docker.sock:/var/run/docker.sock \
+  -v aspectra-agent:/data ghcr.io/aspectra-world/aspectra-agent:latest
+```
+
+Schlüssel und Zertifikat liegen im Volume `aspectra-agent` und bleiben gleich – die Verbindung in
+aspectraOS muss nicht neu eingerichtet werden.
 
 ## Sicherheit
 

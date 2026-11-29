@@ -65,7 +65,8 @@ func main() {
 		os.Exit(1)
 	}
 	tokenFile := filepath.Join(dir, "token")
-	srv := &agent.Server{Socket: env("DOCKER_SOCKET", "/var/run/docker.sock"), Log: log,
+	self, _ := os.Hostname()
+	srv := &agent.Server{Socket: env("DOCKER_SOCKET", "/var/run/docker.sock"), Log: log, Version: Version, Self: self,
 		Token: func() string {
 			b, err := os.ReadFile(tokenFile)
 			if err != nil {

@@ -19,6 +19,7 @@ import (
 	"aspectra.local/aspectrad/internal/docker"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
+	"aspectra.local/aspectrad/internal/remotes"
 	"aspectra.local/aspectrad/internal/selfupdate"
 	"aspectra.local/aspectrad/internal/store"
 	"aspectra.local/aspectrad/internal/system"
@@ -65,15 +66,16 @@ type Component struct {
 }
 
 type Result struct {
-	LastCheck    int64            `json:"lastCheck"`
-	Apps         []apps.AppUpdate `json:"apps"`
-	Docker       Component        `json:"docker"`
-	Compose      Component        `json:"compose"`
-	System       Component        `json:"system"`
-	SystemPkgs   []string         `json:"systemPackages"`
-	Aspectra     Component        `json:"aspectra"`
-	RebootNeeded bool             `json:"rebootNeeded"`
-	Count        int              `json:"count"`
+	LastCheck    int64                 `json:"lastCheck"`
+	Apps         []apps.AppUpdate      `json:"apps"`
+	Docker       Component             `json:"docker"`
+	Compose      Component             `json:"compose"`
+	System       Component             `json:"system"`
+	SystemPkgs   []string              `json:"systemPackages"`
+	Aspectra     Component             `json:"aspectra"`
+	Hosts        []remotes.HostUpdates `json:"hosts"`
+	RebootNeeded bool                  `json:"rebootNeeded"`
+	Count        int                   `json:"count"`
 }
 
 type Service struct {
@@ -84,6 +86,7 @@ type Service struct {
 	Hub     *hub.Hub
 	Host    *system.Host
 	Self    *selfupdate.Service
+	Remotes *remotes.Registry
 	checkMu sync.Mutex
 }
 
@@ -109,6 +112,9 @@ func (s *Service) Cached() Result {
 	}
 	if r.SystemPkgs == nil {
 		r.SystemPkgs = []string{}
+	}
+	if r.Hosts == nil {
+		r.Hosts = []remotes.HostUpdates{}
 	}
 	r.Aspectra = selfComponent(s.Self.Cached())
 	if r.Aspectra.Update {
@@ -189,6 +195,16 @@ func (s *Service) Check(ctx context.Context) (Result, error) {
 		r.Count++
 	}
 	s.Self.Check(ctx) // cached separately; merged in Cached()
+	if s.Remotes != nil {
+		r.Hosts = s.Remotes.CheckUpdates(ctx)
+		for _, h := range r.Hosts {
+			for _, c := range h.Containers {
+				if c.Update {
+					r.Count++
+				}
+			}
+		}
+	}
 	b, _ := json.Marshal(r)
 	s.Store.SetSetting("updates.cache", string(b))
 	r = s.Cached()
@@ -407,4 +423,76 @@ func (s *Service) tick(ctx context.Context) {
 		}
 		s.UpdateDocker("auto", "system")
 	}
+}
+
+// UpdateHostContainer updates one container on a connected Docker host via its
+// aspectra-agent (pull, re-create with the same settings, health check,
+// automatic restore of the old container on failure).
+func (s *Service) UpdateHostContainer(hostID, containerID, user string) (jobs.Info, error) {
+	h, ok := s.Remotes.Get(hostID)
+	if !ok {
+		return jobs.Info{}, errors.New("unbekannter Docker-Host")
+	}
+	name := containerID
+	for _, hu := range s.Cached().Hosts {
+		for _, c := range hu.Containers {
+			if hu.ID == hostID && c.ID == containerID {
+				name = c.Name
+			}
+		}
+	}
+	return s.Jobs.Start("host-update", h.Name+"/"+name, "manual", user, func(j *jobs.Job) error {
+		j.Step(fmt.Sprintf("%s auf %s aktualisieren (Image laden, neu erstellen, prüfen)", name, h.Name), 20)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+		defer cancel()
+		res, err := s.Remotes.UpdateContainer(ctx, hostID, containerID)
+		for _, l := range strings.Split(strings.TrimSpace(res.Log), "\n") {
+			if l != "" {
+				j.Logf("%s", l)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		short := func(id string) string { id = strings.TrimPrefix(id, "sha256:"); return id[:min(12, len(id))] }
+		j.SetVersions(res.Image+" "+short(res.FromID), res.Image+" "+short(res.ToID))
+		if res.RolledBack {
+			j.Recovered("Alter Container läuft wieder (Konfiguration und Volumes unverändert)")
+		}
+		if res.Error != "" {
+			return errors.New(res.Error)
+		}
+		s.markHostContainer(hostID, containerID)
+		if !res.Updated {
+			j.Logf("Container war bereits aktuell")
+		}
+		return nil
+	})
+}
+
+// markHostContainer removes an updated container from the cached update list.
+func (s *Service) markHostContainer(hostID, containerID string) {
+	s.checkMu.Lock()
+	defer s.checkMu.Unlock()
+	var r Result
+	if json.Unmarshal([]byte(s.Store.Setting("updates.cache", "{}")), &r) != nil {
+		return
+	}
+	for i, h := range r.Hosts {
+		if h.ID != hostID {
+			continue
+		}
+		keep := []remotes.ContainerUpdate{}
+		for _, c := range h.Containers {
+			if c.ID == containerID && c.Update {
+				r.Count--
+				continue
+			}
+			keep = append(keep, c)
+		}
+		r.Hosts[i].Containers = keep
+	}
+	b, _ := json.Marshal(r)
+	s.Store.SetSetting("updates.cache", string(b))
+	s.Hub.Publish("updates", s.Cached())
 }

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"aspectra.local/aspectrad/internal/auth"
+	"aspectra.local/aspectrad/internal/docker"
 )
 
 func (s *Server) dockerHosts(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
@@ -41,4 +42,17 @@ func (s *Server) removeDockerHost(w http.ResponseWriter, r *http.Request, sess *
 		return err
 	}
 	return ok(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) updateHostContainer(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	host, id := r.PathValue("host"), r.PathValue("id")
+	if !docker.ValidID(id) {
+		return bad("ungültige Container-ID")
+	}
+	job, err := s.Updates.UpdateHostContainer(host, id, user(sess))
+	s.Audit.Record(user(sess), "dockerhost.container.update", host+"/"+id, err, "")
+	if err != nil {
+		return err
+	}
+	return ok(w, job)
 }

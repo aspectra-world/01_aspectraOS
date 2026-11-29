@@ -20,6 +20,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -35,6 +36,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"aspectra.local/aspectrad/internal/docker"
 )
 
 const KeyPrefix = "aak1_"
@@ -156,6 +159,9 @@ var rules = []rule{
 	{"GET", regexp.MustCompile(`^/images/json$`), nil},
 	{"GET", regexp.MustCompile(`^/volumes$`), nil},
 	{"GET", regexp.MustCompile(`^/networks$`), nil},
+	// image metadata and registry digests: read-only, used for update checks
+	{"GET", regexp.MustCompile(`^/images/[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,255}/json$`), nil},
+	{"GET", regexp.MustCompile(`^/distribution/[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,255}/json$`), nil},
 	{"POST", regexp.MustCompile(`^/containers/` + id + `/(start|stop|restart)$`), map[string]bool{"t": true}},
 }
 
@@ -188,9 +194,13 @@ func Allowed(method, path string, q url.Values) bool {
 // ---------- server ----------
 
 type Server struct {
-	Socket string
-	Token  func() string // re-read so a rotated token applies without restart
-	Log    *slog.Logger
+	Socket  string
+	Token   func() string // re-read so a rotated token applies without restart
+	Log     *slog.Logger
+	Version string
+	Self    string // own container id prefix (hostname), never updated by itself
+
+	updMu sync.Mutex
 
 	mu    sync.Mutex
 	fails map[string][]time.Time
@@ -252,6 +262,10 @@ func (s *Server) Handler() http.Handler {
 			writeErr(w, http.StatusUnauthorized, "ungültiger Token")
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/aspectra/v1/") {
+			s.native(w, r, ip)
+			return
+		}
 		if !Allowed(r.Method, r.URL.Path, r.URL.Query()) {
 			s.Log.Warn("rejected: not allowed", "ip", ip, "method", r.Method, "path", r.URL.Path)
 			writeErr(w, http.StatusForbidden, "vom aspectra-agent nicht erlaubt")
@@ -273,4 +287,28 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 func sha256Hex(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
+}
+
+var updatePath = regexp.MustCompile(`^/aspectra/v1/containers/(` + id + `)/update$`)
+
+// native serves the agent's own operations (not Docker API pass-through).
+func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case r.Method == http.MethodGet && r.URL.Path == "/aspectra/v1/info":
+		json.NewEncoder(w).Encode(map[string]any{"version": s.Version, "features": Features})
+	case r.Method == http.MethodPost && updatePath.MatchString(r.URL.Path):
+		cid := updatePath.FindStringSubmatch(r.URL.Path)[1]
+		s.updMu.Lock() // one re-creation at a time on this host
+		defer s.updMu.Unlock()
+		s.Log.Info("update", "ip", ip, "container", cid)
+		// not tied to the request: a dropped connection must not abort a half-done swap
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		res := Update(ctx, docker.New(s.Socket), cid, s.Self)
+		s.Log.Info("update done", "container", cid, "updated", res.Updated, "rolledBack", res.RolledBack, "error", res.Error)
+		json.NewEncoder(w).Encode(res)
+	default:
+		writeErr(w, http.StatusNotFound, "unbekannte Agent-Funktion")
+	}
 }

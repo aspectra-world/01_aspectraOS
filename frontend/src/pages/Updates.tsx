@@ -7,10 +7,12 @@ import { Badge, Button, Confirm, cx, Empty, ErrorNote, Input, Modal, Progress, S
 
 type Component = { installed: string; available: string; update: boolean; error?: string }
 type AppUpdate = { id: string; name: string; installedVersion: string; availableVersion: string; catalogUpdate: boolean; imageUpdates: string[]; notice: string; critical: boolean; changelog: string; checkErrors: string[] }
-type Result = { lastCheck: number; apps: AppUpdate[]; docker: Component; compose: Component; system: Component; systemPackages: string[]; aspectra: Component; rebootNeeded: boolean; count: number }
+type HostContainer = { id: string; name: string; image: string; update: boolean; error?: string }
+type HostUpdates = { id: string; name: string; online: boolean; agentVersion: string; canUpdate: boolean; error?: string; containers: HostContainer[]; checked: number }
+type Result = { lastCheck: number; apps: AppUpdate[]; docker: Component; compose: Component; system: Component; systemPackages: string[]; aspectra: Component; rebootNeeded: boolean; count: number; hosts?: HostUpdates[] }
 type Settings = { autoCheck: boolean; checkHours: number; autoApps: 'off' | 'selected' | 'all'; windowStart: string; windowEnd: string; notifySuccess: boolean; notifyFailure: boolean; autoDocker: boolean; autoSystem: boolean; paused: boolean }
 
-const updateKinds = 'app-update,docker-update,system-update,compose-update,aspectra-update'
+const updateKinds = 'app-update,docker-update,system-update,compose-update,aspectra-update,host-update'
 
 type SelfStatus = {
   installed: string; update: boolean; repo: string; channel: 'stable' | 'beta'; tokenSet: boolean; signed: boolean; managed: boolean
@@ -98,6 +100,8 @@ function Overview() {
         )}
       </Section>
 
+      {(r.hosts?.length ?? 0) > 0 && <HostsSection hosts={r.hosts!} busy={busy} />}
+
       <Section title="System">
         <div className="overflow-hidden rounded-2xl border border-line">
           <ComponentRow icon={<Server className="size-5" />} name="aspectraOS" c={r.aspectra} busy={busy('aspectraos')} onUpdate={() => setSelfDlg(true)} />
@@ -120,6 +124,54 @@ function Overview() {
       <AppUpdateDialog app={appDlg} onClose={() => setAppDlg(null)} />
       <SelfUpdateDialog open={selfDlg} onClose={() => setSelfDlg(false)} />
     </div>
+  )
+}
+
+function HostsSection({ hosts, busy }: { hosts: HostUpdates[]; busy: (target: string) => boolean }) {
+  const [confirm, setConfirm] = useState<{ host: HostUpdates; items: HostContainer[] } | null>(null)
+  const start = async (host: HostUpdates, items: HostContainer[]) => {
+    for (const c of items) {
+      try { trackJob(await post<Job>(`/updates/hosts/${host.id}/containers/${c.id}`)) } catch (e) { toast('error', c.name, (e as Error).message) }
+    }
+  }
+  return (
+    <Section title="Docker-Hosts">
+      <div className="space-y-3">
+        {hosts.map((h) => {
+          const ups = h.containers.filter((c) => c.update)
+          const errs = h.containers.filter((c) => c.error)
+          return (
+            <div key={h.id} className="overflow-hidden rounded-2xl border border-line">
+              <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+                <Server className="size-4 text-muted" />
+                <span className="font-medium">{h.name}</span>
+                {!h.online ? <Badge tone="bad">nicht erreichbar</Badge>
+                  : ups.length ? <Badge tone="accent">{ups.length} {ups.length === 1 ? 'Update' : 'Updates'}</Badge>
+                  : !h.error && <Badge tone="ok">{h.checked} Container aktuell</Badge>}
+                {h.agentVersion && <span className="text-xs text-muted">Agent {h.agentVersion}</span>}
+                {ups.length > 1 && h.canUpdate && <Button size="sm" variant="primary" className="ml-auto" onClick={() => setConfirm({ host: h, items: ups })}>Alle aktualisieren</Button>}
+              </div>
+              {h.error && <div className="px-4 py-3 text-sm text-muted">{h.error}</div>}
+              {ups.map((c) => (
+                <div key={c.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
+                  <div className="min-w-0 flex-1"><div className="truncate font-medium">{c.name}</div><div className="truncate font-mono text-xs text-muted">{c.image} · neues Image verfügbar</div></div>
+                  <Button size="sm" variant="primary" disabled={!h.canUpdate || busy(`${h.name}/${c.name}`)} onClick={() => setConfirm({ host: h, items: [c] })}>Aktualisieren</Button>
+                </div>
+              ))}
+              {errs.length > 0 && (
+                <details className="px-4 py-2.5 text-xs text-muted"><summary className="cursor-pointer">{errs.length} Container konnten nicht geprüft werden</summary>
+                  <ul className="mt-1.5 space-y-1">{errs.map((c) => <li key={c.id} className="font-mono">{c.name}: {c.error}</li>)}</ul></details>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <Confirm open={!!confirm} onClose={() => setConfirm(null)} danger={false}
+        title={confirm && confirm.items.length > 1 ? `${confirm.items.length} Container auf ${confirm.host.name} aktualisieren?` : `${confirm?.items[0]?.name} aktualisieren?`}
+        action="Aktualisieren"
+        body="Der aspectra-agent lädt das neue Image und erstellt den Container mit denselben Einstellungen neu (Ports, Volumes, Netzwerke, Umgebung). Der Container ist dabei kurz nicht erreichbar. Startet er nicht sauber, läuft automatisch der alte Container wieder. Daten in Volumes bleiben unverändert."
+        onConfirm={async () => { if (confirm) await start(confirm.host, confirm.items) }} />
+    </Section>
   )
 }
 

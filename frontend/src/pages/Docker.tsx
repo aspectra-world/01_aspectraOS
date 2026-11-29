@@ -1,9 +1,10 @@
-import { Copy, Download, FileDown, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
+import { Copy, Download, FileDown, Pin as PinIcon, PinOff, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { del, get, post, type Job } from '../lib/api'
 import { ago, bytes, copyText, dateTime } from '../lib/format'
 import { toast, trackJob, useLive } from '../lib/live'
 import { navigate } from '../lib/router'
+import { samePin, savePins, usePins } from '../lib/pins'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Field, Input, Modal, Section, Spinner, StatusDot, Tabs } from '../components/ui'
 
 type Tab = 'containers' | 'images' | 'volumes' | 'networks' | 'compose'
@@ -213,6 +214,16 @@ function ContainerDetail({ id, host, onClose }: { id: string | null; host: strin
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState('')
   const [removeOpen, setRemoveOpen] = useState(false)
+  const pins = usePins()
+  const pinned = !!d && !!pins?.some((p) => samePin(p, { host, name: d.name }))
+  const togglePin = async () => {
+    if (!d || !pins) return
+    const me = { host, name: d.name }
+    try {
+      await savePins(pinned ? pins.filter((p) => !samePin(p, me)) : [...pins, me])
+      toast('success', pinned ? 'Vom Homescreen entfernt' : 'Auf dem Homescreen', d.name)
+    } catch (e) { toast('error', 'Homescreen', (e as Error).message) }
+  }
   const load = useCallback(() => {
     if (!id) return
     get<Detail>(withHost(`/docker/containers/${id}`, host)).then(setD).catch((e) => setErr(e.message))
@@ -240,6 +251,9 @@ function ContainerDetail({ id, host, onClose }: { id: string | null; host: strin
                 <Button size="sm" loading={busy === 'restart'} onClick={() => act('restart')}><RotateCw className="size-3.5" />Neu starten</Button>
                 <Button size="sm" loading={busy === 'stop'} onClick={() => act('stop')}><Square className="size-3.5" />Stoppen</Button>
               </> : <Button size="sm" loading={busy === 'start'} onClick={() => act('start')}><Play className="size-3.5" />Starten</Button>}
+              <Button size="sm" variant="ghost" onClick={togglePin} title={pinned ? 'Vom Homescreen entfernen' : 'Auf den Homescreen legen'}>
+                {pinned ? <><PinOff className="size-3.5" />Vom Homescreen</> : <><PinIcon className="size-3.5" />Auf Homescreen</>}
+              </Button>
               {host ? null : d.origin === 'app'
                 ? <Button size="sm" variant="ghost" onClick={() => navigate('/store/' + d.appId)}>Zur App</Button>
                 : <Button size="sm" variant="ghost" className="text-red-500" onClick={() => setRemoveOpen(true)}><Trash2 className="size-3.5" />Entfernen</Button>}

@@ -201,7 +201,10 @@ func (s *Service) Search(w http.ResponseWriter, r *http.Request) {
 	if q.Size < 1 || q.Size > 250 {
 		q.Size = 120
 	}
-	body := map[string]any{"page": q.Page, "size": q.Size, "withExif": true}
+	// visibility "timeline" leaves out archived assets and the hidden video
+	// halves of Live Photos (iPhone HEIC + MOV), which would otherwise show up
+	// as separate short videos
+	body := map[string]any{"page": q.Page, "size": q.Size, "withExif": true, "visibility": "timeline"}
 	if q.Type == "IMAGE" || q.Type == "VIDEO" {
 		body["type"] = q.Type
 	}
@@ -283,6 +286,8 @@ func (s *Service) Media(w http.ResponseWriter, r *http.Request, kind, id string)
 		path = "/api/assets/" + id + "/thumbnail?size=thumbnail"
 	case "preview":
 		path = "/api/assets/" + id + "/thumbnail?size=preview"
+	case "fullsize": // full resolution, converted (HEIC/RAW → JPEG); Immich falls back to preview
+		path = "/api/assets/" + id + "/thumbnail?size=fullsize"
 	case "original":
 		path = "/api/assets/" + id + "/original"
 	case "video":
@@ -317,6 +322,17 @@ func (s *Service) Media(w http.ResponseWriter, r *http.Request, kind, id string)
 			w.Header().Set(h, v)
 		}
 	}
+	if r.URL.Query().Get("download") == "1" && resp.StatusCode == http.StatusOK {
+		name := "foto-" + id[:8] + ".jpg"
+		if kind == "original" {
+			name = ""
+		}
+		if name != "" {
+			w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+		} else {
+			w.Header().Set("Content-Disposition", strings.Replace(resp.Header.Get("Content-Disposition"), "inline", "attachment", 1))
+		}
+	}
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -326,4 +342,68 @@ func (s *Service) Media(w http.ResponseWriter, r *http.Request, kind, id string)
 	}
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, resp.Body)
+}
+
+// ---------- timeline (month buckets, used for the time rail) ----------
+
+var bucketRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(T[0-9:.]+Z?)?$`)
+
+// timelineQuery builds the allow-listed filter for /api/timeline/*.
+func timelineQuery(r *http.Request) (url.Values, bool) {
+	q := url.Values{"visibility": {"timeline"}}
+	in := r.URL.Query()
+	if v := in.Get("albumId"); v != "" {
+		if !ValidID(v) {
+			return nil, false
+		}
+		q.Set("albumId", v)
+		q.Del("visibility")
+	}
+	if v := in.Get("personId"); v != "" {
+		if !ValidID(v) {
+			return nil, false
+		}
+		q.Set("personId", v)
+	}
+	if in.Get("favorite") == "1" {
+		q.Set("isFavorite", "true")
+	}
+	q.Set("order", "desc")
+	return q, true
+}
+
+func (s *Service) Buckets(w http.ResponseWriter, r *http.Request) {
+	q, ok := timelineQuery(r)
+	if !ok {
+		http.Error(w, `{"error":"ungültige Anfrage"}`, http.StatusBadRequest)
+		return
+	}
+	s.forward(w, r, http.MethodGet, "/api/timeline/buckets?"+q.Encode(), nil)
+}
+
+func (s *Service) Bucket(w http.ResponseWriter, r *http.Request) {
+	q, ok := timelineQuery(r)
+	b := r.URL.Query().Get("timeBucket")
+	if !ok || !bucketRe.MatchString(b) {
+		http.Error(w, `{"error":"ungültige Anfrage"}`, http.StatusBadRequest)
+		return
+	}
+	q.Set("timeBucket", b)
+	s.forward(w, r, http.MethodGet, "/api/timeline/bucket?"+q.Encode(), nil)
+}
+
+// SetFavorite marks or unmarks one asset as favorite in Immich.
+func (s *Service) SetFavorite(w http.ResponseWriter, r *http.Request, id string, fav bool) {
+	resp, err := s.req(r.Context(), s.config(), http.MethodPut, "/api/assets", map[string]any{"ids": []string{id}, "isFavorite": fav})
+	if err != nil {
+		http.Error(w, `{"error":`+jsonString(err.Error())+`}`, http.StatusBadGateway)
+		return
+	}
+	resp.Body.Close()
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(`{"ok":true}`))
+}
+
+func (s *Service) PersonStats(w http.ResponseWriter, r *http.Request, id string) {
+	s.forward(w, r, http.MethodGet, "/api/people/"+id+"/statistics", nil)
 }
