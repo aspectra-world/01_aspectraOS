@@ -1,4 +1,4 @@
-# Bekannte Einschränkungen (v0.3.0)
+# Bekannte Einschränkungen (v0.4.0)
 
 **Installation & Boot**
 - **Secure Boot wird nicht unterstützt** (ISO und Installation nutzen unsignierte GRUB-Images). Im UEFI deaktivieren.
@@ -28,12 +28,29 @@
 - Apps werden direkt über ihre Ports geöffnet (z. B. `:2283`), nicht über einen gemeinsamen Proxy mit Single Sign-On.
 - Katalog-Apps wurden auf Verfügbarkeit (Image/Tag, amd64+arm64) und Lizenz geprüft; **eine vollständige Installation jeder Katalog-App auf dem fertigen System wurde nicht durchgeführt** (siehe TESTING.md).
 
+**App-Store-Quellen, Personalisierung**
+- Fremdquellen werden nicht automatisch aktualisiert; „Aktualisieren“ in *App Store → Quellen* lädt sie neu.
+- Die CasaOS-Umwandlung übernimmt Metadaten, Ports, Pfade und PUID/PGID; CasaOS-eigene Erweiterungen
+  (z. B. `x-casaos.tips`, Mehrsprachigkeit über de/en hinaus, Konfigurationsdialoge pro Variable) nicht.
+  Apps mit Docker-Socket, privileged oder Host-Pfaden werden bewusst abgelehnt (z. B. Portainer).
+- Fremd-Apps und eingebaute Apps teilen sich die Port-Prüfung nur über den im Manifest angegebenen Port.
+- Profilbilder und Hintergründe: HEIC/AVIF werden nicht angenommen (nur JPEG, PNG, GIF, WebP). Animierte GIFs
+  werden als Standbild gespeichert. Vor dem Anmelden zeigt der Anmeldebildschirm statt eines eigenen
+  Hintergrundbilds den Standardhintergrund.
+
 **Eingebundene Docker-Hosts (aspectra-agent)**
 - Auf fremden Hosts: Ansehen, Logs, Ressourcen, Starten/Stoppen/Neustarten und Image-Updates bestehender Container. Kein freies Anlegen oder Löschen, keine Compose-Verwaltung, keine App-Installation.
 - Container-Updates auf Hosts erstellen den Container neu (wie Watchtower). Bei Compose-Projekten mit mehreren abhängigen Diensten wird jeder Dienst einzeln aktualisiert, nicht das Projekt als Ganzes. Automatische Updates gibt es für Hosts nicht; jedes Update wird von Hand gestartet.
 - Der Agent aktualisiert sich nicht selbst (Befehl in docs/AGENT.md).
 - Das Agent-Image `ghcr.io/aspectra-world/aspectra-agent` existiert erst nach dem ersten Release über GitHub Actions; bis dahin lokal bauen (`make agent`).
 - Der Host muss den Port 7443 für aspectraOS erreichbar machen; Docker Desktop/Windows-Hosts wurden nicht getestet.
+
+**aspectra Printing**
+- Getestet mit einem simulierten Bambu Lab A1 und P2S (Protokolle MQTT/FTPS/Kamera nachgebildet), **noch nicht mit einem echten Drucker** an aspectraOS. Das P2S-Befehlsformat folgt dem, was andere Projekte an einem echten P2S belegt haben.
+- Über das Bambu-Konto: kein Druckstart, Pause oder Abbruch aus aspectraOS (Bambu erlaubt das nur der eigenen App); Dateien werden auf den Drucker kopiert und dort gestartet. Die automatische Adresssuche braucht aspectraOS im selben Netz (Broadcast); sonst die IP von Hand eintragen. Dass FTPS und Kamera am P2S im Cloud-Modus mit dem Zugangscode erreichbar sind, ist nur am Simulator geprüft.
+- Im LAN-only-Modus brauchen P2S/H2 den Entwicklermodus am Drucker. Die Kamera von P2S/X1/H2 läuft über ffmpeg (RTSPS → MJPEG, 5 Bilder/s, max. 1280 px) und kostet etwas CPU, solange jemand zusieht. X1 und H2 sind nicht eigens getestet. Ohne Adresse im Heimnetz (nur Bambu-Konto) keine Kamera, keine Dateien, kein Druckstart.
+- Gedruckt wird immer auf dem ersten eingetragenen Drucker; mehrere Drucker werden angezeigt, die Warteschlange gilt aber für einen.
+- Keine Übernahme der alten Daten aus aspectra.home (bewusst neu begonnen).
 
 **aspectra Photos**
 - Nutzt einen API-Schlüssel eines Immich-Kontos für alle aspectraOS-Benutzer (keine Zuordnung pro Benutzer).

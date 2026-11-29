@@ -1,14 +1,18 @@
-import { Archive, FileDown, HardDrive, Info, KeyRound, Network, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
+import { Archive, FileDown, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, del, get, post, put, type SystemInfo, type User } from '../lib/api'
 import { bytes, dateTime, duration, pct } from '../lib/format'
 import { toast, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
 import type { ShellCtx } from '../components/Shell'
-import { Badge, Button, Confirm, cx, ErrorNote, Field, Input, Modal, Progress, Section, Spinner, Tabs } from '../components/ui'
+import { Badge, Button, Confirm, cx, ErrorNote, Field, Input, Modal, Progress, Section, Spinner, Tabs, Toggle } from '../components/ui'
+import { Avatar, AvatarControls } from '../components/Avatar'
+import { WallpaperThumb } from '../components/wallpaper/Wallpaper'
+import { accentColor, accents, removeWallpaper, updatePrefs, uploadWallpaper, usePrefs, wallpapers, type Prefs } from '../lib/prefs'
 
 const sections = [
   { id: 'account', label: 'Konto', icon: KeyRound, admin: false },
+  { id: 'personalization', label: 'Personalisierung', icon: Palette, admin: false },
   { id: 'users', label: 'Benutzer', icon: Users, admin: true },
   { id: 'network', label: 'Netzwerk', icon: Network, admin: true },
   { id: 'storage', label: 'Speicher', icon: HardDrive, admin: true },
@@ -33,6 +37,7 @@ export default function SettingsPage({ user, onUserChange }: ShellCtx) {
       </nav>
       <div className="min-w-0 flex-1">
         {current.id === 'account' && <Account user={user} onUserChange={onUserChange} />}
+        {current.id === 'personalization' && <Personalization />}
         {current.id === 'users' && <UsersSection me={user} />}
         {current.id === 'network' && <NetworkSection />}
         {current.id === 'storage' && <Storage />}
@@ -44,7 +49,7 @@ export default function SettingsPage({ user, onUserChange }: ShellCtx) {
   )
 }
 
-function Account({ user }: ShellCtx) {
+function Account({ user, onUserChange }: ShellCtx) {
   const [cur, setCur] = useState('')
   const [n1, setN1] = useState('')
   const [n2, setN2] = useState('')
@@ -52,10 +57,7 @@ function Account({ user }: ShellCtx) {
   const [busy, setBusy] = useState(false)
   return (
     <div className="max-w-lg space-y-8">
-      <div className="flex items-center gap-4">
-        <span className="grid size-16 place-items-center rounded-full bg-gradient-to-br from-violet-400 to-sky-400 text-2xl font-semibold text-white">{user.displayName.slice(0, 1).toUpperCase()}</span>
-        <div><div className="text-lg font-semibold">{user.displayName}</div><div className="text-sm text-muted">@{user.username} · {user.role === 'admin' ? 'Administrator' : 'Benutzer'}</div></div>
-      </div>
+      <AvatarControls user={user} onUserChange={onUserChange} />
       <Section title="Passwort ändern">
         <form className="space-y-3" onSubmit={async (e) => {
           e.preventDefault(); setBusy(true); setErr('')
@@ -86,7 +88,7 @@ function UsersSection({ me }: { me: User }) {
       <div className="overflow-hidden rounded-2xl border border-line">
         {users.map((u) => (
           <div key={u.id} className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 last:border-0">
-            <span className="grid size-9 place-items-center rounded-full bg-chip font-semibold">{u.displayName.slice(0, 1).toUpperCase()}</span>
+            <Avatar user={u} className="size-9 text-sm" />
             <div className="min-w-0 flex-1"><div className="font-medium">{u.displayName} {u.id === me.id && <span className="text-xs text-muted">(du)</span>}</div><div className="text-xs text-muted">@{u.username} · seit {dateTime(u.createdAt)}</div></div>
             <select value={u.role} disabled={u.id === me.id} onChange={async (e) => { try { await put(`/users/${u.id}/role`, { role: e.target.value }); load() } catch (er) { toast('error', 'Rolle', (er as Error).message) } }}
               className="h-9 rounded-lg border border-line bg-chip px-2 text-sm"><option value="admin">Administrator</option><option value="user">Benutzer</option></select>
@@ -332,5 +334,121 @@ function Backups() {
       <Confirm open={!!rm} onClose={() => setRm(null)} title="Sicherung löschen?" action="Löschen" body={`Die Sicherung von ${rm?.app} vom ${rm ? dateTime(rm.createdAt) : ''} wird endgültig gelöscht.`}
         onConfirm={async () => { await del(`/backups/${rm!.app}/${rm!.name}`, { confirm: rm!.name }); load() }} />
     </div>
+  )
+}
+
+const wallpaperGroups: { kind: string; label: string }[] = [
+  { kind: 'gradient', label: 'Verläufe' },
+  { kind: 'scene', label: 'Szenen' },
+  { kind: 'animated', label: 'Animiert' },
+]
+
+/** Downscales a picked picture in the browser before it is uploaded (the server re-encodes it again). */
+async function shrinkForUpload(file: File, max = 2560): Promise<Blob> {
+  let bmp: ImageBitmap
+  try { bmp = await createImageBitmap(file) } catch { throw new Error('Dieses Bildformat kann der Browser nicht öffnen. Bitte JPEG, PNG oder WebP verwenden.') }
+  const s = Math.min(1, max / Math.max(bmp.width, bmp.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s)
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+  bmp.close()
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.88))
+  if (!blob) throw new Error('Bild konnte nicht verarbeitet werden')
+  return blob
+}
+
+function Personalization() {
+  const p = usePrefs()
+  const [busy, setBusy] = useState(false)
+  const [dark, setDark] = useState(document.documentElement.classList.contains('dark'))
+  const set = (patch: Partial<Prefs>) => updatePrefs(patch, (m) => toast('error', 'Personalisierung', m))
+  const custom = p.customWallpaper ? apiSrc(`/profile/wallpaper?v=${p.customWallpaper}`) : undefined
+  const isHex = /^#/.test(p.accent)
+  const tile = (id: string, label: string, extra?: React.ReactNode) => (
+    <button key={id} onClick={() => set({ wallpaper: id })} aria-pressed={p.wallpaper === id} title={label}
+      className={cx('group relative overflow-hidden rounded-2xl border-2 text-left transition', p.wallpaper === id ? 'border-[var(--color-accent)]' : 'border-transparent hover:border-[var(--line)]')}>
+      <div className="aspect-[16/10]"><WallpaperThumb id={id} customSrc={id === 'custom' ? custom : undefined} /></div>
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-1.5 pt-5 text-xs font-medium text-white">{label}</div>
+      {extra}
+    </button>
+  )
+  return (
+    <div className="max-w-3xl space-y-8">
+      <Section title="Erscheinungsbild">
+        <Tabs value={dark ? 'dark' : 'light'} onChange={(v) => {
+          const d = v === 'dark'
+          setDark(d)
+          document.documentElement.classList.toggle('dark', d)
+          localStorage.setItem('aspectra-theme', d ? 'dark' : 'light')
+        }} items={[{ id: 'dark', label: 'Dunkel' }, { id: 'light', label: 'Hell' }]} />
+      </Section>
+
+      <Section title="Hintergrund">
+        <div className="space-y-5">
+          {wallpaperGroups.map((g) => (
+            <div key={g.kind}>
+              <div className="mb-2 text-xs font-medium text-muted">{g.label}</div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                {wallpapers.filter((w) => w.kind === g.kind).map((w) => tile(w.id, w.label))}
+              </div>
+            </div>
+          ))}
+          <div>
+            <div className="mb-2 text-xs font-medium text-muted">Eigenes Bild</div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+              {p.customWallpaper > 0 && tile('custom', 'Eigenes Bild')}
+              <label className={cx('grid aspect-[16/10] cursor-pointer place-items-center rounded-2xl border-2 border-dashed border-line text-center text-xs text-muted transition hover:border-[var(--color-accent)] hover:text-[var(--fg)]', busy && 'pointer-events-none opacity-60')}>
+                <span className="flex flex-col items-center gap-1.5">{busy ? <Spinner /> : <ImagePlus className="size-5" />}{p.customWallpaper ? 'Anderes Bild' : 'Bild hochladen'}</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={async (e) => {
+                  const f = e.target.files?.[0]; e.target.value = ''
+                  if (!f) return
+                  setBusy(true)
+                  try { await uploadWallpaper(await shrinkForUpload(f)); toast('success', 'Hintergrund gespeichert') } catch (er) { toast('error', 'Hintergrund', (er as Error).message) } finally { setBusy(false) }
+                }} />
+              </label>
+            </div>
+            {p.customWallpaper > 0 && <Button size="sm" variant="ghost" className="mt-2" onClick={async () => { try { await removeWallpaper() } catch (er) { toast('error', 'Hintergrund', (er as Error).message) } }}><Trash2 className="size-3.5" />Eigenes Bild entfernen</Button>}
+            <p className="mt-2 text-xs text-muted">JPEG, PNG, WebP oder GIF bis 25 MB. Das Bild wird auf höchstens 2560 × 1600 Pixel verkleinert und nur auf diesem Server gespeichert.</p>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Hintergrund anpassen">
+        <div className="space-y-4 rounded-2xl bg-chip p-4">
+          <Slider label="Unschärfe" value={p.blur} max={24} unit=" px" onChange={(v) => set({ blur: v })} />
+          <Slider label="Abdunklung" value={p.dim} max={70} unit=" %" onChange={(v) => set({ dim: v })} />
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <div><div className="font-medium">Animierte Hintergründe bewegen</div><div className="text-xs text-muted">Pausiert automatisch in Hintergrund-Tabs und bei „Bewegung reduzieren“ im Betriebssystem.</div></div>
+            <Toggle checked={p.motion !== 'off'} label="Animationen" onChange={(v) => set({ motion: v ? 'auto' : 'off' })} />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Akzentfarbe">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {accents.map((a) => (
+            <button key={a.id} onClick={() => set({ accent: a.id })} aria-label={a.label} title={a.label} aria-pressed={p.accent === a.id}
+              className={cx('size-9 rounded-full ring-offset-2 ring-offset-[var(--bg)] transition', p.accent === a.id && 'ring-2 ring-[var(--fg)]')} style={{ background: a.color }} />
+          ))}
+          <label title="Eigene Farbe" className={cx('relative grid size-9 cursor-pointer place-items-center overflow-hidden rounded-full bg-[conic-gradient(#f43f5e,#f59e0b,#22c55e,#0ea5e9,#8b7cf6,#f43f5e)] ring-offset-2 ring-offset-[var(--bg)]', isHex && 'ring-2 ring-[var(--fg)]')}>
+            <input type="color" value={accentColor(p.accent)} onChange={(e) => set({ accent: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Eigene Akzentfarbe" />
+          </label>
+        </div>
+      </Section>
+
+      <Section title="Dock-Größe">
+        <Tabs value={p.dockSize} onChange={(v) => set({ dockSize: v })} items={[{ id: 'sm', label: 'Klein' }, { id: 'md', label: 'Mittel' }, { id: 'lg', label: 'Groß' }]} />
+      </Section>
+      <p className="text-xs text-muted">Diese Einstellungen gelten für dein Konto und werden auf allen Geräten übernommen.</p>
+    </div>
+  )
+}
+
+function Slider({ label, value, max, unit, onChange }: { label: string; value: number; max: number; unit: string; onChange: (v: number) => void }) {
+  return (
+    <label className="block text-sm">
+      <div className="mb-1.5 flex justify-between"><span className="font-medium">{label}</span><span className="tabular-nums text-muted">{value}{unit}</span></div>
+      <input type="range" min={0} max={max} value={value} onChange={(e) => onChange(+e.target.value)} className="w-full accent-[var(--color-accent)]" />
+    </label>
   )
 }

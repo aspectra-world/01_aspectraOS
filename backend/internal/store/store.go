@@ -74,6 +74,8 @@ var migrations = []string{
 		body TEXT NOT NULL,
 		read INTEGER NOT NULL DEFAULT 0
 	);`,
+	// 0.5: profile picture version (unix nanos of the last upload, 0 = none)
+	`ALTER TABLE users ADD COLUMN avatar INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func Open(dataDir string) (*Store, error) {

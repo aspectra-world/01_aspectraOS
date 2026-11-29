@@ -10,9 +10,11 @@ type LiveState = {
   jobVersion: number
   updatesVersion: number
   toasts: { id: number; level: string; title: string; body: string }[]
+  /** live state of 3D printers (aspectra Printing), by printer id */
+  printers: Record<number, unknown>
 }
 
-let state: LiveState = { connected: false, stats: null, history: [], jobs: {}, jobVersion: 0, updatesVersion: 0, toasts: [] }
+let state: LiveState = { connected: false, stats: null, history: [], jobs: {}, jobVersion: 0, updatesVersion: 0, toasts: [], printers: {} }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<LiveState>) => {
   state = { ...state, ...patch }
@@ -90,6 +92,9 @@ function connect() {
         pushStats(msg.data.stats)
         break
       }
+      case 'printer':
+        set({ printers: { ...state.printers, [msg.data.id]: msg.data.live } })
+        break
       case 'stats':
         pushStats(msg.data)
         break

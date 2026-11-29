@@ -1,0 +1,6 @@
+=== RUN   TestP2SAgainstSimulator
+--- PASS: TestP2SAgainstSimulator (20.37s)
+=== RUN   TestCloudHybridAgainstSimulator
+--- PASS: TestCloudHybridAgainstSimulator (16.52s)
+PASS
+ok  	aspectra.local/aspectrad/internal/printing	36.894s

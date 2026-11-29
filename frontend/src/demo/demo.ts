@@ -10,7 +10,7 @@ const iconFor = (id: string) => {
 
 const now = () => Math.floor(Date.now() / 1000)
 const T0 = now()
-const user = { id: 1, username: 'demo', displayName: 'Demo', role: 'admin', createdAt: T0 - 86400 * 30 }
+const user: Record<string, any> = { id: 1, username: 'demo', displayName: 'Demo', role: 'admin', createdAt: T0 - 86400 * 30, avatar: 0 }
 
 // ---------- state ----------
 type Any = Record<string, any>
@@ -21,7 +21,19 @@ const installed: Record<string, { version: string; autoUpdate: boolean; state: s
   syncthing: { version: '2.0', autoUpdate: true, state: 'stopped' },
 }
 const catalog = catalogJson as Any[]
-const users: Any[] = [user, { id: 2, username: 'mia', displayName: 'Mia', role: 'user', createdAt: T0 - 86400 * 9 }]
+const users: Any[] = [user, { id: 2, username: 'mia', displayName: 'Mia', role: 'user', createdAt: T0 - 86400 * 9, avatar: 0 }]
+
+// personalization, profile picture, store sources (kept in memory; uploads become blob: URLs)
+let prefs: Any = { wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0 }
+const blobs: Record<string, string> = {}
+const demoSourceApps: Any[] = [
+  { id: 'whoami', name: 'Whoami', version: 'v1.10.1', tagline: 'Zeigt Infos über den Server und die Anfrage', description: 'Kleiner Webserver, der Betriebssystem- und HTTP-Informationen ausgibt. Importiert aus einem CasaOS-App-Katalog.', category: 'tools', port: 8099 },
+  { id: 'dashy', name: 'Dashy', version: '3.1.1', tagline: 'Startseite für deine selbst gehosteten Dienste', description: 'Konfigurierbares Dashboard mit Statusanzeigen. Importiert aus einem CasaOS-App-Katalog.', category: 'tools', port: 4000 },
+  { id: 'freshrss', name: 'FreshRSS', version: '1.26.3', tagline: 'RSS-Reader für mehrere Benutzer', description: 'Schneller, selbst gehosteter Feed-Reader. Importiert aus einem CasaOS-App-Katalog.', category: 'media', port: 8085 },
+]
+let sources: Any[] = [{ id: '3f9c1a2b7d4e', name: 'IceWhaleTech/CasaOS-AppStore', url: 'https://github.com/IceWhaleTech/CasaOS-AppStore/archive/HEAD.zip', format: 'casaos', addedAt: T0 - 86400 * 3, updatedAt: T0 - 7200, apps: 3, skipped: 1 }]
+const foreignApps = () => sources.flatMap((s) => (s.id === '3f9c1a2b7d4e' ? demoSourceApps : demoSourceApps.slice(0, 1).map((a) => ({ ...a, id: a.id + '-' + s.id.slice(0, 4) })))
+  .map((a) => ({ developer: '', website: '', source: '', license: '', icon: 'icon.svg', screenshots: [], featured: false, architectures: ['amd64', 'arm64'], path: '/', requires: { memoryMB: 0, diskGB: 0 }, dependencies: [], conflicts: [], env: [{ key: 'PUID', label: 'Benutzer-ID (PUID)', default: '1000', required: false, secret: false }], critical: false, backup: '', changelog: '', updateNotice: '', notes: 'Importiert aus einem CasaOS-App-Katalog. Nicht von aspectraOS geprüft.', availability: { installable: true, reasons: [] }, ...a, sourceId: s.id, sourceName: s.name, unverified: true })))
 let settings: Any = { autoCheck: true, checkHours: 12, autoApps: 'selected', windowStart: '03:00', windowEnd: '05:00', notifySuccess: true, notifyFailure: true, autoDocker: false, autoSystem: false, paused: false }
 let hostname = 'aspectra'
 let jobId = 40
@@ -190,12 +202,16 @@ function photoFilter(q: URLSearchParams) {
 ;(globalThis as Any).__demoSrc = (p: string) => {
   let m = p.match(/^\/apps\/([^/]+)\/icon/)
   if (m) return iconFor(m[1])
+  if (p.startsWith('/printing/')) return placeholder(p.includes('camera') ? 'cam' : p, 0)
+  if (p.startsWith('/profile/wallpaper')) return blobs.wallpaper ?? ''
+  if (/^\/users\/1\/avatar/.test(p)) return blobs.avatar ?? ''
   m = p.match(/^\/photos\/media\/(\w+)\/(.+)$/)
   if (m) return placeholder(m[2], m[1] === 'person' ? 1 : 0)
   return 'data:text/plain,Demo'
 }
 
 // ---------- request router ----------
+class DemoError extends Error {}
 let selfVersion = '0.1.0'
 const selfStatus = () => ({
   installed: selfVersion, update: selfVersion !== '0.2.0', repo: 'aspectra-world/01_aspectraOS', channel: 'stable', tokenSet: false, signed: true, managed: true,
@@ -236,7 +252,67 @@ function pinViews(): Any[] {
   })
 }
 
+// ---------- aspectra Printing ----------
+const pStart = Date.now()
+const printerLive = () => {
+  const prog = Math.min(99, ((Date.now() - pStart) / 1000 / 600) * 100 + 37)
+  return {
+    connection: 'online', error: '', lastReport: Date.now(), firmware: '01.04.00.00',
+    status: { state: 'RUNNING', progress: Math.round(prog), remainingMinutes: Math.round((100 - prog) * 0.9), job: 'Segelboot', file: '/data/Metadata/plate_1.gcode', layer: Math.round(prog * 1.2), totalLayers: 120,
+      nozzle: 219.6, nozzleTarget: 220, bed: 65, bedTarget: 65, speed: 2, light: true, fan: 87, wifi: '-48dBm', errors: [] },
+    trays: [
+      { slot: '0-0', empty: false, material: 'PLA', color: '#e53935', brand: 'PLA Basic', remain: 79, uuid: null, tagUid: 'A1B2', weightG: 1000 },
+      { slot: '0-1', empty: false, material: 'PLA', color: '#1e88e5', brand: 'PLA Basic', remain: 45, uuid: null, tagUid: null, weightG: 1000 },
+      { slot: '0-2', empty: false, material: 'PETG', color: '#212121', brand: '', remain: null, uuid: null, tagUid: null, weightG: null },
+      { slot: '0-3', empty: true, material: '', color: '#808080', brand: '', remain: null, uuid: null, tagUid: null, weightG: null },
+    ],
+  }
+}
+const demoPrints = ['Segelboot', 'Kabelhalter', 'Vase spiral', 'Benchy', 'Werkzeughalter', 'Gehäuse Deckel', 'Zahnrad 32T', 'Schlüsselanhänger'].map((job, i) => ({
+  id: i + 1, printerId: 1, job, startedAt: Date.now() - (i + 1) * 86400e3 * 1.3, endedAt: Date.now() - (i + 1) * 86400e3 * 1.3 + (40 + i * 13) * 60000,
+  result: i === 3 ? 'failed' : i === 6 ? 'stopped' : 'finished', progress: i === 3 ? 42 : i === 6 ? 70 : 100, layers: 120, estimatedMinutes: 45, predictedSeconds: (38 + i * 12) * 60,
+  weightGrams: 10 + i * 6, outcome: i % 4 === 0 ? 'good' : null, notes: '', fileState: 'stored', hasThumbnail: true, grams: 10 + i * 6, costCents: 23 + i * 14,
+  energyKwh: 0.05 + i * 0.02, energyCents: 2 + i, tags: i % 3 === 0 ? ['geschenk'] : [], failureReason: i === 3 ? 'adhesion' : null, runs: 1, photos: 1,
+  filaments: [{ material: 'PLA', color: i % 2 ? '#1e88e5' : '#e53935', grams: 10 + i * 6, slot: '0-0', spoolId: 1, spoolName: 'PLA Rot', costCents: 23 + i * 14 }],
+}))
+function printingRoute(method: string, p: string): unknown {
+  const g = (re: RegExp) => method === 'GET' && re.test(p)
+  if (g(/^\/printing\/printers$/)) return [{ id: 1, name: 'Bambu Lab A1', host: '192.168.1.40', serial: '03919A3B0000001', source: 'lan', live: printerLive(), messages: [] }]
+  if (g(/^\/printing\/printers\/1\/temperatures/)) return Array.from({ length: 60 }, (_, i) => ({ at: Date.now() - (60 - i) * 360000, nozzle: i > 40 ? 219 + Math.random() : 25 + i * 0.1, nozzleTarget: i > 40 ? 220 : 0, bed: i > 40 ? 65 : 24, bedTarget: i > 40 ? 65 : 0 }))
+  if (g(/^\/printing\/printers\/1\/errors/)) return []
+  if (g(/^\/printing\/power$/)) return { available: true, on: true, error: null, autoOff: { enabled: true, waiting: false, problem: null } }
+  if (g(/^\/printing\/settings\/slicer/)) return { url: '' }
+  if (g(/^\/printing\/library$/)) return [{ id: 1, name: 'Segelboot', size: 2_400_000, createdAt: Date.now() - 86400e3, plates: [{ index: 1, predictionSeconds: 2730, weightGrams: 14.2, filaments: [{ type: 'PLA', color: '#e53935', grams: 11.6 }, { type: 'PLA', color: '#1e88e5', grams: 2.6 }] }] },
+    { id: 2, name: 'Kabelhalter (4x)', size: 900_000, createdAt: Date.now() - 3 * 86400e3, plates: [{ index: 1, predictionSeconds: 3900, weightGrams: 32, filaments: [{ type: 'PETG', color: '#212121', grams: 32 }] }] }]
+  if (g(/^\/printing\/queue$/)) return { printerFree: false, items: [{ id: 1, position: 1, source: 'library', refId: 2, plate: 1, name: 'Kabelhalter (4x)', state: 'waiting', error: null, createdAt: Date.now(), startedAt: null }] }
+  if (g(/^\/printing\/queue\/supply/)) return { state: 'ok', supplies: [] }
+  if (g(/^\/printing\/prints\?/) || g(/^\/printing\/prints$/)) return { total: demoPrints.length, prints: demoPrints }
+  let m = p.match(/^\/printing\/prints\/(\d+)$/)
+  if (method === 'GET' && m) return demoPrints.find((x) => x.id === +m![1])
+  if (g(/^\/printing\/prints\/\d+\/photos/)) return [{ id: 1, type: 'image/jpeg', source: 'camera', createdAt: Date.now() }]
+  if (g(/^\/printing\/prints\/\d+\/timelapse/)) return { video: null }
+  if (g(/^\/printing\/tags/)) return [{ tag: 'geschenk', count: 3 }]
+  if (g(/^\/printing\/stats\/calendar/)) return { from: '', total: 41, activeDays: 27, longestStreak: 5, currentStreak: 2, days: Array.from({ length: 371 }, (_, i) => ({ day: new Date(Date.now() - (370 - i) * 86400e3).toISOString().slice(0, 10), prints: (i * 7919) % 11 > 8 ? 2 : (i * 7919) % 11 > 6 ? 1 : 0, finished: 1, failed: 0, hours: 1 })) }
+  if (g(/^\/printing\/stats/)) return { prints: 23, finished: 19, failed: 2, stopped: 2, successRate: 0.83, hours: 31.5, grams: 612, costCents: 1380, pricedPrints: 20, energyKwh: 2.4, energyCents: 77, meteredPrints: 20, good: 12, reject: 1,
+    materials: [{ material: 'PLA', grams: 480, costCents: 1100 }, { material: 'PETG', grams: 132, costCents: 280 }], colors: [{ material: 'PLA', color: '#e53935', grams: 300 }, { material: 'PLA', color: '#1e88e5', grams: 180 }, { material: 'PETG', color: '#212121', grams: 132 }],
+    timeline: Array.from({ length: 30 }, (_, i) => ({ bucket: new Date(Date.now() - (29 - i) * 86400e3).toISOString().slice(0, 10), finished: i % 3 ? 1 : 0, failed: i === 12 ? 1 : 0, stopped: 0, grams: 20 })),
+    failureReasons: [{ reason: 'adhesion', count: 2 }], unexplained: 2, mostPrinted: [{ job: 'Kabelhalter', count: 4, failed: 0 }], estimate: { prints: 19, median: 1.06 }, expensive: [] }
+  if (g(/^\/printing\/spools/)) return [{ id: 1, material: 'PLA', color: '#e53935', colorName: 'Rot', brand: 'Bambu Lab', weightG: 1000, remainingG: 788, priceCents: 2299, status: 'active', amsSlot: '0-0', tagUid: 'A1B2', notes: '', createdAt: 0 },
+    { id: 2, material: 'PLA', color: '#1e88e5', colorName: 'Blau', brand: 'PLA Basic', weightG: 1000, remainingG: 450, priceCents: 1999, status: 'active', amsSlot: '0-1', tagUid: null, notes: '', createdAt: 0 },
+    { id: 3, material: 'PETG', color: '#212121', colorName: 'Schwarz', brand: 'Sunlu', weightG: 1000, remainingG: 120, priceCents: 1799, status: 'active', amsSlot: '0-2', tagUid: null, notes: '', createdAt: 0 }]
+  if (g(/^\/printing\/maintenance$/)) return { printers: [{ id: 1, name: 'Bambu Lab A1', hours: 31.5 }], plan: { wiki: '#', tasks: [] }, tasks: [
+    { id: 1, printerId: 1, name: 'Bauteillüfter reinigen', everyHours: null, everyDays: 7, doneAt: Date.now() - 8 * 86400e3, notes: 'Luftkanal säubern.', hoursSince: 9, daysSince: 8, used: 1.14, state: 'due' },
+    { id: 2, printerId: 1, name: 'X-Schiene reinigen und ölen', everyHours: null, everyDays: 30, doneAt: Date.now() - 12 * 86400e3, notes: '', hoursSince: 14, daysSince: 12, used: 0.4, state: 'ok' }] }
+  if (g(/^\/printing\/settings\/(print-options)/)) return { timelapse: false, bedLevelling: true, flowCalibration: false }
+  if (g(/^\/printing\/settings\/cloud/)) return { signedIn: false, pending: null }
+  if (g(/^\/printing\/settings\/homeassistant/)) return { connected: true, url: 'http://homeassistant.local:8123' }
+  if (g(/^\/printing\/settings\/energy/)) return { entity: 'sensor.drucker_energy', centsPerKWh: 32, powerSwitch: 'switch.drucker' }
+  if (method !== 'GET' && p.startsWith('/printing/')) return { ok: true }
+  return undefined
+}
+
 function route(method: string, path: string, body: Any): unknown {
+  if (path.startsWith('/printing/')) { const r = printingRoute(method, path.split('?')[0] === '/printing/prints' ? '/printing/prints' : path); if (r !== undefined) return r }
   const [p, q = ''] = path.split('?')
   const qs = new URLSearchParams(q)
   const host = qs.get('host') ?? ''
@@ -246,7 +322,23 @@ function route(method: string, path: string, body: Any): unknown {
 
   if (is('GET', /^\/setup$/)) return { needsSetup: false, hostname }
   if (is('GET', /^\/auth\/me$/) || is('POST', /^\/auth\/login$/) || is('POST', /^\/setup$/)) return user
-  if (is('GET', /^\/apps$/)) return { apps: catalog.map(appView) }
+  if (is('GET', /^\/apps$/)) return { apps: [...catalog, ...foreignApps()].map(appView), catalogErrors: sources.some((x) => x.id === '3f9c1a2b7d4e') ? { 'IceWhaleTech/CasaOS-AppStore/Portainer': 'Zugriff auf den Docker-Socket ist für Apps aus Fremdquellen nicht erlaubt' } : {} }
+  if (is('GET', /^\/profile\/prefs$/)) return prefs
+  if (is('PUT', /^\/profile\/prefs$/)) return (prefs = { ...prefs, ...body, customWallpaper: prefs.customWallpaper })
+  if (is('PUT', /^\/profile\/wallpaper$/)) { blobs.wallpaper = URL.createObjectURL(body as Blob); return (prefs = { ...prefs, wallpaper: 'custom', customWallpaper: Date.now() }) }
+  if (is('DELETE', /^\/profile\/wallpaper$/)) return (prefs = { ...prefs, wallpaper: prefs.wallpaper === 'custom' ? 'aurora' : prefs.wallpaper, customWallpaper: 0 })
+  if (is('PUT', /^\/profile\/avatar$/)) { blobs.avatar = URL.createObjectURL(body as Blob); user.avatar = Date.now(); return user }
+  if (is('DELETE', /^\/profile\/avatar$/)) { user.avatar = 0; return user }
+  if (is('GET', /^\/store\/sources$/)) return sources
+  if (is('POST', /^\/store\/sources$/)) {
+    const url = String(body.url ?? '').trim()
+    if (!url.startsWith('https://')) throw new DemoError('Nur https-Links sind erlaubt')
+    const s = { id: Math.random().toString(16).slice(2, 14), name: url.replace(/^https:\/\/(github\.com\/)?/, '').split('/').slice(0, 2).join('/'), url, format: 'aspectra', addedAt: now(), updatedAt: now(), apps: 1, skipped: 0 }
+    sources = [...sources, s]
+    return s
+  }
+  if (is('POST', /^\/store\/sources\/([^/]+)\/refresh$/)) { const s = sources.find((x) => x.id === m![1]); if (s) s.updatedAt = now(); return s }
+  if (is('DELETE', /^\/store\/sources\/([^/]+)$/)) { sources = sources.filter((x) => x.id !== m![1]); return {} }
   if (is('POST', /^\/apps\/([^/]+)\/install$/)) { const id = m![1]; return runJob('install', id, {}, () => { installed[id] = { version: catalog.find((a) => a.id === id)?.version ?? '1.0', autoUpdate: false, state: 'running' } }) }
   if (is('POST', /^\/apps\/([^/]+)\/uninstall$/)) { const id = m![1]; return runJob('uninstall', id, {}, () => { delete installed[id] }) }
   if (is('POST', /^\/apps\/([^/]+)\/action\/(\w+)$/)) { const [, id, a] = m!; return runJob(a, id, {}, () => { if (installed[id]) installed[id].state = a === 'stop' ? 'stopped' : 'running' }) }
@@ -368,11 +460,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname + input.search : input.url
   if (!url.startsWith('/api')) return realFetch(input, init)
   const method = (init?.method ?? 'GET').toUpperCase()
-  const body = init?.body ? JSON.parse(String(init.body)) : {}
+  const body = init?.body instanceof Blob ? init.body : init?.body ? JSON.parse(String(init.body)) : {}
   await new Promise((r) => setTimeout(r, 120 + Math.random() * 180))
   try {
     return new Response(JSON.stringify(route(method, url.slice(4), body)), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  } catch {
+  } catch (e) {
+    if (e instanceof DemoError) return new Response(JSON.stringify({ error: e.message }), { status: 400 })
     return new Response(JSON.stringify({ error: 'Im Demo-Modus nicht verfügbar' }), { status: 404 })
   }
 }

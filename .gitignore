@@ -15,3 +15,4 @@ release/aspectraos-update-*
 release/*.sha256
 tests/qemu/out/
 frontend/*.tsbuildinfo
+backend/printersim

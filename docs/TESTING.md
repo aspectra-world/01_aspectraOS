@@ -9,7 +9,9 @@ Bereiche sind ausdrücklich markiert.
 | API/Sicherheit | `BASE=… python3 tests/api/smoke.py` | 41 Prüfungen: Ersteinrichtung, Rollen, CSRF, Rate-Limit, Eingabevalidierung, Passwortwechsel/Sitzungen, Audit ohne Klartext-Passwörter |
 | E2E Apps/Updates | `python3 tests/e2e/run.py` | 45 Prüfungen gegen lokale OCI-Registry: Installation, Image-Update-Erkennung, Einzel-/Sammelupdate, Daten- und Konfigerhalt, fehlgeschlagenes Update + Rollback, Verlauf/Logs, Automatik-Einstellungen, Absturz während Update, Deinstallation |
 | Selbst-Update/Agent (Unit) | `make test` | Signaturprüfung (fremder Schlüssel, ohne Domain-Präfix), Paket-Entpacken (Pfad-Traversal, absolute Pfade, Symlinks), Release-Auswahl (Draft/Beta/unsigniert), Tausch + Rollback; Agent-Positivliste, Token, Sperre nach Fehlversuchen, Token nicht an Docker, Schlüssel-Format |
+| Profilbilder, Hintergründe, App-Quellen (Unit/API) | `make test` | `internal/imaging`: Zuschnitt/Skalierung, Neukodierung als JPEG, Größenlimit, SVG/HTML/Müll abgelehnt, Dekompressionsbombe (60000×60000-PNG-Header); `internal/api/profile_test.go`: Upload über die echte API inkl. CSRF, abgelehnte Uploads lassen das Bild unverändert, Löschen, Einstellungen-Validierung (Unschärfe, Abdunklung, Dock, Farbe, unbekannte Felder), eigener Hintergrund; `internal/apps/sources_test.go`: https-Pflicht, Zugangsdaten im Link, GitHub-Links, Pfad-Traversal (ZIP und tar.gz), Symlinks werden nicht angelegt, Größen- und Zeitlimit, Weiterleitung auf http, Import aspectraOS- und CasaOS-Format über einen TLS-Testserver, Compose-Prüfung (Docker-Socket, privileged, Host-Pfade …), ID-Kollision mit eingebautem Katalog, Neustart, fehlgeschlagene Aktualisierung behält alten Stand, Entfernen bei installierter App verweigert |
 | ISO in QEMU | `make iso-test` | BIOS- und UEFI-Boot der ISO, unbeaufsichtigte Installation, Erststart, Weboberfläche, API-Tests auf installiertem System, Docker im System, Neustart + Persistenz, **aspectraOS-Selbst-Update über ein simuliertes GitHub (Erfolg, Rollback eines defekten Releases, Ablehnung falscher Signatur)**, BIOS-Boot von Platte |
+| aspectra Printing | `make test`, `tests/printing/run.sh`, `tests/printing/run-p2s.sh` | Unit-Tests (Bericht/AMS/HMS, 3MF, AMS-Zuordnung, Archiv mit Kosten/Strom/Spulen, abgebrochener Druck, Fehlerverlauf, Druckstart, Warteschlange und Filamentprüfung, Wartung, Auto-Aus, Kamera-Protokoll, Rollen und Validierung) und der echte Protokoll-Code gegen den Simulator `backend/tools/printersim` (A1 und P2S mit RTSPS-Kamera) |
 | Container-Updates auf Hosts E2E | `python3 tests/agent/updates.py` | 23 Prüfungen mit lokaler Registry: Erkennung neuer Images, Update über den Agent (Name, Port, Volume + Daten, Umgebung, Label, Netzwerk + Alias, Neustart-Richtlinie bleiben), alter Container entfernt, Homescreen-Kachel folgt, defektes Image → automatische Rückkehr zum alten Container ohne Reste, Agent aktualisiert sich nicht selbst, Audit |
 | aspectra-agent E2E | `python3 tests/agent/run.py` | 26 Prüfungen: Agent-Image gegen echte Docker-Engine, Einbinden mit Schlüssel, falscher Zertifikats-Pin/Token abgelehnt, Container/Details/Logs/Ressourcen/Images/Volumes/Netzwerke, Start/Stopp wirkt auf dem Host, Löschen/Pull verweigert, TLS 1.3 erzwungen, exec/create/archive direkt am Agent verboten, Token-Rotation, Entfernen, Audit |
 
@@ -29,6 +31,16 @@ Bereiche sind ausdrücklich markiert.
 - Release-Workflow auf GitHub Actions (`.github/workflows/release.yml`) – läuft erst beim ersten Tag-Push; lokal sind `make release` und die Paketprüfung getestet.
 - Selbst-Update gegen das echte api.github.com (im Test ersetzt durch einen lokalen Server mit identischem Antwortformat).
 - aspectra-agent auf einem zweiten physischen Rechner; getestet gegen die lokale Docker-Engine über das Netzwerk.
+
+## Personalisierung, Profilbilder, App-Quellen (2026-11-29, Version 0.4.0, Entwicklungsumgebung)
+- `make test` grün (inkl. neuer Tests in `internal/imaging`, `internal/api/profile_test.go`, `internal/apps/sources_test.go`).
+- Gegen das Entwicklungs-Backend: Import des echten CasaOS-Stores `IceWhaleTech/_appstore` – 128 Apps, 34 abgelehnt
+  (Docker-Socket, privileged, Host-Pfade, SYS_ADMIN …), 124 Icons geladen; volles `CasaOS-AppStore`-Repository (251 MB)
+  korrekt mit Größenfehler abgelehnt. SVG als Profilbild abgelehnt.
+- Im Browser (Desktop und 375 × 812 Handy-Ansicht): Hintergründe (Verlauf, Szene, Polarlicht, eigenes Bild mit
+  Unschärfe/Abdunklung), Akzentfarbe, große Dock-Größe passt aufs Handy, Profilbild zuschneiden/zoomen/speichern und
+  Anzeige in Menüleiste und Konto, Store mit Quellenfilter und „Nicht geprüft“, Installationsdialog erst nach
+  Bestätigung aktiv, Quellen-Dialog mit Gründen für übersprungene Apps. Eine Fremd-App wurde nicht tatsächlich installiert.
 
 ## Ergebnisse des letzten Laufs (2026-11-29, Version 0.3.0, Entwicklungsumgebung)
 

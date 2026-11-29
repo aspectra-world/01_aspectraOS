@@ -51,10 +51,10 @@ func (s *Server) listApps(w http.ResponseWriter, r *http.Request, _ *auth.Sessio
 	inst := s.Apps.InstalledApps()
 	st := s.Apps.Statuses(r.Context())
 	out := []appView{}
-	for _, m := range s.Apps.Catalog.Sorted() {
+	for _, m := range s.Apps.Cat().Sorted() {
 		out = append(out, s.appView(r.Context(), m, inst, st, false))
 	}
-	return ok(w, map[string]any{"apps": out, "catalogErrors": s.Apps.Catalog.Errors})
+	return ok(w, map[string]any{"apps": out, "catalogErrors": s.Apps.Cat().Errors})
 }
 
 func (s *Server) manifest(r *http.Request) (*apps.Manifest, error) {
@@ -62,7 +62,7 @@ func (s *Server) manifest(r *http.Request) (*apps.Manifest, error) {
 	if !apps.ValidAppID(id) {
 		return nil, bad("ungültige App-ID")
 	}
-	m, ok := s.Apps.Catalog.Apps[id]
+	m, ok := s.Apps.Cat().Apps[id]
 	if !ok {
 		return nil, notFound("App nicht gefunden")
 	}
@@ -87,14 +87,20 @@ func serveAppFile(w http.ResponseWriter, r *http.Request, m *apps.Manifest, name
 	default:
 		return notFound("Datei nicht gefunden")
 	}
-	b, err := os.ReadFile(filepath.Join(m.Dir(), name))
+	f, err := os.Open(filepath.Join(m.Dir(), name))
 	if err != nil {
 		return notFound("Datei nicht gefunden")
 	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		return notFound("Datei nicht gefunden")
+	}
 	w.Header().Set("Content-Type", mime.TypeByExtension(ext))
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	// revalidate (304 via Last-Modified): icons of store sources change when a source is refreshed
+	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	w.Write(b)
+	http.ServeContent(w, r, "", st.ModTime(), f)
 	return nil
 }
 

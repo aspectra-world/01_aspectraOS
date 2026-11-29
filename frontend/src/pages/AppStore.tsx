@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion'
-import { ArrowLeft, ExternalLink, Play, RotateCw, Search, Square, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ExternalLink, Link2, Play, Plus, RefreshCw, RotateCw, Search, Square, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { apiSrc, appURL, get, post, put, type App, type Job } from '../lib/api'
+import { apiSrc, appURL, del, get, post, put, type App, type Job, type StoreSource } from '../lib/api'
+import { ago } from '../lib/format'
 import { toast, trackJob, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
 import type { ShellCtx } from '../components/Shell'
@@ -13,25 +14,31 @@ export default function AppStore({ user }: ShellCtx) {
   const path = usePath()
   const id = path.split('/')[2]
   const [apps, setApps] = useState<App[] | null>(null)
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
+  const [reload, setReload] = useState(0)
   const jobVersion = useLive((s) => s.jobVersion)
   useEffect(() => {
-    get<{ apps: App[] }>('/apps').then((r) => setApps(r.apps)).catch((e) => setErr(e.message))
-  }, [jobVersion])
+    get<{ apps: App[]; catalogErrors: Record<string, string> }>('/apps').then((r) => { setApps(r.apps); setErrors(r.catalogErrors ?? {}) }).catch((e) => setErr(e.message))
+  }, [jobVersion, reload])
   if (err) return <ErrorNote>{err}</ErrorNote>
   if (!apps) return <div className="grid h-40 place-items-center"><Spinner /></div>
   const app = id ? apps.find((a) => a.id === id) : undefined
   if (id && app) return <AppDetail app={app} admin={user.role === 'admin'} />
-  return <Catalog apps={apps} />
+  return <Catalog apps={apps} admin={user.role === 'admin'} errors={errors} onSourcesChanged={() => setReload((n) => n + 1)} />
 }
 
-function Catalog({ apps }: { apps: App[] }) {
+function Catalog({ apps, admin, errors, onSourcesChanged }: { apps: App[]; admin: boolean; errors: Record<string, string>; onSourcesChanged: () => void }) {
   const [cat, setCat] = useState('all')
+  const [src, setSrc] = useState('all')
   const [q, setQ] = useState('')
+  const [sourcesOpen, setSourcesOpen] = useState(false)
+  const sourceNames = useMemo(() => Array.from(new Set(apps.filter((a) => a.sourceName).map((a) => a.sourceName!))), [apps])
   const filtered = useMemo(() => apps.filter((a) =>
     (cat === 'all' || a.category === cat) &&
-    (!q || (a.name + ' ' + a.tagline + ' ' + a.description).toLowerCase().includes(q.toLowerCase()))), [apps, cat, q])
-  const featured = apps.filter((a) => a.featured)
+    (src === 'all' || (src === 'builtin' ? !a.sourceId : a.sourceName === src)) &&
+    (!q || (a.name + ' ' + a.tagline + ' ' + a.description).toLowerCase().includes(q.toLowerCase()))), [apps, cat, src, q])
+  const featured = apps.filter((a) => a.featured && !a.unverified)
   const installed = apps.filter((a) => a.installed)
   const cats = ['all', ...Array.from(new Set(apps.map((a) => a.category)))]
   return (
@@ -42,10 +49,21 @@ function Catalog({ apps }: { apps: App[] }) {
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Apps durchsuchen"
             className="h-11 w-full rounded-xl border border-line bg-chip pl-10 pr-4 text-[15px] outline-none focus:border-[var(--color-accent)]" />
         </div>
-        <Tabs value={cat} onChange={setCat} items={cats.map((c) => ({ id: c, label: categories[c] ?? c }))} />
+        {admin && <Button className="h-11 shrink-0" onClick={() => setSourcesOpen(true)}><Link2 className="size-4" />Quellen</Button>}
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs value={cat} onChange={setCat} items={cats.map((c) => ({ id: c, label: categories[c] ?? c }))} />
+        {sourceNames.length > 0 && (
+          <select value={src} onChange={(e) => setSrc(e.target.value)} aria-label="Quelle" className="h-9 max-w-full rounded-xl border border-line bg-chip px-2.5 text-sm">
+            <option value="all">Alle Quellen</option>
+            <option value="builtin">aspectraOS (geprüft)</option>
+            {sourceNames.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        )}
+      </div>
+      {admin && <SourcesDialog open={sourcesOpen} onClose={() => setSourcesOpen(false)} errors={errors} onChanged={onSourcesChanged} />}
 
-      {!q && cat === 'all' && featured.length > 0 && (
+      {!q && cat === 'all' && src === 'all' && featured.length > 0 && (
         <Section title="Empfohlen">
           <div className="grid gap-3 md:grid-cols-2">
             {featured.slice(0, 4).map((a, i) => (
@@ -63,13 +81,13 @@ function Catalog({ apps }: { apps: App[] }) {
         </Section>
       )}
 
-      {!q && cat === 'all' && installed.length > 0 && (
+      {!q && cat === 'all' && src === 'all' && installed.length > 0 && (
         <Section title="Installiert">
           <AppGrid apps={installed} />
         </Section>
       )}
 
-      <Section title={q ? `Ergebnisse für „${q}“` : categories[cat] ?? cat}>
+      <Section title={q ? `Ergebnisse für „${q}“` : src === 'all' ? categories[cat] ?? cat : src === 'builtin' ? 'aspectraOS (geprüft)' : src}>
         {filtered.length === 0 ? <Empty title="Keine Apps gefunden" /> : <AppGrid apps={filtered} />}
       </Section>
     </div>
@@ -78,15 +96,15 @@ function Catalog({ apps }: { apps: App[] }) {
 
 function AppGrid({ apps }: { apps: App[] }) {
   return (
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {apps.map((a) => (
-        <button key={a.id} onClick={() => navigate('/store/' + a.id)} className="flex items-center gap-3.5 rounded-2xl p-3 text-left transition hover:bg-chip">
-          <img src={apiSrc(`/apps/${a.id}/icon`)} alt="" className="size-14 shrink-0 rounded-2xl shadow" />
+        <button key={a.id} onClick={() => navigate('/store/' + a.id)} className="flex min-w-0 items-center gap-3.5 rounded-2xl p-3 text-left transition hover:bg-chip">
+          <img src={apiSrc(`/apps/${a.id}/icon`)} alt="" loading="lazy" decoding="async" className="size-14 shrink-0 rounded-2xl shadow" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 font-medium"><span className="truncate">{a.name}</span>{a.installed && <StatusDot state={a.busy ? 'running-job' : a.status?.state ?? 'stopped'} />}</div>
-            <div className="truncate text-sm text-muted">{a.tagline}</div>
+            <div className="truncate text-sm text-muted">{a.unverified ? (a.tagline || a.sourceName) : a.tagline}</div>
           </div>
-          {!a.installed && !a.availability.installable && <Badge tone="warn">Nicht verfügbar</Badge>}
+          {a.unverified ? <UnverifiedBadge source={a.sourceName} /> : !a.installed && !a.availability.installable && <Badge tone="warn">Nicht verfügbar</Badge>}
         </button>
       ))}
     </div>
@@ -120,6 +138,7 @@ function AppDetail({ app, admin }: { app: App; admin: boolean }) {
             <Badge>{app.installed ? `v${app.installedVersion}` : `v${app.version}`}</Badge>
             {app.installed && <Badge tone={state === 'running' ? 'ok' : state === 'error' ? 'bad' : 'neutral'}><StatusDot state={state} />{stateLabel[state] ?? state}</Badge>}
             {app.installed && app.installedVersion !== app.version && <Badge tone="accent">Update auf v{app.version}</Badge>}
+            {app.unverified && <UnverifiedBadge source={app.sourceName} />}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -140,6 +159,14 @@ function AppDetail({ app, admin }: { app: App; admin: boolean }) {
         <div className="rounded-2xl bg-chip p-4">
           <div className="mb-2 flex justify-between text-sm"><span className="font-medium">{job.step}</span><span className="text-muted">{job.progress}%</span></div>
           <Progress value={job.progress} />
+        </div>
+      )}
+
+      {app.unverified && (
+        <div className="flex gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-500" />
+          <div><div className="font-medium">Nicht von aspectraOS geprüft</div>
+            <p className="mt-0.5 text-muted">Diese App stammt aus der Fremdquelle „{app.sourceName}“. aspectraOS hat die Compose-Datei nur auf gefährliche Einstellungen (Docker-Socket, privileged, Host-Pfade) untersucht. Images, Updates und Funktion sind ungeprüft – installiere sie nur, wenn du der Quelle vertraust.</p></div>
         </div>
       )}
 
@@ -175,12 +202,13 @@ function AppDetail({ app, admin }: { app: App; admin: boolean }) {
           <div className="divide-y divide-[var(--line)] rounded-2xl bg-chip px-4">
             <Field label="Version">{app.version}</Field>
             <Field label="Entwickler">{app.developer}</Field>
-            <Field label="Lizenz">{app.license}</Field>
+            {app.license && <Field label="Lizenz">{app.license}</Field>}
             {app.port > 0 && <Field label="Port">{app.port}</Field>}
-            <Field label="Architektur">{app.architectures.join(', ')}</Field>
+            {(app.architectures?.length ?? 0) > 0 && <Field label="Architektur">{app.architectures.join(', ')}</Field>}
             {app.requires.memoryMB > 0 && <Field label="Min. RAM">{app.requires.memoryMB >= 1024 ? `${app.requires.memoryMB / 1024} GB` : `${app.requires.memoryMB} MB`}</Field>}
-            <Field label="Website"><a className="text-[var(--color-accent)] hover:underline" href={app.website} target="_blank" rel="noopener noreferrer">{new URL(app.website).hostname}</a></Field>
-            {app.source && <Field label="Quellcode"><a className="text-[var(--color-accent)] hover:underline" href={app.source} target="_blank" rel="noopener noreferrer">ansehen</a></Field>}
+            {app.unverified && <Field label="Quelle">{app.sourceName}</Field>}
+            {safeHost(app.website) && <Field label="Website"><a className="text-[var(--color-accent)] hover:underline" href={app.website} target="_blank" rel="noopener noreferrer">{safeHost(app.website)}</a></Field>}
+            {safeHost(app.source) && <Field label="Quellcode"><a className="text-[var(--color-accent)] hover:underline" href={app.source} target="_blank" rel="noopener noreferrer">ansehen</a></Field>}
           </div>
           {admin && app.installed && (
             <div className="space-y-3 rounded-2xl bg-chip p-4">
@@ -214,7 +242,8 @@ function InstallDialog({ app, open, onClose }: { app: App; open: boolean; onClos
   const [env, setEnv] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) { setEnv(Object.fromEntries(fields.map((f) => [f.key, f.default ?? '']))); setErr('') } }, [open]) // eslint-disable-line
+  const [ack, setAck] = useState(false)
+  useEffect(() => { if (open) { setEnv(Object.fromEntries(fields.map((f) => [f.key, f.default ?? '']))); setErr(''); setAck(false) } }, [open]) // eslint-disable-line
   const invalid = fields.some((f) => (f.required && !env[f.key]) || (f.pattern && env[f.key] && !new RegExp(f.pattern).test(env[f.key])))
   return (
     <Modal open={open} onClose={onClose} title={`${app.name} installieren`}>
@@ -226,15 +255,96 @@ function InstallDialog({ app, open, onClose }: { app: App; open: boolean; onClos
             onChange={(e) => setEnv({ ...env, [f.key]: e.target.value })}
             className={cx(f.pattern && env[f.key] && !new RegExp(f.pattern).test(env[f.key]) && 'border-red-400')} />
         ))}
+        {app.unverified && (
+          <label className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm">
+            <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="mt-0.5 size-4 accent-amber-500" />
+            <span>Ich weiß, dass diese App aus der Fremdquelle „{app.sourceName}“ stammt und nicht von aspectraOS geprüft wurde.</span>
+          </label>
+        )}
         <ErrorNote>{err}</ErrorNote>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Abbrechen</Button>
-          <Button variant="primary" loading={busy} disabled={invalid} onClick={async () => {
+          <Button variant="primary" loading={busy} disabled={invalid || (app.unverified && !ack)} onClick={async () => {
             setBusy(true); setErr('')
             try { trackJob(await post<Job>(`/apps/${app.id}/install`, { env })); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
           }}>Installieren</Button>
         </div>
       </div>
+    </Modal>
+  )
+}
+
+function safeHost(u: string) {
+  try { const x = new URL(u); return x.protocol === 'https:' || x.protocol === 'http:' ? x.hostname : '' } catch { return '' }
+}
+
+function UnverifiedBadge({ source }: { source?: string }) {
+  return <span className="shrink-0" title={source ? `Fremdquelle: ${source}` : undefined}><Badge tone="warn"><AlertTriangle className="size-3" />Nicht geprüft</Badge></span>
+}
+
+const formatLabel: Record<string, string> = { aspectra: 'aspectraOS-Format', casaos: 'CasaOS-Format', mixed: 'gemischt' }
+
+function SourcesDialog({ open, onClose, errors, onChanged }: { open: boolean; onClose: () => void; errors: Record<string, string>; onChanged: () => void }) {
+  const [list, setList] = useState<StoreSource[] | null>(null)
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState<string>('')
+  const [err, setErr] = useState('')
+  const [rm, setRm] = useState<StoreSource | null>(null)
+  const [details, setDetails] = useState('')
+  const load = () => get<StoreSource[]>('/store/sources').then(setList).catch((e) => setErr(e.message))
+  useEffect(() => { if (open) { setErr(''); load() } }, [open])
+  const run = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key); setErr('')
+    try { await fn(); await load(); onChanged() } catch (e) { setErr((e as Error).message); load() } finally { setBusy('') }
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="App-Store-Quellen" wide>
+      <div className="space-y-5">
+        <p className="text-sm text-muted">Füge einen https-Link zu einem App-Katalog hinzu: ein ZIP- oder tar.gz-Archiv oder ein GitHub-Repository. Unterstützt werden das aspectraOS-Katalogformat und CasaOS-App-Stores (docker-compose mit <code className="text-xs">x-casaos</code>).</p>
+        <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); run('add', async () => { const s = await post<StoreSource>('/store/sources', { url }); setUrl(''); toast('success', 'Quelle hinzugefügt', `${s.apps} Apps aus ${s.name}`) }) }}>
+          <div className="min-w-0 flex-1"><Input placeholder="https://github.com/… oder https://…/katalog.zip" value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" autoComplete="off" aria-label="Link zur Quelle" /></div>
+          <Button variant="primary" className="h-11" loading={busy === 'add'} disabled={!url.trim().startsWith('https://') || !!busy}><Plus className="size-4" />Hinzufügen</Button>
+        </form>
+        {busy === 'add' && <p className="text-xs text-muted">Wird heruntergeladen und geprüft – große Kataloge brauchen bis zu einigen Minuten.</p>}
+        <ErrorNote>{err}</ErrorNote>
+        <div className="flex gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
+          <AlertTriangle className="size-4 shrink-0 text-amber-500" />
+          <span>Apps aus Fremdquellen sind <b>nicht geprüft</b> und im Store so gekennzeichnet. Compose-Dateien mit Docker-Socket, privileged-Modus oder Host-Pfaden außerhalb des App-Datenordners werden beim Import abgelehnt. Bereits vorhandene App-IDs werden übersprungen.</span>
+        </div>
+        {!list ? <Spinner /> : list.length === 0 ? <p className="py-4 text-center text-sm text-muted">Noch keine zusätzlichen Quellen.</p> : (
+          <div className="overflow-hidden rounded-2xl border border-line">
+            {list.map((s) => {
+              const skipped = Object.entries(errors).filter(([k]) => k.startsWith(s.name + '/'))
+              return (
+                <div key={s.id} className="border-b border-line px-4 py-3 text-sm last:border-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 font-medium"><span className="truncate">{s.name}</span>{s.format && <Badge>{formatLabel[s.format] ?? s.format}</Badge>}</div>
+                      <div className="truncate font-mono text-xs text-muted">{s.url}</div>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="ghost" aria-label="Aktualisieren" loading={busy === 'r' + s.id} disabled={!!busy} onClick={() => run('r' + s.id, async () => { const r = await post<StoreSource>(`/store/sources/${s.id}/refresh`); toast('success', 'Quelle aktualisiert', `${r.apps} Apps`) })}><RefreshCw className="size-4" /></Button>
+                      <Button size="sm" variant="ghost" aria-label="Entfernen" disabled={!!busy} onClick={() => setRm(s)}><Trash2 className="size-4" /></Button>
+                    </div>
+                  </div>
+                  <div className="mt-1 text-xs text-muted">
+                    {s.apps} Apps{s.skipped > 0 && <> · <button className="underline" onClick={() => setDetails(details === s.id ? '' : s.id)}>{s.skipped} übersprungen</button></>} · aktualisiert {ago(s.updatedAt)}
+                  </div>
+                  {s.error && <div className="mt-1 text-xs text-red-400">Letzte Aktualisierung fehlgeschlagen: {s.error}</div>}
+                  {details === s.id && skipped.length > 0 && (
+                    <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-xl bg-chip p-2.5 text-xs scroll-thin">
+                      {skipped.map(([k, v]) => <li key={k}><span className="font-medium">{k.slice(s.name.length + 1)}</span>: <span className="text-muted">{v}</span></li>)}
+                    </ul>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+      <Confirm open={!!rm} onClose={() => setRm(null)} title={`Quelle „${rm?.name}“ entfernen?`} action="Entfernen"
+        body="Die Apps dieser Quelle verschwinden aus dem Store. Installierte Apps aus dieser Quelle müssen vorher deinstalliert werden."
+        onConfirm={() => run('rm', () => del(`/store/sources/${rm!.id}`))} />
     </Modal>
   )
 }

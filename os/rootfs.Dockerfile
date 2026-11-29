@@ -15,7 +15,7 @@ RUN sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' /e
       grub-pc-bin grub-efi-amd64-bin grub2-common efibootmgr \
       firmware-linux-free firmware-realtek firmware-bnx2 \
       e2fsprogs dosfstools gdisk parted squashfs-tools util-linux fdisk \
-      whiptail ca-certificates curl gnupg apt-transport-https \
+      whiptail ca-certificates curl gnupg apt-transport-https ffmpeg \
       iproute2 iputils-ping netbase nftables iptables \
       avahi-daemon libnss-mdns \
       qemu-guest-agent \

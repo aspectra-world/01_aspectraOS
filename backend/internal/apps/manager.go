@@ -20,6 +20,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -29,14 +30,25 @@ import (
 )
 
 type Manager struct {
-	Catalog   *Catalog
-	DataDir   string // <data>/apps
+	cat       atomic.Pointer[Catalog] // swapped as a whole when store sources change
+	DataDir   string                  // <data>/apps
 	DB        *sql.DB
 	Docker    *docker.Client
 	Jobs      *jobs.Manager
 	Sampler   *system.Sampler
 	ProbeHost string // host used for HTTP health probes (127.0.0.1 on the server)
 }
+
+// Cat returns the current catalog (built-in apps plus imported store sources).
+// A catalog is never modified after it was published.
+func (m *Manager) Cat() *Catalog {
+	if c := m.cat.Load(); c != nil {
+		return c
+	}
+	return &Catalog{Apps: map[string]*Manifest{}, Errors: map[string]string{}}
+}
+
+func (m *Manager) SetCatalog(c *Catalog) { m.cat.Store(c) }
 
 const projectPrefix = "aspectra-app-"
 
@@ -108,7 +120,7 @@ func (m *Manager) Check(man *Manifest) Availability {
 	for _, d := range man.Dependencies {
 		if _, ok := inst[d]; !ok {
 			name := d
-			if dm, ok := m.Catalog.Apps[d]; ok {
+			if dm, ok := m.Cat().Apps[d]; ok {
 				name = dm.Name
 			}
 			add("Benötigt zuerst die App „" + name + "“")
@@ -117,7 +129,7 @@ func (m *Manager) Check(man *Manifest) Availability {
 	for _, c := range man.Conflicts {
 		if _, ok := inst[c]; ok {
 			name := c
-			if cm, ok := m.Catalog.Apps[c]; ok {
+			if cm, ok := m.Cat().Apps[c]; ok {
 				name = cm.Name
 			}
 			add("Nicht gleichzeitig mit „" + name + "“ nutzbar")
@@ -125,7 +137,7 @@ func (m *Manager) Check(man *Manifest) Availability {
 	}
 	if man.Port > 0 {
 		for id := range inst {
-			if o, ok := m.Catalog.Apps[id]; ok && id != man.ID && o.Port == man.Port {
+			if o, ok := m.Cat().Apps[id]; ok && id != man.ID && o.Port == man.Port {
 				add(fmt.Sprintf("Port %d wird bereits von %s verwendet", man.Port, o.Name))
 			}
 		}
@@ -301,7 +313,7 @@ func hostTZ() string {
 
 // PublicEnv returns the configurable fields with current values; secrets are masked.
 func (m *Manager) PublicEnv(id string) map[string]string {
-	man, ok := m.Catalog.Apps[id]
+	man, ok := m.Cat().Apps[id]
 	if !ok {
 		return nil
 	}
@@ -330,7 +342,7 @@ func copyFile(src, dst string, mode os.FileMode) error {
 // ---- lifecycle ----
 
 func (m *Manager) Install(id string, input map[string]string, user string) (jobs.Info, error) {
-	man, ok := m.Catalog.Apps[id]
+	man, ok := m.Cat().Apps[id]
 	if !ok {
 		return jobs.Info{}, errors.New("App nicht im Katalog")
 	}
@@ -387,7 +399,7 @@ func (m *Manager) Uninstall(id string, deleteData bool, user string) (jobs.Info,
 	if _, inst := m.InstalledApps()[id]; !inst {
 		return jobs.Info{}, errors.New("App ist nicht installiert")
 	}
-	for _, other := range m.Catalog.Apps {
+	for _, other := range m.Cat().Apps {
 		if _, inst := m.InstalledApps()[other.ID]; inst && slices.Contains(other.Dependencies, id) {
 			return jobs.Info{}, fmt.Errorf("„%s“ hängt von dieser App ab", other.Name)
 		}

@@ -20,6 +20,7 @@ import (
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/photos"
+	"aspectra.local/aspectrad/internal/printing"
 	"aspectra.local/aspectrad/internal/remotes"
 	"aspectra.local/aspectrad/internal/selfupdate"
 	"aspectra.local/aspectrad/internal/store"
@@ -72,8 +73,10 @@ func main() {
 		slog.Warn("invalid app manifest", "app", id, "err", e)
 	}
 	probe := env("ASPECTRA_PROBE_HOST", "127.0.0.1")
-	am := &apps.Manager{Catalog: catalog, DataDir: env("ASPECTRA_APPS_DIR", filepath.Join(dataDir, "apps")), DB: st.DB,
+	am := &apps.Manager{DataDir: env("ASPECTRA_APPS_DIR", filepath.Join(dataDir, "apps")), DB: st.DB,
 		Docker: dc, Jobs: jm, Sampler: sampler, ProbeHost: probe}
+	sources := &apps.Sources{Manager: am, Store: st, Dir: filepath.Join(dataDir, "store-sources")}
+	sources.Init(catalog)
 	addr := env("ASPECTRA_LISTEN", ":80")
 	self := &selfupdate.Service{Store: st, Jobs: jm, Version: Version, Managed: managed, DataDir: dataDir,
 		InstallRoot: env("ASPECTRA_INSTALL_ROOT", "/opt/aspectra"), Listen: addr,
@@ -89,18 +92,26 @@ func main() {
 		return ""
 	})
 
-	srv := &api.Server{Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
-		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS()}
+	pr, err := printing.New(printing.Options{DataDir: dataDir, Log: slog.Default(), Hub: h})
+	if err != nil {
+		slog.Error("printing", "err", err)
+		os.Exit(1)
+	}
+	srv := &api.Server{Printing: pr, Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
+		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS(),
+		Sources: sources, DataDir: dataDir}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go sampler.Run(2*time.Second, func(s system.Stats) { h.Publish("stats", s) })
 	go up.RunScheduler(ctx)
 	go self.Resume(ctx)
+	pr.Start(ctx)
+	defer pr.Stop()
 
 	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		slog.Info("aspectrad listening", "addr", addr, "version", Version, "managed", managed, "apps", len(catalog.Apps))
+		slog.Info("aspectrad listening", "addr", addr, "version", Version, "managed", managed, "apps", len(am.Cat().Apps))
 		if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			slog.Error("listen", "err", err)
 			os.Exit(1)
