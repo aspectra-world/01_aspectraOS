@@ -14,6 +14,8 @@ export function Wallpaper({ authed }: { authed: boolean }) {
   let id = prefs.wallpaper
   if (id === 'custom' && (!authed || !prefs.customWallpaper)) id = 'aurora'
   if (id !== 'custom' && !wallpapers.some((w) => w.id === id)) id = 'aurora'
+  const tone = id === 'custom' ? 'dark' : wallpapers.find((w) => w.id === id)?.tone ?? 'dark'
+  useEffect(() => { document.documentElement.dataset.wpTone = tone }, [tone])
   return (
     <div className="wp-root" aria-hidden="true">
       <div className="wp-layer" style={prefs.blur ? { filter: `blur(${prefs.blur}px)`, transform: 'scale(1.06)' } : undefined}>

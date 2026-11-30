@@ -452,6 +452,7 @@ function Personalization({ admin }: { admin: boolean }) {
 }
 
 const DOCK_STYLES = [
+  { id: 'tile', label: 'aspectra' },
   { id: 'raised', label: '3D' },
   { id: 'glass', label: 'Glas' },
   { id: 'flat', label: 'Schlicht' },
@@ -465,7 +466,7 @@ function TaskbarSettings({ p, set, admin }: { p: Prefs; set: (patch: Partial<Pre
         <div className="space-y-5 rounded-2xl bg-chip p-4">
           <div>
             <div className="mb-2 text-sm font-medium">Stil</div>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {DOCK_STYLES.map((st) => (
                 <button key={st.id} onClick={() => set({ dockStyle: st.id })} aria-pressed={p.dockStyle === st.id}
                   className={cx('rounded-2xl border-2 p-3 text-center text-xs font-medium transition', p.dockStyle === st.id ? 'border-[var(--color-accent)]' : 'border-transparent bg-[var(--glass)] hover:border-[var(--line)]')}>

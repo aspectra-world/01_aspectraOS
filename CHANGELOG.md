@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.8.0 – 2026-11-30
+
+### Deutsch
+- **Neues Aussehen: Mischung aus neuem und altem aspectraOS.** Der Aufbau bleibt der neue (Apps als Ansicht, keine Fenster), die Optik kommt aus dem aspectra-Designsystem:
+  - Schriften Space Grotesk, Manrope und JetBrains Mono, lokal mitgeliefert.
+  - Blue-Bell als Akzent; Wisteria, Türkis und Sand sind neu in der Farbauswahl.
+  - Deckende Panels mit Lichtkante statt Glas. Beim Hover leuchtet nur die Kante, nichts hebt sich.
+  - Kleine Mono-Kennungen mit Akzentpunkt über den Bereichen.
+  - Saturn-Logo und Wortmarke „aspectra**OS**“ oben links.
+  - Ruhige Abdunklung hinter Dialogen statt Weichzeichner.
+  - Neue Standard-Taskleiste „aspectra“: farbiges Symbol auf dunkler Kachel, kein Vergrößern beim Hover, ein Orbit-Bogen unter der geöffneten App. 3D, Glas und Schlicht bleiben wählbar.
+  - Sternenhimmel als Standard-Hintergrund.
+- **Homescreen aus Widgets:** Der Homescreen ist ein Raster aus Widgets, wie beim Wandtablet.
+  - Im Bearbeiten-Modus fügst du Widgets hinzu, verschiebst sie per Ziehen oder Pfeil, machst sie breiter oder schmaler und richtest sie ein.
+  - Widgets: Uhr (optional mit Begrüßung), Server-Übersicht, Zuhause, Container, Apps, Gerät, Raum, Szenen-Knopf, Kamera, einzelner Server, 3D-Drucker, Text.
+  - Jedes Widget mit oder ohne Panel-Hintergrund.
+  - Beim ersten Start entsteht der Homescreen aus den bisherigen Bereichen.
+- **Wandtablet-Editor mit Geräteformaten:** Du wählst iPad Air 11″/13″, iPad Pro 11″/13″, iPad 10,9″, iPad mini, Galaxy Tab S9/S10, Fire HD 10, ein 10″-Android-Tablet, einen Full-HD-Monitor, ein Handy oder eine eigene Größe, jeweils quer oder hoch. Der Editor zeigt die Ansicht in genau dieser Größe, verkleinert auf den Bildschirm. Das Format wird pro Ansicht gespeichert.
+- **Container aktualisieren mit einem Klick** (wie bei Dockge): Knopf „Aktualisieren“ in der Container-Ansicht und auf den Container-Kacheln.
+  - aspectraOS lädt das Image neu und erstellt den Container mit denselben Einstellungen neu, wenn es neuer ist: Ports, Volumes, Netzwerke, Umgebung, Neustart-Richtlinie.
+  - Danach wartet es, bis der Container läuft oder „healthy“ ist. Klappt das nicht, läuft automatisch der alte Container weiter.
+  - Das gilt auf diesem Server und auf Docker-Hosts mit aspectra-agent, mit Fortschritt und Log unter „Aufgaben“.
+  - Container von App-Store-Apps werden weiter unter Updates → Apps aktualisiert.
+
+### English
+- **New look: a mix of the new and the earlier aspectraOS.** The structure stays the new one (apps as views, no windows); the look comes from the aspectra design system:
+  - Space Grotesk, Manrope and JetBrains Mono fonts, shipped locally.
+  - Blue-Bell as accent; Wisteria, teal and sand are new in the colour choice.
+  - Opaque panels with a light edge instead of glass. On hover only the edge lights up, nothing lifts.
+  - Small mono labels with an accent dot above sections.
+  - Saturn logo and "aspectra**OS**" word mark at the top left.
+  - A calm dim behind dialogs instead of blur.
+  - New default task bar "aspectra": coloured glyph on a dark tile, no growing on hover, an orbit arc under the open app. 3D, glass and plain stay available.
+  - Starry sky as default wallpaper.
+- **Home screen made of widgets:** the home screen is a grid of widgets, like the wall tablet.
+  - In edit mode you add widgets, move them by dragging or arrows, make them wider or narrower and set them up.
+  - Widgets: clock (optionally with greeting), server overview, home, containers, apps, device, room, scene button, camera, single server, 3D printer, text.
+  - Each widget with or without a panel background.
+  - On first start the home screen is built from the previous sections.
+- **Wall tablet editor with device formats:** choose iPad Air 11″/13″, iPad Pro 11″/13″, iPad 10.9″, iPad mini, Galaxy Tab S9/S10, Fire HD 10, a 10″ Android tablet, a Full HD monitor, a phone or your own size, landscape or portrait. The editor shows the view at exactly that size, scaled to your screen. The format is saved per view.
+- **Update containers with one click** (like Dockge): an "Update" button in the container view and on the container tiles.
+  - aspectraOS pulls the image again and, if it is newer, re-creates the container with the same settings: ports, volumes, networks, environment, restart policy.
+  - Then it waits until the container runs or is healthy. If that fails, the old container keeps running automatically.
+  - This works on this server and on Docker hosts with the aspectra-agent, with progress and log under "Tasks".
+  - Containers of App Store apps are still updated under Updates → Apps.
+
 ## 0.7.0 – 2026-11-30
 
 ### Deutsch

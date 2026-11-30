@@ -53,7 +53,7 @@ export function PrinterView({ printer, admin, onReload }: { printer: Printer; ad
                   {st.remainingMinutes != null && <div>fertig ca. {new Date(Date.now() + st.remainingMinutes * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>}
                 </div>
               </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--line)]"><div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-sky-400 transition-all duration-700" style={{ width: `${st.progress ?? 0}%` }} /></div>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--line)]"><div className="h-full rounded-full bg-gradient-to-r from-[#4e9bd6] to-[#b5a9eb] transition-all duration-700" style={{ width: `${st.progress ?? 0}%` }} /></div>
               {st.totalLayers ? <div className="mt-2 text-xs text-muted tabular-nums">Schicht {st.layer ?? 0} von {st.totalLayers}</div> : null}
               {admin && printer.source === 'lan' && (
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -229,9 +229,9 @@ function TempChart({ printerId }: { printerId: number }) {
         {pts.length < 2 ? <div className="grid h-[120px] place-items-center text-sm text-muted">Noch keine Werte – sie werden jede Minute aufgezeichnet.</div> : (
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-[120px] w-full">
             <polyline points={line('nozzleTarget')} fill="none" stroke="#fb923c" strokeOpacity=".35" strokeDasharray="4 4" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
-            <polyline points={line('bedTarget')} fill="none" stroke="#38bdf8" strokeOpacity=".35" strokeDasharray="4 4" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+            <polyline points={line('bedTarget')} fill="none" stroke="#b5a9eb" strokeOpacity=".35" strokeDasharray="4 4" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
             <polyline points={line('nozzle')} fill="none" stroke="#fb923c" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
-            <polyline points={line('bed')} fill="none" stroke="#38bdf8" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
+            <polyline points={line('bed')} fill="none" stroke="#b5a9eb" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
           </svg>
         )}
         <div className="mt-1 flex gap-4 text-xs text-muted"><span><span className="mr-1 inline-block size-2 rounded-full bg-orange-400" />Düse</span><span><span className="mr-1 inline-block size-2 rounded-full bg-sky-400" />Druckbett</span><span>gestrichelt: Soll</span></div>

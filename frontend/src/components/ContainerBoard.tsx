@@ -1,6 +1,6 @@
 // Home-screen board of pinned containers (this server and connected Docker hosts).
 import { motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, ExternalLink, Gauge, LayoutGrid, Play, Plus, RotateCw, Server, Square, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CloudDownload, ExternalLink, Gauge, LayoutGrid, Play, Plus, RotateCw, Server, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { get, post } from '../lib/api'
 import { bytes } from '../lib/format'
@@ -9,6 +9,7 @@ import { type Pin, samePin, savePins, usePins } from '../lib/pins'
 import { navigate } from '../lib/router'
 import { updatePrefs, usePrefs } from '../lib/prefs'
 import { useEditMode } from '../lib/edit'
+import { updateContainer } from '../lib/containerUpdate'
 import { Button, cx, Modal, Progress, Spinner, StatusDot } from './ui'
 
 type PinView = Pin & {
@@ -52,7 +53,7 @@ export function ContainerBoard() {
   return (
     <section className="mt-10">
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="text-[15px] font-semibold tracking-tight">Container</h2>
+        <h2 className="kicker">Container</h2>
         {edit && <div className="ml-auto flex gap-1.5">
           {pins.length > 0 && (
             <button onClick={() => updatePrefs({ containerTiles: compact ? 'full' : 'buttons' }, (m) => toast('error', 'Homescreen', m))}
@@ -65,7 +66,7 @@ export function ContainerBoard() {
         </div>}
       </div>
       {pins.length === 0 ? (
-        <button onClick={() => setPicker(true)} className="glass flex w-full items-center gap-3 rounded-3xl p-4 text-left text-sm text-muted transition hover:brightness-110">
+        <button onClick={() => setPicker(true)} className="glass flex w-full items-center gap-3 rounded-3xl p-4 text-left text-sm text-muted ring-hover">
           <span className="grid size-10 place-items-center rounded-2xl bg-chip"><Server className="size-5" /></span>
           Lege Container von diesem Server und deinen Docker-Hosts hierher, um sie im Blick zu behalten.
         </button>
@@ -137,6 +138,7 @@ function Card({ v, index, edit, busy, onAct, onRemove, onLeft, onRight }: {
           <>
             <span className="truncate text-[11px] text-muted">{running ? v.status : ''}</span>
             <div className="ml-auto flex gap-1">
+              {v.id && <IconAction label="Aktualisieren (Image laden, neu erstellen)" busy={false} onClick={() => updateContainer(v.id!, v.name, v.host)}><CloudDownload className="size-3.5" /></IconAction>}
               {running ? <>
                 <IconAction label="Neu starten" busy={busy} onClick={() => onAct('restart')}><RotateCw className="size-3.5" /></IconAction>
                 <IconAction label="Stoppen" busy={busy} onClick={() => onAct('stop')}><Square className="size-3.5" /></IconAction>

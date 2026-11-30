@@ -82,7 +82,7 @@ export function DeviceTile({ d, admin, onOpen, index = 0, compact }: { d: Device
   if (d.kind === 'camera' && !compact) return <CameraTile d={d} onOpen={onOpen} index={index} />
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 12) * 0.025, type: 'spring', stiffness: 380, damping: 30 }}
-      className={cx('group relative flex min-h-[104px] flex-col justify-between gap-3 rounded-3xl p-3.5 text-left transition sm:p-4',
+      className={cx('group relative flex min-h-[104px] flex-col justify-between gap-3 rounded-3xl p-3.5 text-left text-[var(--fg)] transition [--fg:var(--theme-fg)] [--muted:var(--theme-muted)] sm:p-4',
         on ? 'bg-[var(--glass-strong)] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.35)]' : 'glass', off && 'opacity-60')}>
       <button onClick={onOpen} className="absolute inset-0 rounded-3xl" aria-label={`${d.name} öffnen`} />
       <div className="relative flex items-start justify-between gap-2">

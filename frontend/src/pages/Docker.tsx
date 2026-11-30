@@ -1,9 +1,10 @@
-import { Copy, Download, FileDown, Pin as PinIcon, PinOff, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
+import { CloudDownload, Copy, Download, FileDown, Pin as PinIcon, PinOff, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { del, get, post, type Job } from '../lib/api'
 import { ago, bytes, copyText, dateTime } from '../lib/format'
 import { toast, trackJob, useLive } from '../lib/live'
 import { navigate } from '../lib/router'
+import { updateContainer } from '../lib/containerUpdate'
 import { samePin, savePins, usePins } from '../lib/pins'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Field, Input, Modal, Section, Spinner, StatusDot, Tabs } from '../components/ui'
 
@@ -247,6 +248,7 @@ function ContainerDetail({ id, host, onClose }: { id: string | null; host: strin
             <Badge tone={d.running ? 'ok' : 'neutral'}><StatusDot state={d.state} />{d.state}</Badge>
             {d.health && <Badge tone={d.health === 'healthy' ? 'ok' : d.health === 'unhealthy' ? 'bad' : 'warn'}>{d.health}</Badge>}
             <div className="ml-auto flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => updateContainer(d.id, d.name, host)} title="Neues Image laden und Container neu erstellen"><CloudDownload className="size-3.5" />Aktualisieren</Button>
               {d.running ? <>
                 <Button size="sm" loading={busy === 'restart'} onClick={() => act('restart')}><RotateCw className="size-3.5" />Neu starten</Button>
                 <Button size="sm" loading={busy === 'stop'} onClick={() => act('stop')}><Square className="size-3.5" />Stoppen</Button>

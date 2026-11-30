@@ -75,7 +75,7 @@ export function Dock({ user, active }: { user: User; active: string }) {
           pos === 'left' && 'inset-y-0 left-0 items-center pl-4',
           pos === 'right' && 'inset-y-0 right-0 items-center pr-4')}>
         <div className={cx('dock-shelf pointer-events-auto flex items-center', vertical ? 'flex-col' : 'flex-row')}>
-          {items.map((d) => <DockButton key={d.path} app={d} on={active === d.path} labels={labels} vertical={vertical} />)}
+          {items.map((d) => <DockButton key={d.path} app={d} on={active === d.path} labels={labels} vertical={vertical} still={p.dockStyle === 'tile'} />)}
         </div>
       </motion.nav>
       <AnimatePresence>
@@ -97,11 +97,12 @@ export function Dock({ user, active }: { user: User; active: string }) {
   )
 }
 
-function DockButton({ app, on, labels, vertical }: { app: DockApp; on: boolean; labels: boolean; vertical: boolean }) {
+function DockButton({ app, on, labels, vertical, still }: { app: DockApp; on: boolean; labels: boolean; vertical: boolean; still: boolean }) {
   const Icon = app.icon
   return (
     <motion.button onClick={() => navigate(app.path)} aria-label={app.label} aria-current={on ? 'page' : undefined}
-      whileHover={vertical ? { x: 0, scale: 1.08 } : { y: -4, scale: 1.08 }} whileTap={{ scale: 0.9 }} transition={{ type: 'spring', stiffness: 500, damping: 26 }}
+      // the aspectra tiles do not grow on hover – their edge lights up instead
+      whileHover={still ? undefined : vertical ? { x: 0, scale: 1.08 } : { y: -4, scale: 1.08 }} whileTap={{ scale: 0.92 }} transition={{ type: 'spring', stiffness: 500, damping: 26 }}
       className={cx('dock-item group relative flex flex-col items-center', on && 'is-on')}>
       <span className="dock-btn" style={{ '--t1': app.tint[0], '--t2': app.tint[1] } as CSSProperties}>
         <Icon className="dock-icon" strokeWidth={1.9} />

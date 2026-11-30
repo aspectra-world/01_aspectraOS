@@ -196,6 +196,8 @@ func (s *Server) Handler() http.Handler {
 	usr("DELETE /api/profile/wallpaper", s.deleteWallpaper)
 	usr("GET /api/profile/wall", s.getWall)
 	usr("PUT /api/profile/wall", s.putWall)
+	usr("GET /api/profile/home", s.getHomeBoard)
+	usr("PUT /api/profile/home", s.putHomeBoard)
 
 	// system
 	usr("GET /api/system/info", s.systemInfo)
@@ -268,6 +270,7 @@ func (s *Server) Handler() http.Handler {
 	adm("GET /api/docker/containers/{id}/stats", s.containerStats)
 	adm("GET /api/docker/containers/{id}/logs", s.containerLogs)
 	adm("POST /api/docker/containers/{id}/action/{action}", s.containerAction)
+	adm("POST /api/docker/containers/{id}/update", s.updateContainer)
 	adm("DELETE /api/docker/containers/{id}", s.removeContainer)
 	adm("GET /api/docker/images", s.images)
 	adm("POST /api/docker/images/pull", s.pullImage)

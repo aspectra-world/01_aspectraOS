@@ -16,7 +16,7 @@ export default function Board({ user, pins, save }: { user: User; pins: string[]
   return (
     <section className="mt-10">
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="text-[15px] font-semibold tracking-tight">Zuhause</h2>
+        <h2 className="kicker">Zuhause</h2>
         {editing && <button onClick={() => navigate('/smarthome')} className="glass ml-auto inline-flex h-8 items-center rounded-full px-3 text-xs font-medium">Alle Geräte</button>}
       </div>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">

@@ -158,10 +158,10 @@ func TestWallpaperAndPrefs(t *testing.T) {
 	c, _ := testServer(t)
 
 	code, p := c.do("GET", "/api/profile/prefs", "", nil)
-	if code != 200 || p["wallpaper"] != "aurora" || p["dockSize"] != "md" {
+	if code != 200 || p["wallpaper"] != "starfield" || p["accent"] != "bluebell" || p["dockSize"] != "md" {
 		t.Fatalf("defaults: %d %v", code, p)
 	}
-	if p["dockPosition"] != "bottom" || p["dockStyle"] != "raised" || p["containerTiles"] != "full" || len(p["servers"].([]any)) != 1 {
+	if p["dockPosition"] != "bottom" || p["dockStyle"] != "tile" || p["containerTiles"] != "full" || len(p["servers"].([]any)) != 1 {
 		t.Errorf("new defaults: %v", p)
 	}
 	prefs := map[string]any{"wallpaper": "starfield", "accent": "#ff8800", "blur": 8, "dim": 30, "dockSize": "lg", "motion": "off",
@@ -210,7 +210,7 @@ func TestWallpaperAndPrefs(t *testing.T) {
 	if code, p := c.json("PUT", "/api/profile/prefs", prefs); code != 200 || p["customWallpaper"].(float64) == 1 {
 		t.Errorf("customWallpaper overwritten by client: %v", p)
 	}
-	if code, p := c.do("DELETE", "/api/profile/wallpaper", "", nil); code != 200 || p["wallpaper"] != "aurora" {
+	if code, p := c.do("DELETE", "/api/profile/wallpaper", "", nil); code != 200 || p["wallpaper"] != "starfield" {
 		t.Errorf("delete wallpaper: %d %v", code, p)
 	}
 }
@@ -220,7 +220,7 @@ func TestWallBoards(t *testing.T) {
 	if code, _ := c.do("GET", "/api/profile/wall", "", nil); code != 200 {
 		t.Fatalf("get: %d", code)
 	}
-	good := []map[string]any{{"id": "flur", "name": "Flur", "dim": 5, "widgets": []map[string]any{
+	good := []map[string]any{{"id": "flur", "name": "Flur", "dim": 5, "format": "ipad-air-11:portrait", "widgets": []map[string]any{
 		{"id": "a1", "type": "clock", "w": 2, "h": 1, "cfg": map[string]string{}},
 		{"id": "a2", "type": "device", "w": 1, "h": 1, "cfg": map[string]string{"id": "a1b2"}},
 	}}}
@@ -246,4 +246,26 @@ func TestWallBoards(t *testing.T) {
 	}
 	_, out := c.do("GET", "/api/profile/wall", "", nil)
 	_ = out
+}
+
+func TestHomeBoard(t *testing.T) {
+	c, _ := testServer(t)
+	if code, _ := c.do("GET", "/api/profile/home", "", nil); code != 200 {
+		t.Fatalf("get: %d", code)
+	}
+	board := map[string]any{"name": "", "widgets": []map[string]any{
+		{"id": "c1", "type": "clock", "w": 4, "h": 1, "cfg": map[string]string{"greeting": "1", "bg": "none"}},
+		{"id": "s1", "type": "servers", "w": 4, "h": 1, "cfg": map[string]string{}},
+		{"id": "p1", "type": "pinned", "w": 2, "h": 1, "cfg": map[string]string{}},
+	}}
+	if code, b := c.json("PUT", "/api/profile/home", board); code != 200 || b["id"] != "home" || b["name"] != "Homescreen" {
+		t.Fatalf("put: %d %v", code, b)
+	}
+	board["widgets"] = []map[string]any{{"id": "x", "type": "iframe", "w": 1, "h": 1}}
+	if code, _ := c.json("PUT", "/api/profile/home", board); code != 400 {
+		t.Errorf("bad widget accepted: %d", code)
+	}
+	if _, b := c.do("GET", "/api/profile/home", "", nil); len(b["widgets"].([]any)) != 3 {
+		t.Errorf("stored board %v", b)
+	}
 }

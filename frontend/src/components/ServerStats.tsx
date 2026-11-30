@@ -26,15 +26,16 @@ export function ServerStats({ user }: { user: User }) {
   if (sel.length === 0 && !editing) return null
   return (
     <section className="mt-8">
-      {admin && editing && (
-        <div className="mb-3 flex items-center gap-2">
-          <button onClick={() => setPicker(true)} className="glass ml-auto inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium">
+      {(sel.length > 0 || (admin && editing)) && (
+        <div className="mb-3 flex h-8 items-center gap-2">
+          <h2 className="kicker">{onlyLocal ? 'Dieser Server' : 'Server'}</h2>
+          {admin && editing && <button onClick={() => setPicker(true)} className="glass ml-auto inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium">
             <SlidersHorizontal className="size-3.5" />Server wählen
-          </button>
+          </button>}
         </div>
       )}
       {sel.length === 0 ? (admin && (
-        <button onClick={() => setPicker(true)} className="glass flex w-full items-center gap-3 rounded-3xl p-4 text-left text-sm text-muted transition hover:brightness-110">
+        <button onClick={() => setPicker(true)} className="glass flex w-full items-center gap-3 rounded-3xl p-4 text-left text-sm text-muted ring-hover">
           <span className="grid size-10 place-items-center rounded-2xl bg-chip"><Server className="size-5" /></span>
           Wähle die Server, deren CPU, Arbeitsspeicher und Speicher du hier sehen möchtest.
         </button>
@@ -65,7 +66,7 @@ function LocalWidgets() {
       {items.map((w, i) => (
         <motion.button key={w.label} onClick={() => navigate('/settings/system')}
           initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.05, type: 'spring', stiffness: 300, damping: 30 }}
-          className="glass relative overflow-hidden rounded-3xl p-4 text-left transition hover:brightness-110 sm:p-5">
+          className="glass relative overflow-hidden rounded-3xl p-4 text-left ring-hover sm:p-5">
           <div className="flex items-center gap-2 text-[13px] text-muted"><w.icon className="size-4" />{w.label}</div>
           <div className="mt-3 text-[22px] font-semibold tabular-nums tracking-tight sm:text-2xl">{w.value}</div>
           <div className="mt-0.5 truncate text-xs text-muted tabular-nums">{w.sub}</div>
@@ -86,7 +87,7 @@ export function Spark({ points, className }: { points: number[]; className?: str
   return (
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={cx('mt-2 h-6 w-full', className)}>
       <polyline points={d} fill="none" stroke="url(#sg)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      <defs><linearGradient id="sg" x1="0" x2="1"><stop offset="0" stopColor="#a78bfa" /><stop offset="1" stopColor="#38bdf8" /></linearGradient></defs>
+      <defs><linearGradient id="sg" x1="0" x2="1"><stop offset="0" stopColor="#4e9bd6" /><stop offset="1" stopColor="#b5a9eb" /></linearGradient></defs>
     </svg>
   )
 }
@@ -123,7 +124,7 @@ function Card({ name, state, stats: s, network, cores, error, cpuHistory, index,
 }) {
   return (
     <motion.button onClick={onClick} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05, type: 'spring', stiffness: 300, damping: 30 }}
-      className="glass flex flex-col rounded-3xl p-4 text-left transition hover:brightness-110 sm:p-5">
+      className="glass flex flex-col rounded-3xl p-4 text-left ring-hover sm:p-5">
       <div className="flex items-center gap-2.5">
         <StatusDot state={state} />
         <div className="min-w-0 flex-1 truncate font-semibold">{name}</div>

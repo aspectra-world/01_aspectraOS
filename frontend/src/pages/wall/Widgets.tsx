@@ -1,18 +1,21 @@
 // Wall tablet widgets: what each element type shows.
-import { Camera, Play, Printer, Sparkles } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Camera, Download, Play, Printer, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, appURL, get, type App, type User } from '../../lib/api'
 import { greeting } from '../../lib/format'
 import { navigate } from '../../lib/router'
 import { ContainerBoard } from '../../components/ContainerBoard'
-import { ServerCard } from '../../components/ServerStats'
-import { cx, Progress, Spinner } from '../../components/ui'
+import { ServerCard, ServerStats } from '../../components/ServerStats'
+import { HomeBoard } from '../../components/HomeBoard'
+import { cx, Progress, Spinner, StatusDot } from '../../components/ui'
+import { useLive } from '../../lib/live'
 import { call, cameraSrc, type Device, type Overview, useHomePins } from '../home/lib'
 import { DeviceSheet, DeviceTile } from '../home/Tiles'
 
 export type Widget = { id: string; type: WidgetType; w: number; h: number; cfg: Record<string, string> }
-export type WidgetType = 'clock' | 'greeting' | 'device' | 'room' | 'scene' | 'camera' | 'server' | 'containers' | 'apps' | 'printing' | 'text'
-export type Board = { id: string; name: string; dim: number; widgets: Widget[] }
+export type WidgetType = 'clock' | 'greeting' | 'device' | 'room' | 'scene' | 'camera' | 'server' | 'servers' | 'pinned' | 'containers' | 'apps' | 'printing' | 'text'
+export type Board = { id: string; name: string; dim: number; format?: string; widgets: Widget[] }
 
 export const WIDGETS: { type: WidgetType; label: string; hint: string; w: number; h: number; admin?: boolean }[] = [
   { type: 'clock', label: 'Uhr', hint: 'Uhrzeit und Datum', w: 2, h: 1 },
@@ -21,7 +24,9 @@ export const WIDGETS: { type: WidgetType; label: string; hint: string; w: number
   { type: 'room', label: 'Raum', hint: 'Alle Geräte eines Raums', w: 2, h: 2 },
   { type: 'scene', label: 'Szenen-Knopf', hint: 'Großer Knopf für eine Szene oder ein Skript', w: 1, h: 1 },
   { type: 'camera', label: 'Kamera', hint: 'Livebild einer Kamera', w: 2, h: 2 },
-  { type: 'server', label: 'Server', hint: 'CPU, RAM und Speicher', w: 1, h: 2, admin: true },
+  { type: 'server', label: 'Server', hint: 'CPU, RAM und Speicher eines Servers', w: 1, h: 2, admin: true },
+  { type: 'servers', label: 'Server-Übersicht', hint: 'Die gewählten Server mit ihren Werten', w: 4, h: 1 },
+  { type: 'pinned', label: 'Zuhause', hint: 'Deine Geräte aus aspectra Home für den Homescreen', w: 4, h: 1 },
   { type: 'containers', label: 'Container', hint: 'Die Container-Kacheln vom Homescreen', w: 2, h: 2, admin: true },
   { type: 'apps', label: 'Apps', hint: 'Installierte Apps zum Öffnen', w: 2, h: 1 },
   { type: 'printing', label: '3D-Drucker', hint: 'Status und Fortschritt aus aspectra Printing', w: 2, h: 1 },
@@ -30,17 +35,23 @@ export const WIDGETS: { type: WidgetType; label: string; hint: string; w: number
 
 export type Ctx = { user: User; home: Overview | null; editing: boolean; openDevice: (id: string) => void }
 
+// widgets that bring their own cards sit without a panel behind them
+const BARE = new Set<WidgetType>(['device', 'server', 'servers', 'pinned', 'containers'])
+export const bare = (w: Widget) => (w.cfg.bg ? w.cfg.bg === 'none' : BARE.has(w.type))
+
 export function WidgetBody({ w, ctx }: { w: Widget; ctx: Ctx }) {
   switch (w.type) {
-    case 'clock': return <ClockW big={w.h > 1 || w.w > 2} />
+    case 'clock': return <ClockW big={w.h > 1 || w.w > 2} greet={w.cfg.greeting === '1' ? ctx.user.displayName.split(' ')[0] : ''} />
     case 'greeting': return <div className="flex h-full flex-col justify-center px-5"><div className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting()}, {ctx.user.displayName.split(' ')[0]}</div><div className="mt-1 text-sm text-muted">{new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
     case 'device': return <DeviceW id={w.cfg.id} ctx={ctx} />
     case 'room': return <RoomW area={w.cfg.area} ctx={ctx} />
     case 'scene': return <SceneW id={w.cfg.id} ctx={ctx} label={w.cfg.label} />
     case 'camera': return <CameraW entity={w.cfg.entity} ctx={ctx} />
     case 'server': return <div className="h-full [&>button]:h-full [&>button]:w-full">{w.cfg.id ? <ServerCard id={w.cfg.id} /> : <Missing text="Server wählen" />}</div>
+    case 'servers': return <ServerStats user={ctx.user} />
+    case 'pinned': return <HomeBoard user={ctx.user} />
     case 'containers': return <div className="scroll-thin h-full overflow-y-auto px-1 [&>section]:mt-0">{ctx.user.role === 'admin' ? <ContainerBoard /> : <Missing text="Nur für Administratoren" />}</div>
-    case 'apps': return <AppsW />
+    case 'apps': return <AppsW big={w.cfg.big === '1'} />
     case 'printing': return <PrintingW />
     case 'text': return <div className={cx('scroll-thin h-full overflow-y-auto whitespace-pre-wrap px-5 py-4', w.cfg.size === 'large' ? 'text-2xl font-semibold' : 'text-base')}>{w.cfg.text || <span className="text-muted">Text eingeben …</span>}</div>
   }
@@ -51,13 +62,14 @@ function Missing({ text }: { text: string }) {
   return <div className="grid h-full place-items-center px-4 text-center text-sm text-muted">{text}</div>
 }
 
-function ClockW({ big }: { big: boolean }) {
+function ClockW({ big, greet }: { big: boolean; greet: string }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
   return (
-    <div className="flex h-full flex-col items-center justify-center">
-      <div className={cx('font-semibold tabular-nums tracking-tight', big ? 'text-7xl sm:text-8xl' : 'text-5xl sm:text-6xl')}>{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>
+    <div className="flex h-full flex-col items-center justify-center py-3">
+      <div className={cx('font-display tabular-nums', big ? 'text-7xl sm:text-8xl' : 'text-5xl sm:text-6xl')}>{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>
       <div className="mt-1 text-sm text-muted sm:text-base">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+      {greet && <div className="font-display mt-2 text-xl sm:text-2xl">{greeting()}, {greet}</div>}
     </div>
   )
 }
@@ -125,12 +137,22 @@ function CameraW({ entity, ctx }: { entity?: string; ctx: Ctx }) {
   )
 }
 
-function AppsW() {
+function AppsW({ big }: { big: boolean }) {
   const [apps, setApps] = useState<App[] | null>(null)
-  useEffect(() => { get<{ apps: App[] }>('/apps').then((r) => setApps(r.apps.filter((a) => a.installed))).catch(() => setApps([])) }, [])
-  if (!apps) return <div className="grid h-full place-items-center"><Spinner /></div>
-  if (!apps.length) return <Missing text="Keine Apps installiert" />
-  return (
+  const jobVersion = useLive((x) => x.jobVersion)
+  useEffect(() => { get<{ apps: App[] }>('/apps').then((r) => setApps(r.apps.filter((a) => a.installed))).catch(() => setApps([])) }, [jobVersion])
+  if (!apps) return <div className="grid h-full min-h-24 place-items-center"><Spinner /></div>
+  if (!apps.length) return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
+      <p className="text-sm text-muted">Noch keine Apps installiert.</p>
+      <button onClick={() => navigate('/store')} className="glass ring-hover inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium"><Download className="size-4" />App Store öffnen</button>
+    </div>
+  )
+  return big ? (
+    <div className="grid grid-cols-4 gap-x-2 gap-y-6 py-2 @lg:grid-cols-6 @3xl:grid-cols-8">
+      {apps.map((a, i) => <AppIcon key={a.id} app={a} index={i} />)}
+    </div>
+  ) : (
     <div className="scroll-thin flex h-full flex-wrap content-center justify-center gap-4 overflow-y-auto p-3">
       {apps.map((a) => (
         <a key={a.id} href={a.status?.state === 'running' && a.port ? appURL(a) : undefined} target="_blank" rel="noopener noreferrer"
@@ -141,6 +163,25 @@ function AppsW() {
         </a>
       ))}
     </div>
+  )
+}
+
+function AppIcon({ app, index }: { app: App; index: number }) {
+  const state = app.busy ? 'running-job' : app.status?.state ?? 'stopped'
+  const usable = app.status?.state === 'running' && app.port > 0
+  return (
+    <motion.a
+      href={usable ? appURL(app) : undefined} target="_blank" rel="noopener noreferrer"
+      onClick={(e) => { if (!usable) { e.preventDefault(); navigate('/store/' + app.id) } }}
+      initial={{ opacity: 0, y: 12, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: index * 0.03, type: 'spring', stiffness: 400, damping: 28 }}
+      whileHover={{ y: -4 }} whileTap={{ scale: 0.94 }}
+      className="group flex flex-col items-center gap-2 text-center">
+      <div className="relative">
+        <img src={apiSrc(`/apps/${app.id}/icon`)} alt="" className={cx('size-16 rounded-[18px] shadow-lg transition sm:size-[72px] sm:rounded-[20px]', !usable && 'opacity-55 grayscale-[40%]')} />
+        {state !== 'running' && <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-[var(--bg)] p-[3px]"><StatusDot state={state} /></span>}
+      </div>
+      <span className="max-w-full truncate text-[12.5px] font-medium drop-shadow-sm">{app.name}</span>
+    </motion.a>
   )
 }
 

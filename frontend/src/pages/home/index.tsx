@@ -94,7 +94,7 @@ function Rooms({ o, admin, newCount, onFound, onSetup }: { o: Overview; admin: b
     <div className="space-y-7">
       {o.status.problem && <ErrorNote>{PROBLEM[o.status.problem] ?? o.status.problem} aspectra Home versucht es weiter.</ErrorNote>}
       {admin && newCount > 0 && (
-        <button onClick={onFound} className="glass flex w-full items-center gap-3 rounded-3xl p-4 text-left text-sm transition hover:brightness-110">
+        <button onClick={onFound} className="glass flex w-full items-center gap-3 rounded-3xl p-4 text-left text-sm ring-hover">
           <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[var(--color-accent)] text-white"><Radar className="size-5" /></span>
           <span className="min-w-0 flex-1"><span className="font-semibold">{newCount === 1 ? '1 neues Gerät gefunden' : `${newCount} neue Geräte gefunden`}</span>
             <span className="block text-muted">Mit einem Klick hinzufügen oder ignorieren</span></span>

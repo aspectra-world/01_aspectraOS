@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"aspectra.local/aspectrad/internal/agent"
 	"aspectra.local/aspectrad/internal/apps"
 	"aspectra.local/aspectrad/internal/docker"
 	"aspectra.local/aspectrad/internal/hub"
@@ -441,6 +442,16 @@ func (s *Service) UpdateHostContainer(hostID, containerID, user string) (jobs.In
 			}
 		}
 	}
+	if name == containerID { // not in the last check: ask the host for its name
+		if c, err := s.Remotes.Client(hostID); err == nil {
+			var info struct{ Name string }
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+			if c.Raw(ctx, "GET", docker.V+"/containers/"+containerID+"/json", nil, nil, &info) == nil && info.Name != "" {
+				name = strings.TrimPrefix(info.Name, "/")
+			}
+			cancel()
+		}
+	}
 	return s.Jobs.Start("host-update", h.Name+"/"+name, "manual", user, func(j *jobs.Job) error {
 		j.Step(fmt.Sprintf("%s auf %s aktualisieren (Image laden, neu erstellen, prüfen)", name, h.Name), 20)
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
@@ -463,6 +474,53 @@ func (s *Service) UpdateHostContainer(hostID, containerID, user string) (jobs.In
 			return errors.New(res.Error)
 		}
 		s.markHostContainer(hostID, containerID)
+		if !res.Updated {
+			j.Logf("Container war bereits aktuell")
+		}
+		return nil
+	})
+}
+
+// ErrManagedApp: the container belongs to an app installed from the catalog;
+// those are updated as a whole under Updates → Apps (versions, migrations).
+var ErrManagedApp = errors.New("Dieser Container gehört zu einer App aus dem App Store – bitte unter Updates → Apps aktualisieren")
+
+// UpdateLocalContainer updates one container on this server like a host
+// container: pull its image, re-create it with the same settings when the
+// image changed, wait until it runs (or is healthy), otherwise restore the old one.
+func (s *Service) UpdateLocalContainer(containerID, user string) (jobs.Info, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var c struct {
+		Name   string
+		Config struct{ Labels map[string]string }
+	}
+	if err := s.Docker.Raw(ctx, "GET", docker.V+"/containers/"+containerID+"/json", nil, nil, &c); err != nil {
+		return jobs.Info{}, err
+	}
+	if strings.HasPrefix(c.Config.Labels["com.docker.compose.project"], "aspectra-app-") {
+		return jobs.Info{}, ErrManagedApp
+	}
+	name := strings.TrimPrefix(c.Name, "/")
+	self, _ := os.Hostname() // aspectrad itself, when it runs in a container (development)
+	return s.Jobs.Start("container-update", name, "manual", user, func(j *jobs.Job) error {
+		j.Step(name+" aktualisieren (Image laden, neu erstellen, prüfen)", 20)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+		defer cancel()
+		res := agent.Update(ctx, s.Docker, containerID, self)
+		for _, l := range strings.Split(strings.TrimSpace(res.Log), "\n") {
+			if l != "" {
+				j.Logf("%s", l)
+			}
+		}
+		short := func(id string) string { id = strings.TrimPrefix(id, "sha256:"); return id[:min(12, len(id))] }
+		j.SetVersions(res.Image+" "+short(res.FromID), res.Image+" "+short(res.ToID))
+		if res.RolledBack {
+			j.Recovered("Alter Container läuft wieder (Konfiguration und Volumes unverändert)")
+		}
+		if res.Error != "" {
+			return errors.New(res.Error)
+		}
 		if !res.Updated {
 			j.Logf("Container war bereits aktuell")
 		}

@@ -14,7 +14,7 @@ export type Prefs = {
   customWallpaper: number
   /** task bar: where, how it looks, what is in it */
   dockPosition: 'bottom' | 'left' | 'right'
-  dockStyle: 'raised' | 'glass' | 'flat'
+  dockStyle: 'tile' | 'raised' | 'glass' | 'flat'
   dockAutoHide: boolean
   dockLabels: boolean
   dockHidden: string[]
@@ -30,8 +30,8 @@ export type Prefs = {
 }
 
 export const defaultPrefs: Prefs = {
-  wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0,
-  dockPosition: 'bottom', dockStyle: 'raised', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local'], containerTiles: 'full',
+  wallpaper: 'starfield', accent: 'bluebell', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0,
+  dockPosition: 'bottom', dockStyle: 'tile', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local'], containerTiles: 'full',
   sections: ['servers', 'home', 'containers', 'apps'], hiddenSections: [], fullscreen: [], clock: true,
 }
 
@@ -59,6 +59,10 @@ export const wallpapers: WallpaperDef[] = [
 ]
 
 export const accents: { id: string; label: string; color: string }[] = [
+  { id: 'bluebell', label: 'Blue-Bell', color: '#4e9bd6' },
+  { id: 'wisteria', label: 'Wisteria', color: '#b5a9eb' },
+  { id: 'aqua', label: 'Türkis', color: '#7cc6b4' },
+  { id: 'sand', label: 'Sand', color: '#e3b37a' },
   { id: 'violet', label: 'Violett', color: '#8b7cf6' },
   { id: 'blue', label: 'Blau', color: '#3b82f6' },
   { id: 'sky', label: 'Himmel', color: '#0ea5e9' },
@@ -111,7 +115,7 @@ export function applyPrefs(p: Prefs) {
   const root = document.documentElement
   const c = accentColor(p.accent)
   root.style.setProperty('--color-accent', c)
-  root.style.setProperty('--color-accent-2', `color-mix(in oklab, ${c} 55%, #38bdf8)`)
+  root.style.setProperty('--color-accent-2', `color-mix(in oklab, ${c} 50%, #b5a9eb)`)
   root.dataset.dock = p.dockSize
   root.dataset.dockPos = p.dockPosition
 }

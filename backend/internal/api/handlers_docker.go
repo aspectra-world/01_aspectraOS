@@ -1,8 +1,10 @@
 package api
 
 import (
+	"aspectra.local/aspectrad/internal/updates"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -760,4 +762,29 @@ func localOnly(r *http.Request) error {
 		return bad("Auf eingebundenen Docker-Hosts nur Ansehen, Logs sowie Start/Stopp/Neustart möglich")
 	}
 	return nil
+}
+
+// updateContainer: the "Update" button of a container (like Dockge) – pull its
+// image and re-create it; on this server directly, on a Docker host through
+// its aspectra-agent. Runs as a job with log and automatic restore.
+func (s *Server) updateContainer(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	id, err := s.containerID(r)
+	if err != nil {
+		return err
+	}
+	host := r.URL.Query().Get("host")
+	var job jobs.Info
+	if host != "" {
+		job, err = s.Updates.UpdateHostContainer(host, id, user(sess))
+	} else {
+		job, err = s.Updates.UpdateLocalContainer(id, user(sess))
+	}
+	s.Audit.Record(user(sess), "container.update", id, err, "host="+host)
+	if errors.Is(err, updates.ErrManagedApp) {
+		return conflict(err.Error())
+	}
+	if err != nil {
+		return err
+	}
+	return ok(w, job)
 }

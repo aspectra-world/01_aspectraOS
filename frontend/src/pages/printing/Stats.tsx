@@ -58,7 +58,7 @@ function Row({ label, value, sub, share, tone }: { label: string; value: string;
   return (
     <div>
       <div className="flex justify-between text-sm"><span>{label}</span><span className="tabular-nums">{value}{sub && <span className="ml-2 text-muted">{sub}</span>}</span></div>
-      <div className="mt-1 h-1.5 rounded-full bg-chip"><div className={tone === 'bad' ? 'h-full rounded-full bg-red-400' : 'h-full rounded-full bg-gradient-to-r from-violet-400 to-sky-400'} style={{ width: `${Math.max(3, share * 100)}%` }} /></div>
+      <div className="mt-1 h-1.5 rounded-full bg-chip"><div className={tone === 'bad' ? 'h-full rounded-full bg-red-400' : 'h-full rounded-full bg-gradient-to-r from-[#4e9bd6] to-[#b5a9eb]'} style={{ width: `${Math.max(3, share * 100)}%` }} /></div>
     </div>
   )
 }

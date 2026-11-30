@@ -108,7 +108,7 @@ export function Ring({ value, size = 120, stroke = 10, children }: { value: numb
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--chip)" strokeWidth={stroke} />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="url(#pg)" strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, Math.max(0, value)) / 100)} style={{ transition: 'stroke-dashoffset .6s ease' }} />
-        <defs><linearGradient id="pg" x1="0" x2="1"><stop offset="0" stopColor="#a78bfa" /><stop offset="1" stopColor="#38bdf8" /></linearGradient></defs>
+        <defs><linearGradient id="pg" x1="0" x2="1"><stop offset="0" stopColor="#4e9bd6" /><stop offset="1" stopColor="#b5a9eb" /></linearGradient></defs>
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">{children}</div>
     </div>

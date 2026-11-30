@@ -60,7 +60,7 @@ function SpoolCard({ s, admin, onEdit, onRemove }: { s: Spool; admin: boolean; o
         </div>
       </div>
       <div className="mt-3 flex justify-between text-xs tabular-nums"><span>{grams(s.remainingG)} übrig</span><span className="text-muted">von {grams(s.weightG)}</span></div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-[var(--line)]"><div className={cx('h-full rounded-full', pct < 15 ? 'bg-red-400' : 'bg-gradient-to-r from-violet-400 to-sky-400')} style={{ width: `${Math.min(100, pct)}%` }} /></div>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-[var(--line)]"><div className={cx('h-full rounded-full', pct < 15 ? 'bg-red-400' : 'bg-gradient-to-r from-[#4e9bd6] to-[#b5a9eb]')} style={{ width: `${Math.min(100, pct)}%` }} /></div>
       {admin && <div className="mt-3 flex justify-end gap-1"><Button size="sm" variant="ghost" onClick={onEdit}><Pencil className="size-3.5" /></Button><Button size="sm" variant="ghost" className="text-red-500" onClick={onRemove}><Trash2 className="size-3.5" /></Button></div>}
     </div>
   )

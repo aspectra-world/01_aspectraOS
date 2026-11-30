@@ -1,6 +1,6 @@
 # aspectraOS – all tools run in Docker containers; nothing is installed on the host.
 ROOT := $(shell pwd)
-VERSION ?= 0.7.0
+VERSION ?= 0.8.0
 # GitHub repository aspectraOS updates itself from (preset in every build)
 UPDATE_REPO ?= aspectra-world/01_aspectraOS
 # public half of the release signing key (private half: .secrets/update.key or CI secret)

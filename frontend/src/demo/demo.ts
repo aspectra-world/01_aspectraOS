@@ -24,7 +24,7 @@ const catalog = catalogJson as Any[]
 const users: Any[] = [user, { id: 2, username: 'mia', displayName: 'Mia', role: 'user', createdAt: T0 - 86400 * 9, avatar: 0 }]
 
 // personalization, profile picture, store sources (kept in memory; uploads become blob: URLs)
-let prefs: Any = { wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0, dockPosition: 'bottom', dockStyle: 'raised', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local', 'hnas01'], containerTiles: 'full', sections: ['servers', 'home', 'containers', 'apps'], hiddenSections: [], fullscreen: [], clock: true }
+let prefs: Any = { wallpaper: 'starfield', accent: 'bluebell', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0, dockPosition: 'bottom', dockStyle: 'tile', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local', 'hnas01'], containerTiles: 'full', sections: ['servers', 'home', 'containers', 'apps'], hiddenSections: [], fullscreen: [], clock: true }
 const blobs: Record<string, string> = {}
 const demoSourceApps: Any[] = [
   { id: 'whoami', name: 'Whoami', version: 'v1.10.1', tagline: 'Zeigt Infos über den Server und die Anfrage', description: 'Kleiner Webserver, der Betriebssystem- und HTTP-Informationen ausgibt. Importiert aus einem CasaOS-App-Katalog.', category: 'tools', port: 8099 },
@@ -342,7 +342,8 @@ const homeDevices: Any[] = [
   dev('script.alles_aus', 'Alles aus', '', 'script', 'new', [ent('script.alles_aus', 'Alles aus', 'off')]),
 ]
 let homeConnected = true
-let wallBoards: Any[] = [{ id: 'flur', name: 'Flur', dim: 10, widgets: [
+let homeBoard: Any | null = null // built from the sections on first load
+let wallBoards: Any[] = [{ id: 'flur', name: 'Flur', dim: 10, format: 'ipad-air-11', widgets: [
   { id: 'w1', type: 'clock', w: 2, h: 1, cfg: {} }, { id: 'w2', type: 'greeting', w: 2, h: 1, cfg: {} },
   { id: 'w3', type: 'room', w: 2, h: 2, cfg: { area: 'wohnzimmer' } }, { id: 'w4', type: 'camera', w: 2, h: 2, cfg: { entity: 'camera.gartenkamera' } },
   { id: 'w5', type: 'scene', w: 1, h: 1, cfg: { id: 'scene.filmabend' } }, { id: 'w6', type: 'device', w: 1, h: 1, cfg: { id: 'd09' } },
@@ -414,6 +415,8 @@ function route(method: string, path: string, body: Any): unknown {
   if (is('GET', /^\/auth\/me$/) || is('POST', /^\/auth\/login$/) || is('POST', /^\/setup$/)) return user
   if (is('GET', /^\/apps$/)) return { apps: [...catalog, ...foreignApps()].map(appView), catalogErrors: sources.some((x) => x.id === '3f9c1a2b7d4e') ? { 'IceWhaleTech/CasaOS-AppStore/Portainer': 'Zugriff auf den Docker-Socket ist für Apps aus Fremdquellen nicht erlaubt' } : {} }
   if (is('GET', /^\/profile\/prefs$/)) return prefs
+  if (is('GET', /^\/profile\/home$/)) return homeBoard
+  if (is('PUT', /^\/profile\/home$/)) return (homeBoard = body)
   if (is('GET', /^\/profile\/wall$/)) return wallBoards
   if (is('PUT', /^\/profile\/wall$/)) return (wallBoards = body as unknown as Any[])
   if (is('GET', /^\/access\/me$/)) return { apps: { photos: true, printing: true, smarthome: true }, photosMode: accessRules.photosMode }
@@ -485,6 +488,7 @@ function route(method: string, path: string, body: Any): unknown {
     const c = remoteContainers().find((x) => x.id === m![2])
     return runJob('host-update', `NAS/${c?.name ?? '?'}`, {}, () => { if (c) updatedRemote.add(c.name) })
   }
+  if (is('POST', /^\/docker\/containers\/([^/]+)\/update$/)) return runJob(host ? 'host-update' : 'container-update', m![1].slice(0, 12), {}, () => {})
   if (is('GET', /^\/docker\/hosts$/)) return remoteHosts
   if (is('POST', /^\/docker\/hosts$/)) { const h = { id: 'h' + Date.now().toString(16), name: body.name, url: 'https://' + String(body.url).replace(/^https:\/\//, ''), fingerprint: '', addedAt: now(), online: true, version: '28.5.1', containers: 3, running: 3 }; remoteHosts.push(h); return h }
   if (is('DELETE', /^\/docker\/hosts\/(\w+)$/)) { remoteHosts.splice(remoteHosts.findIndex((h) => h.id === m![1]), 1); return {} }

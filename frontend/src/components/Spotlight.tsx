@@ -85,7 +85,7 @@ export function Spotlight({ user }: { user: User }) {
     <AnimatePresence>
       {isOpen && (
         <motion.div className="fixed inset-0 z-[85] flex justify-center p-4 pt-[12vh]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => set(false)} />
+          <div className="absolute inset-0 bg-[rgb(5_6_13/0.72)]" onClick={() => set(false)} />
           <motion.div role="dialog" aria-label="Suchen" initial={{ y: -12, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: -8, opacity: 0 }}
             className="glass-strong shadow-float relative flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl">
             <div className="flex items-center gap-3 border-b border-line px-4">

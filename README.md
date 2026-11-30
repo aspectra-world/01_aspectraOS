@@ -51,11 +51,19 @@ Home Assistant verbinden (Adresse und Token), gefundene Geräte mit einem Klick 
 Lampen, Steckdosen mit Verbrauch, Kameras, Sensoren, Rollläden, Klima und Szenen nach Räumen
 steuern, live aktualisiert. Details: [docs/HOME.md](docs/HOME.md).
 
+## Homescreen aus Widgets, Container-Updates
+
+- Der **Homescreen** ist ein Raster aus Widgets (Uhr, Server, Zuhause, Container, Apps, Geräte, Räume,
+  Kameras …), im Bearbeiten-Modus frei anzuordnen – im aspectra-Design mit Panels, Space Grotesk/Manrope
+  und Saturn-Logo.
+- **Container aktualisieren** mit einem Knopf: Image laden, Container mit denselben Einstellungen neu
+  erstellen, prüfen, bei Fehler automatisch zurück – auf diesem Server und auf Docker-Hosts.
+
 ## Wandtablet, Schnellsuche, HTTPS
 
 - **Wandtablet-Modus** (Benutzermenü): ein eigenes Vollbild-Dashboard, im WYSIWYG-Editor gestaltet –
   Uhr, Begrüßung, Geräte, Räume, Szenen-Knöpfe, Kameras, Server, Container, Apps, 3D-Drucker, Text.
-  Mehrere Ansichten, Bildschirmschoner-Uhr, bleibt wach, Beenden per langem Druck. Der normale
+  Mehrere Ansichten mit Geräteformat (iPad, Galaxy Tab, Fire HD …), Bildschirmschoner-Uhr, bleibt wach, Beenden per langem Druck. Der normale
   Homescreen bleibt davon unberührt.
 - **Homescreen bearbeiten** (Stift oben rechts): Bereiche verschieben und ausblenden, Uhr; die
   Knöpfe zum Anpassen erscheinen nur in diesem Modus. **Vollbild** pro App.

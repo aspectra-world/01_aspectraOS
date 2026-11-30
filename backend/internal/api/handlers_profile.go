@@ -116,7 +116,7 @@ type uiPrefs struct {
 
 	// task bar (dock)
 	DockPosition string   `json:"dockPosition"` // bottom | left | right (phones always bottom)
-	DockStyle    string   `json:"dockStyle"`    // raised (3D) | glass | flat
+	DockStyle    string   `json:"dockStyle"`    // tile (aspectra) | raised (3D) | glass | flat
 	DockAutoHide bool     `json:"dockAutoHide"` // slides away until the pointer reaches the edge
 	DockLabels   bool     `json:"dockLabels"`   // names under the icons
 	DockHidden   []string `json:"dockHidden"`   // app paths left out, e.g. "/smarthome"
@@ -140,8 +140,8 @@ var (
 )
 
 func defaultPrefs() uiPrefs {
-	return uiPrefs{Wallpaper: "aurora", Accent: "violet", Blur: 0, Dim: 0, DockSize: "md", Motion: "auto",
-		DockPosition: "bottom", DockStyle: "raised", DockHidden: []string{}, Servers: []string{"local"}, ContainerTiles: "full",
+	return uiPrefs{Wallpaper: "starfield", Accent: "bluebell", Blur: 0, Dim: 0, DockSize: "md", Motion: "auto",
+		DockPosition: "bottom", DockStyle: "tile", DockHidden: []string{}, Servers: []string{"local"}, ContainerTiles: "full",
 		Sections: []string{"servers", "home", "containers", "apps"}, HiddenSections: []string{}, Fullscreen: []string{}, Clock: true}
 }
 
@@ -174,7 +174,7 @@ func validatePrefs(p uiPrefs) error {
 		return bad("ungültige Animationseinstellung")
 	case p.DockPosition != "bottom" && p.DockPosition != "left" && p.DockPosition != "right":
 		return bad("ungültige Position der Taskleiste")
-	case p.DockStyle != "raised" && p.DockStyle != "glass" && p.DockStyle != "flat":
+	case p.DockStyle != "tile" && p.DockStyle != "raised" && p.DockStyle != "glass" && p.DockStyle != "flat":
 		return bad("ungültiger Stil der Taskleiste")
 	case p.ContainerTiles != "full" && p.ContainerTiles != "buttons":
 		return bad("ungültige Darstellung der Container")

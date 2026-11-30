@@ -11,10 +11,11 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 export function Button({ variant = 'secondary', loading, className, children, size = 'md', ...p }:
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean; size?: 'sm' | 'md' }) {
   const v = {
-    primary: 'bg-[var(--fg)] text-[var(--bg)] hover:opacity-90',
-    secondary: 'bg-chip hover:bg-[var(--line)]',
+    // aspectra kit: main button filled with the accent, secondary dark with a light edge; hover lights the edge
+    primary: 'bg-[var(--color-accent)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_35%,transparent)]',
+    secondary: 'bg-chip shadow-[inset_0_0_0_1px_var(--line),inset_0_1px_0_rgb(255_255_255/0.06)] hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-accent)_55%,transparent)]',
     ghost: 'hover:bg-chip',
-    danger: 'bg-red-500/90 text-white hover:bg-red-500',
+    danger: 'bg-red-500/90 text-white hover:shadow-[0_0_0_3px_rgb(239_68_68/0.3)]',
   }[variant]
   return (
     <button
@@ -68,9 +69,14 @@ export function Badge({ tone = 'neutral', children }: { tone?: 'neutral' | 'ok' 
     ok: 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-300',
     warn: 'bg-amber-500/15 text-amber-600 dark:text-amber-300',
     bad: 'bg-red-500/15 text-red-600 dark:text-red-300',
-    accent: 'bg-violet-500/15 text-violet-600 dark:text-violet-300',
+    accent: 'bg-[var(--color-accent)]/15 text-[var(--color-accent)]',
   }[tone]
   return <span className={cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium', t)}>{children}</span>
+}
+
+/** Section label in the aspectra style: mono, with an accent dot. */
+export function Kicker({ children, className }: { children: ReactNode; className?: string }) {
+  return <h2 className={cx('kicker', className)}>{children}</h2>
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
@@ -129,7 +135,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-[80] grid place-items-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+          <div className="absolute inset-0 bg-[rgb(5_6_13/0.72)]" onClick={onClose} />
           <motion.div role="dialog" aria-modal="true" aria-label={title}
             initial={{ scale: 0.96, y: 12, opacity: 0 }} animate={{ scale: 1, y: 0, opacity: 1 }} exit={{ scale: 0.97, y: 8, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}
@@ -185,7 +191,7 @@ export function Confirm({ open, onClose, title, body, action, danger = true, typ
 }
 
 export function Progress({ value, tone = 'accent' }: { value: number; tone?: 'accent' | 'ok' | 'warn' | 'bad' }) {
-  const c = { accent: 'from-violet-400 to-sky-400', ok: 'from-emerald-400 to-teal-400', warn: 'from-amber-400 to-orange-400', bad: 'from-red-400 to-rose-500' }[tone]
+  const c = { accent: 'from-[#4e9bd6] to-[#b5a9eb]', ok: 'from-emerald-400 to-teal-400', warn: 'from-amber-400 to-orange-400', bad: 'from-red-400 to-rose-500' }[tone]
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
       <motion.div className={cx('h-full rounded-full bg-gradient-to-r', c)} initial={false} animate={{ width: `${Math.max(2, Math.min(100, value))}%` }} transition={{ type: 'spring', stiffness: 120, damping: 24 }} />

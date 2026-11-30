@@ -25,13 +25,15 @@ type wallBoard struct {
 	ID      string       `json:"id"`
 	Name    string       `json:"name"`
 	Dim     int          `json:"dim"`     // minutes until the screen dims, 0 = never
+	Format  string       `json:"format"`  // device the editor shows: preset id or WxH, ":portrait" turns it
 	Widgets []wallWidget `json:"widgets"` // in display order
 }
 
 var (
 	wallIDRe    = regexp.MustCompile(`^[a-z0-9]{1,24}$`)
 	wallCfgKey  = regexp.MustCompile(`^[a-zA-Z]{1,20}$`)
-	wallTypes   = map[string]bool{"clock": true, "greeting": true, "device": true, "room": true, "camera": true, "server": true, "containers": true, "apps": true, "printing": true, "text": true, "scene": true}
+	wallFormat  = regexp.MustCompile(`^([a-z0-9-]{1,32}|[0-9]{3,4}x[0-9]{3,4})(:portrait)?$`)
+	wallTypes   = map[string]bool{"clock": true, "greeting": true, "device": true, "room": true, "camera": true, "server": true, "containers": true, "apps": true, "printing": true, "text": true, "scene": true, "servers": true, "pinned": true}
 	maxWallSize = 64 << 10
 )
 
@@ -55,6 +57,9 @@ func validateWall(boards []wallBoard) error {
 		seen[b.ID] = true
 		if n := utf8.RuneCountInString(b.Name); n == 0 || n > 40 {
 			return bad("Name der Ansicht: 1–40 Zeichen")
+		}
+		if b.Format != "" && !wallFormat.MatchString(b.Format) {
+			return bad("ungültiges Format")
 		}
 		if b.Dim < 0 || b.Dim > 120 {
 			return bad("Abdunkeln: 0–120 Minuten")
@@ -94,6 +99,47 @@ func (s *Server) putWall(w http.ResponseWriter, r *http.Request, sess *auth.Sess
 		return bad("Wandtablet-Ansichten sind zu groß")
 	}
 	if err := s.Store.SetSetting(wallKey(sess.User.ID), string(b)); err != nil {
+		return err
+	}
+	return ok(w, in)
+}
+
+// ---------- home screen ----------
+// The home screen is a board of widgets too (one per user); "null" until the
+// user edits it, then the browser builds the first one from the old sections.
+
+func homeKey(uid int64) string { return fmt.Sprintf("home.board.%d", uid) }
+
+func (s *Server) getHomeBoard(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	raw := s.Store.Setting(homeKey(sess.User.ID), "")
+	if raw == "" {
+		return ok(w, nil)
+	}
+	var b wallBoard
+	json.Unmarshal([]byte(raw), &b)
+	return ok(w, b)
+}
+
+func (s *Server) putHomeBoard(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	var in wallBoard
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	in.ID, in.Dim, in.Format = "home", 0, ""
+	if in.Name == "" {
+		in.Name = "Homescreen"
+	}
+	if in.Widgets == nil {
+		in.Widgets = []wallWidget{}
+	}
+	if err := validateWall([]wallBoard{in}); err != nil {
+		return err
+	}
+	b, _ := json.Marshal(in)
+	if len(b) > maxWallSize {
+		return bad("Homescreen ist zu groß")
+	}
+	if err := s.Store.SetSetting(homeKey(sess.User.ID), string(b)); err != nil {
 		return err
 	}
 	return ok(w, in)
