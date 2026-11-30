@@ -24,6 +24,7 @@ import (
 	"aspectra.local/aspectrad/internal/home"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
+	"aspectra.local/aspectrad/internal/music"
 	"aspectra.local/aspectrad/internal/photos"
 	"aspectra.local/aspectrad/internal/printing"
 	"aspectra.local/aspectrad/internal/remotes"
@@ -32,6 +33,7 @@ import (
 	"aspectra.local/aspectrad/internal/system"
 	"aspectra.local/aspectrad/internal/tlsmgr"
 	"aspectra.local/aspectrad/internal/updates"
+	"aspectra.local/aspectrad/internal/weather"
 	"aspectra.local/aspectrad/internal/web"
 )
 
@@ -116,7 +118,7 @@ func main() {
 	tlsAddr := env("ASPECTRA_TLS_LISTEN", ":443")
 	tm := &tlsmgr.Manager{Store: st, Dir: filepath.Join(dataDir, "tls"), HTTPSPort: portOf(tlsAddr, 443), Hosts: tlsmgr.DefaultHosts, Log: slog.Default()}
 	tm.Init()
-	srv := &api.Server{Printing: pr, Home: hm, TLS: tm, HTTPPort: portOf(addr, 80), Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
+	srv := &api.Server{Printing: pr, Home: hm, TLS: tm, Weather: weather.New(), Music: music.New(st), HTTPPort: portOf(addr, 80), Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
 		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS(),
 		Sources: sources, DataDir: dataDir}
 

@@ -120,6 +120,9 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, sess *auth.S
 	if s.Photos != nil {
 		s.Photos.ForgetUser(id) // their own Immich key
 	}
+	if s.Music != nil {
+		s.Music.ForgetUser(id) // Navidrome password, Spotify tokens
+	}
 	return ok(w, map[string]bool{"ok": true})
 }
 

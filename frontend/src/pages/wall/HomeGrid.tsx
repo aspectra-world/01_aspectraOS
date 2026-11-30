@@ -28,7 +28,7 @@ function fromSections(admin: boolean): Board {
   return { id: 'home', name: 'Homescreen', dim: 0, widgets }
 }
 
-const CONFIGURABLE = new Set(['clock', 'device', 'room', 'scene', 'camera', 'server', 'text', 'apps', 'servers', 'pinned', 'containers', 'greeting', 'printing'])
+const CONFIGURABLE = new Set(['weather', 'music', 'clock', 'device', 'room', 'scene', 'camera', 'server', 'text', 'apps', 'servers', 'pinned', 'containers', 'greeting', 'printing'])
 
 export default function HomeGrid({ user, editing }: { user: User; editing: boolean }) {
   const admin = user.role === 'admin'
@@ -89,7 +89,7 @@ export default function HomeGrid({ user, editing }: { user: User; editing: boole
         const w: Widget = { id: rid(), type, w: def.w, h: def.h, cfg: {} }
         change([...board.widgets, w])
         setAdding(false)
-        if (['device', 'room', 'scene', 'camera', 'server', 'text'].includes(type)) setEditW(w.id)
+        if (['device', 'room', 'scene', 'camera', 'server', 'text', 'weather', 'music'].includes(type)) setEditW(w.id)
       }} />
       <WidgetDialog w={editing_} ctx={{ ...ctx, editing: true }} onClose={() => setEditW(null)} onChange={(cfg) => editing_ && setW(editing_.id, { cfg })} />
       <WallDeviceSheet d={current} user={user} onClose={() => setOpen(null)} />

@@ -65,6 +65,13 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
 
   const prefs = usePrefs()
   const full = !!page && prefs.fullscreen.includes(section)
+  // back from the Spotify sign-in
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('music') === 'spotify') {
+      toast('success', 'Spotify verbunden', 'Das Musik-Widget steuert jetzt deine Spotify-Geräte.')
+      history.replaceState(null, '', '/')
+    }
+  }, [])
   // a browser set up as wall tablet goes straight to its dashboard after login
   useEffect(() => { if (localStorage.getItem('aspectra-wall') && location.pathname === '/') navigate('/wall', true) }, [])
   if (section === '/wall') {

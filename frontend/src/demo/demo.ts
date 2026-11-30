@@ -342,11 +342,24 @@ const homeDevices: Any[] = [
   dev('script.alles_aus', 'Alles aus', '', 'script', 'new', [ent('script.alles_aus', 'Alles aus', 'off')]),
 ]
 let homeConnected = true
+function demoWeather(): Any {
+  const t0 = new Date(); t0.setMinutes(0, 0, 0)
+  const hours = Array.from({ length: 48 }, (_, i) => new Date(t0.getTime() + i * 3600e3).toISOString().slice(0, 16))
+  const days = Array.from({ length: 6 }, (_, i) => new Date(Date.now() + i * 86400e3).toISOString().slice(0, 10))
+  return {
+    current: { temperature_2m: 7.4, apparent_temperature: 4.9, relative_humidity_2m: 81, weather_code: 2, wind_speed_10m: 14, is_day: 1 },
+    hourly: { time: hours, temperature_2m: hours.map((_, i) => 6 + 3 * Math.sin(i / 4)), weather_code: hours.map((_, i) => [2, 3, 61, 2, 0][i % 5]), precipitation_probability: hours.map((_, i) => (i % 5 === 2 ? 60 : 5)), is_day: hours.map((_, i) => ((t0.getHours() + i) % 24 > 7 && (t0.getHours() + i) % 24 < 17 ? 1 : 0)) },
+    daily: { time: days, weather_code: [2, 61, 3, 0, 71, 2], temperature_2m_max: [9, 8, 7, 10, 3, 6], temperature_2m_min: [3, 4, 2, 1, -2, 0], precipitation_probability_max: [10, 70, 20, 0, 50, 10] },
+  }
+}
 let homeBoard: Any | null = null // built from the sections on first load
 let wallBoards: Any[] = [{ id: 'flur', name: 'Flur', dim: 10, format: 'ipad-air-11', widgets: [
   { id: 'w1', type: 'clock', w: 2, h: 1, cfg: {} }, { id: 'w2', type: 'greeting', w: 2, h: 1, cfg: {} },
   { id: 'w3', type: 'room', w: 2, h: 2, cfg: { area: 'wohnzimmer' } }, { id: 'w4', type: 'camera', w: 2, h: 2, cfg: { entity: 'camera.gartenkamera' } },
   { id: 'w5', type: 'scene', w: 1, h: 1, cfg: { id: 'scene.filmabend' } }, { id: 'w6', type: 'device', w: 1, h: 1, cfg: { id: 'd09' } },
+  { id: 'w8', type: 'weather', w: 2, h: 2, cfg: { place: 'Köln', lat: '50.94', lon: '6.96' } },
+  { id: 'w9', type: 'printing', w: 2, h: 2, cfg: {} },
+  { id: 'w10', type: 'music', w: 2, h: 1, cfg: { source: 'navidrome' } },
   { id: 'w7', type: 'text', w: 2, h: 1, cfg: { text: 'WLAN: Zuhause · Passwort am Kühlschrank' } },
 ] }]
 let accessRules: Any = { apps: { photos: { who: 'all', users: [] }, printing: { who: 'all', users: [] }, smarthome: { who: 'users', users: [2] } }, photosMode: 'personal' }
@@ -415,6 +428,11 @@ function route(method: string, path: string, body: Any): unknown {
   if (is('GET', /^\/auth\/me$/) || is('POST', /^\/auth\/login$/) || is('POST', /^\/setup$/)) return user
   if (is('GET', /^\/apps$/)) return { apps: [...catalog, ...foreignApps()].map(appView), catalogErrors: sources.some((x) => x.id === '3f9c1a2b7d4e') ? { 'IceWhaleTech/CasaOS-AppStore/Portainer': 'Zugriff auf den Docker-Socket ist für Apps aus Fremdquellen nicht erlaubt' } : {} }
   if (is('GET', /^\/profile\/prefs$/)) return prefs
+  if (is('GET', /^\/weather$/)) return demoWeather()
+  if (is('GET', /^\/weather\/search$/)) return [{ name: 'Köln', region: 'Nordrhein-Westfalen', country: 'Deutschland', lat: 50.94, lon: 6.96 }]
+  if (is('GET', /^\/music\/status$/)) return { status: { navidrome: { connected: true, url: 'http://192.168.1.20:4533', user: 'demo' }, spotify: { connected: false } }, redirect: 'https://aspectra.local/api/music/spotify/callback' }
+  if (is('GET', /^\/music\/navidrome\/playlists$/)) return [{ id: 'pl1', name: 'Küche', songs: 2 }]
+  if (is('GET', /^\/music\/navidrome\/queue$/)) return [{ id: 's1', title: 'Saturn Rising', artist: 'Orbit', album: 'Ringe', duration: 214 }, { id: 's2', title: 'Blue Bell', artist: 'Wisteria', album: 'Nebel', duration: 187 }]
   if (is('GET', /^\/profile\/home$/)) return homeBoard
   if (is('PUT', /^\/profile\/home$/)) return (homeBoard = body)
   if (is('GET', /^\/profile\/wall$/)) return wallBoards

@@ -25,6 +25,7 @@ import (
 	"aspectra.local/aspectrad/internal/home"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
+	"aspectra.local/aspectrad/internal/music"
 	"aspectra.local/aspectrad/internal/photos"
 	"aspectra.local/aspectrad/internal/printing"
 	"aspectra.local/aspectrad/internal/remotes"
@@ -33,6 +34,7 @@ import (
 	"aspectra.local/aspectrad/internal/system"
 	"aspectra.local/aspectrad/internal/tlsmgr"
 	"aspectra.local/aspectrad/internal/updates"
+	"aspectra.local/aspectrad/internal/weather"
 )
 
 type Server struct {
@@ -52,6 +54,8 @@ type Server struct {
 	Photos   *photos.Service
 	Home     *home.Service
 	TLS      *tlsmgr.Manager
+	Weather  *weather.Service
+	Music    *music.Service
 	Sources  *apps.Sources
 	DataDir  string // profile pictures and own wallpapers live below <DataDir>/profiles
 	HTTPPort int    // port of the plain listener, for the addresses shown under Remote access
@@ -197,6 +201,26 @@ func (s *Server) Handler() http.Handler {
 	usr("GET /api/profile/wall", s.getWall)
 	usr("PUT /api/profile/wall", s.putWall)
 	usr("GET /api/profile/home", s.getHomeBoard)
+	if s.Music != nil {
+		usr("GET /api/music/status", s.musicStatus)
+		usr("PUT /api/music/navidrome", s.navidromeConnect)
+		usr("DELETE /api/music/navidrome", s.navidromeDisconnect)
+		usr("GET /api/music/navidrome/playlists", s.navidromePlaylists)
+		usr("GET /api/music/navidrome/queue", s.navidromeQueue)
+		usr("GET /api/music/navidrome/{kind}/{id}", s.navidromeMedia)
+		usr("PUT /api/music/spotify", s.spotifyClient)
+		usr("DELETE /api/music/spotify", s.spotifyDisconnect)
+		usr("POST /api/music/spotify/login", s.spotifyLogin)
+		pub("GET /api/music/spotify/callback", s.spotifyCallback)
+		usr("GET /api/music/spotify/player", s.spotifyPlayer)
+		usr("POST /api/music/spotify/player/{action}", s.spotifyControl)
+		usr("GET /api/music/spotify/devices", s.spotifyDevices)
+		usr("GET /api/music/spotify/cover", s.spotifyCover)
+	}
+	if s.Weather != nil {
+		usr("GET /api/weather", s.weather)
+		usr("GET /api/weather/search", s.weatherSearch)
+	}
 	usr("PUT /api/profile/home", s.putHomeBoard)
 
 	// system

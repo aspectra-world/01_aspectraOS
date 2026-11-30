@@ -45,6 +45,11 @@
 - Das Agent-Image `ghcr.io/aspectra-world/aspectra-agent` existiert erst nach dem ersten Release über GitHub Actions; bis dahin lokal bauen (`make agent`).
 - Der Host muss den Port 7443 für aspectraOS erreichbar machen; Docker Desktop/Windows-Hosts wurden nicht getestet.
 
+**Widgets**
+- Spotify: Steuerung nur mit Premium; nur Geräte, die bei Spotify angemeldet sind. Gegen ein echtes Spotify-Konto nicht getestet.
+- Navidrome spielt nur, solange das Widget sichtbar ist (z. B. am Wandtablet); keine Wiedergabe im Hintergrund über Seitenwechsel.
+- Wetter: nur Open-Meteo; keine Unwetterwarnungen.
+
 **HTTPS**
 - Let's Encrypt ist nur gegen die Konfiguration getestet, nicht mit einer echten Ausstellung (braucht eine öffentliche Domain und Portfreigabe). Nur HTTP-01 und TLS-ALPN, kein DNS-01 (keine Wildcards).
 - Die eigene Zertifizierungsstelle muss auf jedem Gerät einmal installiert werden; ohne sie warnt der Browser weiter.

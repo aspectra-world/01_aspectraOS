@@ -33,6 +33,11 @@ Bereiche sind ausdrücklich markiert.
 - Selbst-Update gegen das echte api.github.com (im Test ersetzt durch einen lokalen Server mit identischem Antwortformat).
 - aspectra-agent auf einem zweiten physischen Rechner; getestet gegen die lokale Docker-Engine über das Netzwerk.
 
+## Widgets, Musik, Wetter, Editor (2026-11-30, Version 0.9.0, Entwicklungsumgebung)
+- `make test` grün. Neu: `internal/music` gegen simulierten Subsonic-Server (Token-Anmeldung ohne Passwort im Klartext, falsches Passwort, Playlists, ungültige IDs verworfen, Stream mit Range, Passwort behalten, getrennt pro Benutzer, Löschen) und simuliertes Spotify (PKCE-Prüfung, unbekannter/doppelt genutzter `state`, Status ohne Tokens, Premium-Fehler, Steuerung mit Wertebereichen, Token-Erneuerung, Cover nur von i.scdn.co); `internal/weather` (Rundung auf ~1 km, Zwischenspeicher, Grenzen, Ortssuche).
+- Echt: Navidrome 0.65 im Container mit zwei erzeugten Testtiteln und Playlist – verbunden, Wiedergabe im Browser (Position läuft), „Weiter“, Springen per Range, Playlists. Wetter live von Open-Meteo (Köln). Docker-Gruppen (Compose-Projekt, Namensanfang). Editor: Auswahl, Größen-Vorlage, Eck-Griff, Rückgängig, Zoom 100 % mit Scrollen.
+- Nicht geprüft: Spotify mit einem echten Konto (nur gegen den Simulator), Drucker-Widget mit echtem Drucker (Offline-Zustand im Dev-System, laufender Druck in der Design-Vorschau).
+
 ## Widget-Homescreen, Design, Container-Updates (2026-11-30, Version 0.8.0, Entwicklungsumgebung)
 - `make test` grün. Neu: `TestHomeBoard` (Homescreen-Widgets speichern, ungültige Typen abgelehnt), Wandtablet-Format in `TestWallBoards`, neue Standardwerte der Personalisierung.
 - Container-Update echt geprüft mit lokaler Registry: Container mit v1 (Umgebung, Volume, Neustart-Richtlinie) → v2 per Knopf über den Agent und v3 direkt auf diesem Server; jeweils neues Image, Einstellungen und Volume erhalten, alter Container entfernt.

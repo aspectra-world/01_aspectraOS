@@ -53,6 +53,11 @@ steuern, live aktualisiert. Details: [docs/HOME.md](docs/HOME.md).
 
 ## Homescreen aus Widgets, Container-Updates
 
+- Widgets für **Wetter** (Open-Meteo), **Musik** (Navidrome abspielen, Spotify steuern) und den
+  **3D-Drucker** (Fortschritt, Temperaturen, AMS, Statistik); Editor mit Seitenleiste, Eck-Griff,
+  Rückgängig und eigenem Zoom – [docs/WIDGETS.md](docs/WIDGETS.md).
+- **Docker-Übersicht** nach App, Compose-Projekt oder Namensanfang gruppiert.
+
 - Der **Homescreen** ist ein Raster aus Widgets (Uhr, Server, Zuhause, Container, Apps, Geräte, Räume,
   Kameras …), im Bearbeiten-Modus frei anzuordnen – im aspectra-Design mit Panels, Space Grotesk/Manrope
   und Saturn-Logo.
@@ -141,6 +146,7 @@ Für Änderungen an der Oberfläche muss keine ISO gebaut werden:
 - [docs/HOME.md](docs/HOME.md) – aspectra Home (Home Assistant)
 - [docs/HTTPS.md](docs/HTTPS.md) – HTTPS-Zertifikate
 - [docs/REMOTE.md](docs/REMOTE.md) – Fernzugriff über WireGuard
+- [docs/WIDGETS.md](docs/WIDGETS.md) – Widgets, Wandtablet-Editor, Musik und Wetter
 - [docs/AGENT.md](docs/AGENT.md) – aspectra-agent für weitere Docker-Hosts
 - [docs/APP_SOURCES.md](docs/APP_SOURCES.md) – eigene App-Store-Quellen (aspectraOS- und CasaOS-Format)
 - [CHANGELOG.md](CHANGELOG.md)

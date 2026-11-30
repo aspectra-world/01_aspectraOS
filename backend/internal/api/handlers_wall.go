@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"unicode/utf8"
 
 	"aspectra.local/aspectrad/internal/auth"
@@ -33,7 +34,7 @@ var (
 	wallIDRe    = regexp.MustCompile(`^[a-z0-9]{1,24}$`)
 	wallCfgKey  = regexp.MustCompile(`^[a-zA-Z]{1,20}$`)
 	wallFormat  = regexp.MustCompile(`^([a-z0-9-]{1,32}|[0-9]{3,4}x[0-9]{3,4})(:portrait)?$`)
-	wallTypes   = map[string]bool{"clock": true, "greeting": true, "device": true, "room": true, "camera": true, "server": true, "containers": true, "apps": true, "printing": true, "text": true, "scene": true, "servers": true, "pinned": true}
+	wallTypes   = map[string]bool{"clock": true, "greeting": true, "device": true, "room": true, "camera": true, "server": true, "containers": true, "apps": true, "printing": true, "text": true, "scene": true, "servers": true, "pinned": true, "weather": true, "music": true}
 	maxWallSize = 64 << 10
 )
 
@@ -143,4 +144,30 @@ func (s *Server) putHomeBoard(w http.ResponseWriter, r *http.Request, sess *auth
 		return err
 	}
 	return ok(w, in)
+}
+
+// ---------- weather widget ----------
+
+func (s *Server) weather(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	lat, err1 := strconv.ParseFloat(r.URL.Query().Get("lat"), 64)
+	lon, err2 := strconv.ParseFloat(r.URL.Query().Get("lon"), 64)
+	if err1 != nil || err2 != nil {
+		return bad("Ort fehlt")
+	}
+	data, err := s.Weather.Forecast(r.Context(), lat, lon)
+	if err != nil {
+		return &HTTPError{http.StatusBadGateway, err.Error()}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(data)
+	return nil
+}
+
+func (s *Server) weatherSearch(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	p, err := s.Weather.Search(r.Context(), r.URL.Query().Get("q"))
+	if err != nil {
+		return &HTTPError{http.StatusBadGateway, err.Error()}
+	}
+	return ok(w, p)
 }

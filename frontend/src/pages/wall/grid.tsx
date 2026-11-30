@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { get } from '../../lib/api'
 import { Button, cx, ErrorNote, Input, Modal } from '../../components/ui'
 import { useMedia } from '../../components/Dock'
+import { WeatherSettings } from './WeatherWidget'
+import { MusicSettings } from './MusicWidget'
 import { bare, type Ctx, type Widget, type WidgetType, WIDGETS } from './Widgets'
 
 export const rid = () => Math.random().toString(36).slice(2, 10)
@@ -58,13 +60,13 @@ export function AddDialog({ open, admin, onClose, onAdd }: { open: boolean; admi
 }
 
 
-export function WidgetDialog({ w, ctx, onClose, onChange }: { w: Widget | null; ctx: Ctx; onClose: () => void; onChange: (cfg: Record<string, string>) => void }) {
+/** The settings of one widget (used in the dialog and in the editor's side panel). */
+export function WidgetSettingsForm({ w, ctx, onChange }: { w: Widget; ctx: Ctx; onChange: (cfg: Record<string, string>) => void }) {
   const [servers, setServers] = useState<{ id: string; name: string }[]>([])
   useEffect(() => {
     if (w?.type === 'server') get<{ id: string; name: string }[]>('/docker/hosts').then((h) => setServers([{ id: 'local', name: 'Dieser Server' }, ...h])).catch(() => setServers([{ id: 'local', name: 'Dieser Server' }]))
   }, [w?.type])
   const added = useMemo(() => ctx.home?.devices.filter((d) => d.status === 'added') ?? [], [ctx.home])
-  if (!w) return <Modal open={false} onClose={onClose} title="">{null}</Modal>
   const set = (k: string, v: string) => onChange({ ...w.cfg, [k]: v })
   const pick = (label: string, key: string, options: { id: string; name: string }[]) => (
     <label className="block">
@@ -77,7 +79,6 @@ export function WidgetDialog({ w, ctx, onClose, onChange }: { w: Widget | null; 
   )
   const noHome = !ctx.home?.status.configured && ['device', 'room', 'scene', 'camera'].includes(w.type)
   return (
-    <Modal open onClose={onClose} title={WIDGETS.find((x) => x.type === w.type)?.label ?? 'Element'}>
       <div className="space-y-4">
         {noHome && <ErrorNote>aspectra Home ist noch nicht mit Home Assistant verbunden.</ErrorNote>}
         {w.type === 'device' && pick('Gerät', 'id', added.filter((d) => d.kind !== 'camera').map((d) => ({ id: d.id, name: d.name })))}
@@ -97,6 +98,9 @@ export function WidgetDialog({ w, ctx, onClose, onChange }: { w: Widget | null; 
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.size === 'large'} onChange={(e) => set('size', e.target.checked ? 'large' : '')} />Große Schrift</label>
         </>}
         {w.type === 'clock' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.greeting === '1'} onChange={(e) => set('greeting', e.target.checked ? '1' : '')} />Begrüßung darunter („Guten Abend, …“)</label>}
+        {w.type === 'printing' && <PrinterSettings w={w} set={set} />}
+        {w.type === 'weather' && <WeatherSettings place={w.cfg.place} onPick={(p) => onChange({ ...w.cfg, place: p.name, lat: String(p.lat), lon: String(p.lon) })} />}
+        {w.type === 'music' && <MusicSettings source={w.cfg.source} onSource={(v) => set('source', v)} />}
         {w.type === 'apps' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.big === '1'} onChange={(e) => set('big', e.target.checked ? '1' : '')} />Große Symbole</label>}
         {['servers', 'pinned', 'containers'].includes(w.type) && <p className="text-sm text-muted">Was hier erscheint, wählst du im Bearbeiten-Modus direkt im Widget („Server wählen“, „Hinzufügen“) oder in aspectra Home mit „Auf den Homescreen“.</p>}
         <label className="block">
@@ -105,8 +109,14 @@ export function WidgetDialog({ w, ctx, onClose, onChange }: { w: Widget | null; 
             <option value="panel">Panel</option><option value="none">Ohne (direkt auf dem Hintergrundbild)</option>
           </select>
         </label>
-        <div className="flex justify-end"><Button variant="primary" onClick={onClose}>Fertig</Button></div>
       </div>
+  )
+}
+
+export function WidgetDialog({ w, ctx, onClose, onChange }: { w: Widget | null; ctx: Ctx; onClose: () => void; onChange: (cfg: Record<string, string>) => void }) {
+  return (
+    <Modal open={!!w} onClose={onClose} title={WIDGETS.find((x) => x.type === w?.type)?.label ?? 'Element'}>
+      {w && <div className="space-y-4"><WidgetSettingsForm w={w} ctx={ctx} onChange={onChange} /><div className="flex justify-end"><Button variant="primary" onClick={onClose}>Fertig</Button></div></div>}
     </Modal>
   )
 }
@@ -139,6 +149,26 @@ export function EditFrame({ w, i, body, drag, setDrag, onMove, onChange, onRemov
         {!noHeight && <EBtn label="Höhe ändern" onClick={() => onChange({ h: w.h >= 3 ? 1 : w.h + 1 })}><span className="text-[11px] font-semibold">H</span></EBtn>}
         <EBtn label="Nach hinten" onClick={() => onMove(i, i + 1)}><ArrowRight className="size-3.5" /></EBtn>
       </div>
+    </div>
+  )
+}
+
+function PrinterSettings({ w, set }: { w: Widget; set: (k: string, v: string) => void }) {
+  const [printers, setPrinters] = useState<{ id: number; name: string }[]>([])
+  useEffect(() => { get<{ id: number; name: string }[]>('/printing/printers').then(setPrinters).catch(() => {}) }, [])
+  return (
+    <div className="space-y-3">
+      {printers.length > 1 && (
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-medium text-muted">Drucker</span>
+          <select value={w.cfg.id ?? ''} onChange={(e) => set('id', e.target.value)} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]">
+            <option value="">Erster Drucker</option>
+            {printers.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.stats !== '0'} onChange={(e) => set('stats', e.target.checked ? '' : '0')} />Statistik der letzten 30 Tage</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.camera === '1'} onChange={(e) => set('camera', e.target.checked ? '1' : '')} />Kamerabild (ab mittlerer Breite)</label>
     </div>
   )
 }

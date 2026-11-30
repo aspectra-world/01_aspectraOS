@@ -1,24 +1,29 @@
 // Wall tablet widgets: what each element type shows.
 import { motion } from 'framer-motion'
-import { Camera, Download, Play, Printer, Sparkles } from 'lucide-react'
+import { Camera, Download, Play, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, appURL, get, type App, type User } from '../../lib/api'
 import { greeting } from '../../lib/format'
 import { navigate } from '../../lib/router'
 import { ContainerBoard } from '../../components/ContainerBoard'
 import { ServerCard, ServerStats } from '../../components/ServerStats'
+import { PrinterWidget } from './PrinterWidget'
+import { WeatherWidget } from './WeatherWidget'
+import { MusicWidget } from './MusicWidget'
 import { HomeBoard } from '../../components/HomeBoard'
-import { cx, Progress, Spinner, StatusDot } from '../../components/ui'
+import { cx, Spinner, StatusDot } from '../../components/ui'
 import { useLive } from '../../lib/live'
 import { call, cameraSrc, type Device, type Overview, useHomePins } from '../home/lib'
 import { DeviceSheet, DeviceTile } from '../home/Tiles'
 
 export type Widget = { id: string; type: WidgetType; w: number; h: number; cfg: Record<string, string> }
-export type WidgetType = 'clock' | 'greeting' | 'device' | 'room' | 'scene' | 'camera' | 'server' | 'servers' | 'pinned' | 'containers' | 'apps' | 'printing' | 'text'
+export type WidgetType = 'weather' | 'music' | 'clock' | 'greeting' | 'device' | 'room' | 'scene' | 'camera' | 'server' | 'servers' | 'pinned' | 'containers' | 'apps' | 'printing' | 'text'
 export type Board = { id: string; name: string; dim: number; format?: string; widgets: Widget[] }
 
 export const WIDGETS: { type: WidgetType; label: string; hint: string; w: number; h: number; admin?: boolean }[] = [
   { type: 'clock', label: 'Uhr', hint: 'Uhrzeit und Datum', w: 2, h: 1 },
+  { type: 'weather', label: 'Wetter', hint: 'Jetzt, die nächsten Stunden und Tage (Open-Meteo)', w: 2, h: 1 },
+  { type: 'music', label: 'Musik', hint: 'Navidrome hier abspielen oder Spotify steuern', w: 2, h: 1 },
   { type: 'greeting', label: 'Begrüßung', hint: 'Guten Morgen … mit Namen', w: 2, h: 1 },
   { type: 'device', label: 'Gerät', hint: 'Lampe, Steckdose, Thermostat … aus aspectra Home', w: 1, h: 1 },
   { type: 'room', label: 'Raum', hint: 'Alle Geräte eines Raums', w: 2, h: 2 },
@@ -29,7 +34,7 @@ export const WIDGETS: { type: WidgetType; label: string; hint: string; w: number
   { type: 'pinned', label: 'Zuhause', hint: 'Deine Geräte aus aspectra Home für den Homescreen', w: 4, h: 1 },
   { type: 'containers', label: 'Container', hint: 'Die Container-Kacheln vom Homescreen', w: 2, h: 2, admin: true },
   { type: 'apps', label: 'Apps', hint: 'Installierte Apps zum Öffnen', w: 2, h: 1 },
-  { type: 'printing', label: '3D-Drucker', hint: 'Status und Fortschritt aus aspectra Printing', w: 2, h: 1 },
+  { type: 'printing', label: '3D-Drucker', hint: 'Fortschritt, Datei, Temperaturen, AMS, Statistik und Kamera', w: 2, h: 2 },
   { type: 'text', label: 'Text', hint: 'Notiz, WLAN-Name, Hinweis …', w: 2, h: 1 },
 ]
 
@@ -41,6 +46,8 @@ export const bare = (w: Widget) => (w.cfg.bg ? w.cfg.bg === 'none' : BARE.has(w.
 
 export function WidgetBody({ w, ctx }: { w: Widget; ctx: Ctx }) {
   switch (w.type) {
+    case 'weather': return <WeatherWidget lat={w.cfg.lat} lon={w.cfg.lon} place={w.cfg.place} wide={w.w >= 2} tall={w.h >= 2} />
+    case 'music': return <MusicWidget source={w.cfg.source} big={w.w >= 2 && w.h >= 2} />
     case 'clock': return <ClockW big={w.h > 1 || w.w > 2} greet={w.cfg.greeting === '1' ? ctx.user.displayName.split(' ')[0] : ''} />
     case 'greeting': return <div className="flex h-full flex-col justify-center px-5"><div className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting()}, {ctx.user.displayName.split(' ')[0]}</div><div className="mt-1 text-sm text-muted">{new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
     case 'device': return <DeviceW id={w.cfg.id} ctx={ctx} />
@@ -52,7 +59,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'pinned': return <HomeBoard user={ctx.user} />
     case 'containers': return <div className="scroll-thin h-full overflow-y-auto px-1 [&>section]:mt-0">{ctx.user.role === 'admin' ? <ContainerBoard /> : <Missing text="Nur für Administratoren" />}</div>
     case 'apps': return <AppsW big={w.cfg.big === '1'} />
-    case 'printing': return <PrintingW />
+    case 'printing': return <PrinterWidget id={w.cfg.id} stats={w.cfg.stats !== '0'} camera={w.cfg.camera === '1'} big={w.w >= 2 && w.h >= 2} />
     case 'text': return <div className={cx('scroll-thin h-full overflow-y-auto whitespace-pre-wrap px-5 py-4', w.cfg.size === 'large' ? 'text-2xl font-semibold' : 'text-base')}>{w.cfg.text || <span className="text-muted">Text eingeben …</span>}</div>
   }
   return null
@@ -185,31 +192,6 @@ function AppIcon({ app, index }: { app: App; index: number }) {
   )
 }
 
-type PrintCard = { printers: { id: number; name: string; online: boolean; state: string; job: string; progress: number | null; remainingMinutes: number | null }[] }
-const PSTATE: Record<string, string> = { IDLE: 'Bereit', PREPARE: 'Bereitet vor', RUNNING: 'Druckt', PAUSE: 'Pausiert', FINISH: 'Fertig', FAILED: 'Abgebrochen' }
-
-function PrintingW() {
-  const [c, setC] = useState<PrintCard | null>(null)
-  useEffect(() => {
-    const load = () => get<PrintCard>('/printing/home').then(setC).catch(() => setC({ printers: [] }))
-    load()
-    const t = setInterval(load, 10000)
-    return () => clearInterval(t)
-  }, [])
-  if (!c) return <div className="grid h-full place-items-center"><Spinner /></div>
-  if (!c.printers.length) return <Missing text="Kein Drucker in aspectra Printing" />
-  return (
-    <div className="flex h-full flex-col justify-center gap-3 px-5">
-      {c.printers.map((p) => (
-        <div key={p.id}>
-          <div className="flex items-center gap-2 text-sm"><Printer className="size-4 text-muted" /><span className="font-semibold">{p.name}</span>
-            <span className="ml-auto text-muted">{p.online ? PSTATE[p.state] ?? p.state : 'Offline'}{p.remainingMinutes ? ` · noch ${p.remainingMinutes} min` : ''}</span></div>
-          {p.state === 'RUNNING' && p.progress != null && <div className="mt-2"><div className="mb-1 truncate text-xs text-muted">{p.job} · {p.progress} %</div><Progress value={p.progress} /></div>}
-        </div>
-      ))}
-    </div>
-  )
-}
 
 /** The device sheet of the wall, with pinning to the normal home screen. */
 export function WallDeviceSheet({ d, user, onClose }: { d: Device | null; user: User; onClose: () => void }) {

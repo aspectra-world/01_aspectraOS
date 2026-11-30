@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.9.0 – 2026-11-30
+
+### Deutsch
+- **Wandtablet-Editor überarbeitet:**
+  - Ein Klick wählt ein Widget aus. Rechts erscheinen Größen-Vorlagen (1×1 bis 4×3), alle Einstellungen, Duplizieren und Entfernen.
+  - Ohne Auswahl stehen dort die Elemente zum Hinzufügen und die Einstellungen der Ansicht.
+  - Größe direkt am Eck-Griff ziehen, Widgets per Ziehen verschieben.
+  - Rückgängig und Wiederholen; Tastenkürzel Entf, Strg/⌘+D, Strg/⌘+Z und ←/→.
+  - **Eigener Zoom** für die Arbeitsfläche, ohne den Browser zu zoomen: −/+, „Einpassen“, „100 %“, Strg/⌘ + Mausrad oder Zwei-Finger-Geste. Gilt auch ohne gewähltes Gerät (dann für dieses Fenster).
+- **Neues 3D-Drucker-Widget:** Fortschrittsring mit Restzeit und Fertigzeit, Datei und Schicht, Düse/Bett/Kammer mit Zieltemperatur, AMS-Farben, optional Kamerabild und die Statistik der letzten 30 Tage (Drucke, Erfolg, Druckzeit, Filament). Druckerwahl bei mehreren Druckern, live über den Hub.
+- **Wetter-Widget** mit Open-Meteo, ohne Konto und Schlüssel:
+  - Jetzt mit gefühlter Temperatur, Feuchte und Wind; dazu die nächsten Stunden mit Regenwahrscheinlichkeit und fünf Tage.
+  - Den Ort suchst du über den Namen.
+  - aspectraOS fragt die Daten ab, mit auf etwa 1 km gerundeten Koordinaten und 10 Minuten Zwischenspeicher.
+- **Musik-Widget:**
+  - **Navidrome** (oder ein anderer Subsonic-Server) spielt direkt auf dem Wandtablet: Zufallswiedergabe oder Playlist, Cover, Springen im Titel, Lautstärke.
+  - **Spotify** steuert, was auf deinen Spotify-Geräten läuft: Titel und Cover, Abspielen/Pause/Weiter, Lautstärke, Zufall, Gerät wählen. Anmeldung über deine eigene Spotify-App mit PKCE; Spotify erlaubt die Steuerung nur mit Premium.
+  - Konten gelten pro Benutzer. Passwort und Tokens bleiben auf dem Server; Stream und Cover laufen über aspectraOS.
+- **Docker-Übersicht nach Zusammengehörigkeit gruppiert:**
+  - App-Store-Apps, Compose-Projekte und Container mit gleichem Namensanfang (z. B. `nextcloud_app`, `nextcloud_db`, `nextcloud_redis`) stehen unter einer Überschrift.
+  - Jede Gruppe zeigt den Status, lässt sich auf- und zuklappen und als Ganzes aktualisieren.
+
+### English
+- **Wall tablet editor reworked:**
+  - A click selects a widget. On the right you get size presets (1×1 to 4×3), all settings, duplicate and remove.
+  - Without a selection, that area shows the elements to add and the view settings.
+  - Pull the corner handle to resize, drag widgets to move them.
+  - Undo and redo; shortcuts Delete, Ctrl/⌘+D, Ctrl/⌘+Z and ←/→.
+  - **Its own zoom** for the work area, without zooming the browser: −/+, "Fit", "100 %", Ctrl/⌘ + wheel or pinch. Also without a chosen device (then for this window).
+- **New 3D printer widget:** progress ring with remaining and finish time, file and layer, nozzle/bed/chamber with target, AMS colours, optionally the camera picture and the statistics of the last 30 days (prints, success, print time, filament). Choose the printer when there are several; live through the hub.
+- **Weather widget** with Open-Meteo, no account or key:
+  - Now with feels-like temperature, humidity and wind; plus the next hours with rain probability and five days.
+  - You find the place by name.
+  - aspectraOS fetches the data, with coordinates rounded to about 1 km and a 10-minute cache.
+- **Music widget:**
+  - **Navidrome** (or another Subsonic server) plays right on the wall tablet: random or playlist, cover, seeking, volume.
+  - **Spotify** controls what plays on your Spotify devices: title and cover, play/pause/next, volume, shuffle, device choice. Sign-in through your own Spotify app with PKCE; Spotify allows control only with Premium.
+  - Accounts are per user. Password and tokens stay on the server; streams and covers go through aspectraOS.
+- **Docker overview grouped by what belongs together:**
+  - App Store apps, Compose projects and containers with the same name start (e.g. `nextcloud_app`, `nextcloud_db`, `nextcloud_redis`) sit under one heading.
+  - Each group shows its state, can be expanded and collapsed, and updated as a whole.
+
 ## 0.8.0 – 2026-11-30
 
 ### Deutsch

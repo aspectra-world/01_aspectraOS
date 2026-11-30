@@ -1,10 +1,11 @@
-import { CloudDownload, Copy, Download, FileDown, Pin as PinIcon, PinOff, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
+import { ChevronRight, CloudDownload, Copy, Download, FileDown, Pin as PinIcon, PinOff, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { del, get, post, type Job } from '../lib/api'
 import { ago, bytes, copyText, dateTime } from '../lib/format'
 import { toast, trackJob, useLive } from '../lib/live'
 import { navigate } from '../lib/router'
 import { updateContainer } from '../lib/containerUpdate'
+import { ask } from '../components/Ask'
 import { samePin, savePins, usePins } from '../lib/pins'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Field, Input, Modal, Section, Spinner, StatusDot, Tabs } from '../components/ui'
 
@@ -158,6 +159,13 @@ function Containers({ host }: { host: string }) {
   const [origin, setOrigin] = useState<'all' | 'app' | 'compose' | 'manual'>('all')
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('aspectra-docker-collapsed') ?? '[]')))
+  const toggle = (k: string) => setCollapsed((c) => {
+    const n = new Set(c)
+    if (n.has(k)) n.delete(k); else n.add(k)
+    localStorage.setItem('aspectra-docker-collapsed', JSON.stringify([...n]))
+    return n
+  })
   useEffect(() => { const t = setInterval(reload, 5000); return () => clearInterval(t) }, [reload])
   const list = useMemo(() => (data ?? []).filter((c) =>
     (filter === 'all' || (filter === 'running' ? c.state === 'running' : c.state !== 'running')) &&
@@ -177,25 +185,94 @@ function Containers({ host }: { host: string }) {
         {!host && <Tabs value={origin} onChange={setOrigin} items={[{ id: 'all', label: 'Jede Herkunft' }, { id: 'app', label: 'Apps' }, { id: 'compose', label: 'Compose' }, { id: 'manual', label: 'Manuell' }]} />}
       </div>
       {list.length === 0 ? <Empty title="Keine Container" /> : (
-        <div className="overflow-hidden rounded-2xl border border-line">
-          {list.map((c) => (
-            <button key={c.id} onClick={() => setSel(c.id)} className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left last:border-0 hover:bg-chip">
-              <StatusDot state={c.health === 'unhealthy' ? 'unhealthy' : c.state} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2"><span className="truncate font-medium">{c.name}</span>
-                  <Badge tone={c.origin === 'app' ? 'accent' : 'neutral'}>{c.origin === 'app' ? `App · ${c.appId}` : c.origin === 'compose' ? `Compose · ${c.project}` : 'Manuell'}</Badge></div>
-                <div className="truncate font-mono text-xs text-muted">{c.image}</div>
-              </div>
-              <div className="hidden text-right text-xs text-muted md:block">
-                <div>{c.status}</div>
-                <div className="font-mono">{c.ports.filter((p) => p.PublicPort).map((p) => `${p.PublicPort}→${p.PrivatePort}/${p.Type}`).filter((v, i, a) => a.indexOf(v) === i).join(', ')}</div>
-              </div>
-            </button>
+        <div className="space-y-3">
+          {groupContainers(list).map((g) => (
+            <ContainerGroup key={g.key} g={g} host={host} open={!collapsed.has(g.key)} onToggle={() => toggle(g.key)} onSelect={setSel} />
           ))}
         </div>
       )}
       <ContainerDetail id={sel} host={host} onClose={() => { setSel(null); reload() }} />
     </div>
+  )
+}
+
+type Group = { key: string; name: string; kind: 'app' | 'compose' | 'name' | 'single'; items: Container[] }
+
+/** Containers that belong together under one heading: an App Store app, a
+ *  Compose project, or – without labels – the same name start (nextcloud_app,
+ *  nextcloud_db, nextcloud-redis → nextcloud). The rest under "Einzelne Container". */
+export function groupContainers(list: Container[]): Group[] {
+  const groups = new Map<string, Group>()
+  const add = (key: string, name: string, kind: Group['kind'], c: Container) => {
+    if (!groups.has(key)) groups.set(key, { key, name, kind, items: [] })
+    groups.get(key)!.items.push(c)
+  }
+  const rest: Container[] = []
+  for (const c of list) {
+    if (c.origin === 'app' && c.appId) add('app:' + c.appId, c.appId, 'app', c)
+    else if (c.project) add('compose:' + c.project, c.project, 'compose', c)
+    else rest.push(c)
+  }
+  const prefix = (n: string) => n.toLowerCase().split(/[_.-]/)[0]
+  const counts = new Map<string, number>()
+  for (const c of rest) counts.set(prefix(c.name), (counts.get(prefix(c.name)) ?? 0) + 1)
+  const single: Container[] = []
+  for (const c of rest) {
+    const p = prefix(c.name)
+    if (p.length >= 2 && (counts.get(p) ?? 0) > 1) add('name:' + p, p, 'name', c)
+    else single.push(c)
+  }
+  const out = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name))
+  for (const g of out) g.items.sort((a, b) => a.name.localeCompare(b.name))
+  if (single.length) out.push({ key: 'single', name: 'Einzelne Container', kind: 'single', items: single.sort((a, b) => a.name.localeCompare(b.name)) })
+  return out
+}
+
+const KIND_LABEL: Record<Group['kind'], string> = { app: 'App', compose: 'Compose', name: 'Zusammengehörig', single: '' }
+
+function ContainerGroup({ g, host, open, onToggle, onSelect }: { g: Group; host: string; open: boolean; onToggle: () => void; onSelect: (id: string) => void }) {
+  const running = g.items.filter((c) => c.state === 'running').length
+  const unhealthy = g.items.some((c) => c.health === 'unhealthy')
+  const state = unhealthy ? 'unhealthy' : running === g.items.length ? 'running' : running === 0 ? 'stopped' : 'partial'
+  const updateAll = async () => {
+    const ok = await ask({ title: `${g.items.length} Container von „${g.name}“ aktualisieren?`, danger: false, action: 'Alle aktualisieren',
+      body: 'Jeder Container lädt sein Image neu und wird bei einem neuen Image mit denselben Einstellungen neu erstellt – nacheinander, mit automatischer Rückkehr bei Fehlern.' })
+    if (!ok) return
+    for (const c of g.items) {
+      try { trackJob(await post<Job>(withHost(`/docker/containers/${c.id}/update`, host))) } catch (e) { toast('error', c.name, (e as Error).message) }
+    }
+  }
+  return (
+    <section className="overflow-hidden rounded-2xl border border-line">
+      {g.kind !== 'single' || g.items.length > 0 ? (
+        <div className="flex items-center gap-2 bg-chip px-3 py-2">
+          <button onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+            <ChevronRight className={cx('size-4 shrink-0 text-muted transition', open && 'rotate-90')} />
+            <StatusDot state={state} />
+            <span className="truncate font-display text-[15px]">{g.name}</span>
+            {KIND_LABEL[g.kind] && <Badge tone={g.kind === 'app' ? 'accent' : 'neutral'}>{KIND_LABEL[g.kind]}</Badge>}
+            <span className="shrink-0 text-xs tabular-nums text-muted">{running}/{g.items.length} aktiv</span>
+          </button>
+          {g.kind !== 'app' && g.kind !== 'single' && (
+            <Button size="sm" variant="ghost" onClick={updateAll} title="Alle Container dieser Gruppe aktualisieren"><CloudDownload className="size-3.5" /><span className="hidden sm:inline">Aktualisieren</span></Button>
+          )}
+        </div>
+      ) : null}
+      {open && g.items.map((c) => (
+        <button key={c.id} onClick={() => onSelect(c.id)} className="flex w-full items-center gap-3 border-t border-line px-4 py-3 pl-9 text-left hover:bg-chip">
+          <StatusDot state={c.health === 'unhealthy' ? 'unhealthy' : c.state} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2"><span className="truncate font-medium">{c.service || c.name}</span>
+              {c.service && c.service !== c.name && <span className="truncate font-mono text-[11px] text-muted">{c.name}</span>}</div>
+            <div className="truncate font-mono text-xs text-muted">{c.image}</div>
+          </div>
+          <div className="hidden text-right text-xs text-muted md:block">
+            <div>{c.status}</div>
+            <div className="font-mono">{c.ports.filter((p) => p.PublicPort).map((p) => `${p.PublicPort}→${p.PrivatePort}/${p.Type}`).filter((v, i, a) => a.indexOf(v) === i).join(', ')}</div>
+          </div>
+        </button>
+      ))}
+    </section>
   )
 }
 
