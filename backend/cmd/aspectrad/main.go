@@ -17,6 +17,7 @@ import (
 	"aspectra.local/aspectrad/internal/audit"
 	"aspectra.local/aspectrad/internal/auth"
 	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/home"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/photos"
@@ -97,7 +98,8 @@ func main() {
 		slog.Error("printing", "err", err)
 		os.Exit(1)
 	}
-	srv := &api.Server{Printing: pr, Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
+	hm := home.New(home.Options{Store: st, Hub: h, Log: slog.Default()})
+	srv := &api.Server{Printing: pr, Home: hm, Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
 		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS(),
 		Sources: sources, DataDir: dataDir}
 
@@ -108,6 +110,8 @@ func main() {
 	go self.Resume(ctx)
 	pr.Start(ctx)
 	defer pr.Stop()
+	hm.Start()
+	defer hm.Stop()
 
 	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {

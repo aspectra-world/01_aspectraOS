@@ -203,6 +203,7 @@ function photoFilter(q: URLSearchParams) {
   let m = p.match(/^\/apps\/([^/]+)\/icon/)
   if (m) return iconFor(m[1])
   if (p.startsWith('/printing/')) return placeholder(p.includes('camera') ? 'cam' : p, 0)
+  if (p.startsWith('/home/camera/')) return placeholder('garten', 0)
   if (p.startsWith('/profile/wallpaper')) return blobs.wallpaper ?? ''
   if (/^\/users\/1\/avatar/.test(p)) return blobs.avatar ?? ''
   m = p.match(/^\/photos\/media\/(\w+)\/(.+)$/)
@@ -311,7 +312,74 @@ function printingRoute(method: string, p: string): unknown {
   return undefined
 }
 
+// ---------- aspectra Home ----------
+const homeAreas = [{ id: 'buero', name: 'Büro' }, { id: 'garten', name: 'Garten' }, { id: 'kueche', name: 'Küche' }, { id: 'schlafzimmer', name: 'Schlafzimmer' }, { id: 'wohnzimmer', name: 'Wohnzimmer' }]
+const ent = (id: string, name: string, state: string, attributes: Any = {}) => ({ id, domain: id.split('.')[0], name, state, attributes, changed: new Date(0).toISOString() })
+const sens = (id: string, name: string, cls: string, unit: string, v: string) => ent(id, name, v, { device_class: cls, unit_of_measurement: unit })
+const lamp = (id: string, name: string, color: boolean, on = true) => ent(id, name, on ? 'on' : 'off', color
+  ? { brightness: on ? 180 : null, color_mode: 'hs', hs_color: [32, 70], supported_color_modes: ['color_temp', 'hs'], min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500 }
+  : { brightness: on ? 140 : null, color_mode: 'brightness', supported_color_modes: ['brightness'] })
+const dev = (id: string, name: string, area: string, kind: string, status: string, entities: Any[], extra: Any = {}) => ({ id, name, area, kind, status, entities, ...extra })
+const plugDev = (id: string, name: string, area: string, slug: string, on: boolean, w: string, kwh: string, status = 'added') =>
+  dev(id, name, area, 'switch', status, [ent(`switch.${slug}`, name, on ? 'on' : 'off'), sens(`sensor.${slug}_power`, 'Leistung', 'power', 'W', w), sens(`sensor.${slug}_energy`, 'Energie', 'energy', 'kWh', kwh)],
+    { manufacturer: 'Shelly', model: 'Plus Plug S', power: `sensor.${slug}_power`, energy: `sensor.${slug}_energy` })
+const homeDevices: Any[] = [
+  dev('d01', 'Stehlampe', 'wohnzimmer', 'light', 'added', [lamp('light.stehlampe', 'Stehlampe', true)], { manufacturer: 'Philips', model: 'Hue Go' }),
+  dev('d02', 'Deckenlicht', 'wohnzimmer', 'light', 'added', [lamp('light.deckenlicht', 'Deckenlicht', false, false)], { manufacturer: 'IKEA' }),
+  plugDev('d03', 'Fernseher', 'wohnzimmer', 'fernseher', true, '84.2', '112.47'),
+  plugDev('d04', 'Kaffeemaschine', 'kueche', 'kaffeemaschine', false, '0', '41.9'),
+  plugDev('d05', 'Schreibtisch', 'buero', 'schreibtisch', true, '126.5', '302.18'),
+  dev('d06', 'Küchenlicht', 'kueche', 'light', 'added', [lamp('light.kuechenlicht', 'Küchenlicht', false)]),
+  dev('d07', 'Klima Büro', 'buero', 'sensor', 'added', [sens('sensor.klima_batterie', 'Batterie', 'battery', '%', '88'), sens('sensor.klima_feuchte', 'Luftfeuchtigkeit', 'humidity', '%', '47'), sens('sensor.klima_temp', 'Temperatur', 'temperature', '°C', '21.4')], { manufacturer: 'Aqara' }),
+  dev('d08', 'Rollladen', 'wohnzimmer', 'cover', 'added', [ent('cover.rollladen', 'Rollladen', 'open', { current_position: 70 })], { manufacturer: 'Somfy' }),
+  dev('d09', 'Thermostat', 'schlafzimmer', 'climate', 'added', [ent('climate.thermostat', 'Thermostat', 'heat', { current_temperature: 19.5, temperature: 20.5, min_temp: 5, max_temp: 25, target_temp_step: 0.5, hvac_modes: ['off', 'heat', 'auto'], hvac_action: 'heating' })], { manufacturer: 'tado' }),
+  dev('d10', 'Ventilator', 'schlafzimmer', 'fan', 'added', [ent('fan.ventilator', 'Ventilator', 'off', { percentage: 0, percentage_step: 10, oscillating: false })]),
+  dev('d11', 'Gartenkamera', 'garten', 'camera', 'added', [ent('camera.gartenkamera', 'Gartenkamera', 'streaming'), ent('binary_sensor.garten_bewegung', 'Bewegung', 'off', { device_class: 'motion' })], { manufacturer: 'Reolink', model: 'RLC-510A' }),
+  dev('scene.filmabend', 'Filmabend', 'wohnzimmer', 'scene', 'added', [ent('scene.filmabend', 'Filmabend', 'unknown')]),
+  dev('d12', 'Haustür', '', 'binary_sensor', 'new', [ent('binary_sensor.haustuer', 'Haustür', 'off', { device_class: 'door' })], { manufacturer: 'Aqara' }),
+  plugDev('d13', 'Waschmaschine', 'kueche', 'waschmaschine', true, '412', '88.1', 'new'),
+  dev('script.alles_aus', 'Alles aus', '', 'script', 'new', [ent('script.alles_aus', 'Alles aus', 'off')]),
+]
+let homeConnected = true
+let homePins: string[] = ['d01', 'd03', 'd09']
+function homeCall(id: string, body: Any) {
+  const e = homeDevices.flatMap((d) => d.entities).find((x: Any) => x.id === id)
+  if (!e) throw new DemoError('Gerät ist nicht in aspectra Home')
+  const a = { ...e.attributes }, d = body.data ?? {}
+  switch (body.service) {
+    case 'toggle': e.state = e.state === 'on' ? 'off' : 'on'; break
+    case 'turn_on': e.state = 'on'; if (d.brightness_pct != null) a.brightness = Math.round(d.brightness_pct * 2.55); if (d.hs_color) { a.hs_color = d.hs_color; a.color_mode = 'hs' } if (d.color_temp_kelvin) { a.color_temp_kelvin = d.color_temp_kelvin; a.color_mode = 'color_temp' } if (e.domain === 'light' && a.brightness == null) a.brightness = 255; break
+    case 'turn_off': e.state = 'off'; break
+    case 'open_cover': e.state = 'open'; a.current_position = 100; break
+    case 'close_cover': e.state = 'closed'; a.current_position = 0; break
+    case 'set_cover_position': a.current_position = d.position; e.state = d.position ? 'open' : 'closed'; break
+    case 'set_temperature': a.temperature = d.temperature; break
+    case 'set_hvac_mode': e.state = d.hvac_mode; break
+    case 'set_percentage': a.percentage = d.percentage; e.state = 'on'; break
+    case 'oscillate': a.oscillating = d.oscillating; break
+  }
+  if (e.domain === 'scene' || e.domain === 'script') e.state = new Date().toISOString()
+  e.attributes = a
+  e.changed = new Date().toISOString()
+  setTimeout(() => emit('home', { kind: 'state', entity: { ...e } }), 150)
+  return { ok: true }
+}
+function homeRoute(method: string, p: string, body: Any): unknown {
+  const status = () => ({ configured: homeConnected, connected: homeConnected, url: homeConnected ? 'http://homeassistant.local:8123' : '', version: homeConnected ? '2026.11.3' : '' })
+  if (method === 'GET' && p === '/home/status') return status()
+  if (method === 'GET' && p === '/home/devices') return { status: status(), areas: homeConnected ? homeAreas : [], devices: homeConnected ? homeDevices : [] }
+  if (method === 'PUT' && p === '/home/devices') { for (const d of homeDevices) if (body.ids.includes(d.id)) d.status = body.status || 'new'; emit('home', { kind: 'devices' }); return { ok: true } }
+  if (method === 'PUT' && p === '/home/config') { if (!String(body.url).startsWith('http')) throw new DemoError('Adresse muss mit http:// oder https:// beginnen'); homeConnected = true; return status() }
+  if (method === 'DELETE' && p === '/home/config') { homeConnected = false; return { ok: true } }
+  if (method === 'GET' && p === '/home/pins') return homePins
+  if (method === 'PUT' && p === '/home/pins') return (homePins = body as unknown as string[])
+  const m = p.match(/^\/home\/entities\/([a-z_]+\.[a-z0-9_]+)\/call$/)
+  if (method === 'POST' && m) return homeCall(m[1], body)
+  return undefined
+}
+
 function route(method: string, path: string, body: Any): unknown {
+  if (path.startsWith('/home/')) { const r = homeRoute(method, path, body); if (r !== undefined) return r }
   if (path.startsWith('/printing/')) { const r = printingRoute(method, path.split('?')[0] === '/printing/prints' ? '/printing/prints' : path); if (r !== undefined) return r }
   const [p, q = ''] = path.split('?')
   const qs = new URLSearchParams(q)

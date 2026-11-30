@@ -20,6 +20,7 @@ import (
 	"aspectra.local/aspectrad/internal/audit"
 	"aspectra.local/aspectrad/internal/auth"
 	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/home"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/photos"
@@ -46,6 +47,7 @@ type Server struct {
 	Remotes  *remotes.Registry
 	Printing *printing.Service
 	Photos   *photos.Service
+	Home     *home.Service
 	Sources  *apps.Sources
 	DataDir  string // profile pictures and own wallpapers live below <DataDir>/profiles
 	Static   fs.FS  // built frontend (may be nil in development)
@@ -275,6 +277,19 @@ func (s *Server) Handler() http.Handler {
 	usr("GET /api/photos/timeline/bucket", s.photosBucket)
 	usr("PUT /api/photos/assets/{id}/favorite", s.photosFavorite)
 	usr("GET /api/photos/people/{id}/statistics", s.photosPersonStats)
+
+	// aspectra Home (Home Assistant)
+	if s.Home != nil {
+		usr("GET /api/home/status", s.homeStatus)
+		adm("PUT /api/home/config", s.homeConfig)
+		adm("DELETE /api/home/config", s.homeDisconnect)
+		usr("GET /api/home/devices", s.homeDevices)
+		adm("PUT /api/home/devices", s.homeDecide)
+		adm("POST /api/home/entities/{entity}/call", s.homeCall)
+		usr("GET /api/home/camera/{entity}/{mode}", s.homeCamera)
+		usr("GET /api/home/pins", s.homeGetPins)
+		usr("PUT /api/home/pins", s.homePutPins)
+	}
 
 	// aspectra Printing: its own API under /api/printing (login checked here, roles inside)
 	if s.Printing != nil {

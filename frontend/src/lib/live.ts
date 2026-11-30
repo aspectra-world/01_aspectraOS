@@ -12,9 +12,12 @@ type LiveState = {
   toasts: { id: number; level: string; title: string; body: string }[]
   /** live state of 3D printers (aspectra Printing), by printer id */
   printers: Record<number, unknown>
+  /** aspectra Home: latest state per Home Assistant entity, bumped version when devices or the connection change */
+  homeStates: Record<string, unknown>
+  homeVersion: number
 }
 
-let state: LiveState = { connected: false, stats: null, history: [], jobs: {}, jobVersion: 0, updatesVersion: 0, toasts: [], printers: {} }
+let state: LiveState = { connected: false, stats: null, history: [], jobs: {}, jobVersion: 0, updatesVersion: 0, toasts: [], printers: {}, homeStates: {}, homeVersion: 0 }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<LiveState>) => {
   state = { ...state, ...patch }
@@ -84,7 +87,7 @@ function connect() {
         const jobs: Record<number, Job> = { ...state.jobs }
         const active = new Set((msg.data.jobs as Job[]).map((j) => j.id))
         for (const j of msg.data.jobs as Job[]) jobs[j.id] = j
-        set({ jobs, jobVersion: state.jobVersion + 1 })
+        set({ jobs, jobVersion: state.jobVersion + 1, homeVersion: state.homeVersion + 1 })
         // jobs that finished while we were disconnected (e.g. aspectraOS restarted itself)
         for (const j of Object.values(state.jobs)) {
           if (j.status === 'running' && !active.has(j.id)) get<{ job: Job }>(`/jobs/${j.id}`).then((r) => onJob(r.job)).catch(() => {})
@@ -94,6 +97,10 @@ function connect() {
       }
       case 'printer':
         set({ printers: { ...state.printers, [msg.data.id]: msg.data.live } })
+        break
+      case 'home':
+        if (msg.data.kind === 'state') set({ homeStates: { ...state.homeStates, [msg.data.entity.id]: msg.data.entity } })
+        else set({ homeVersion: state.homeVersion + 1 })
         break
       case 'stats':
         pushStats(msg.data)

@@ -45,6 +45,12 @@ automatisch zurückgerollt. Veröffentlichen: siehe [docs/RELEASING.md](docs/REL
 Bambu-Lab-3D-Drucker im LAN-Modus: Live-Kamera, Steuerung, Dateien und Warteschlange, Archiv,
 Statistik, Filament und Wartung. Einrichtung und Funktionen: [docs/PRINTING.md](docs/PRINTING.md).
 
+## aspectra Home
+
+Home Assistant verbinden (Adresse und Token), gefundene Geräte mit einem Klick übernehmen und
+Lampen, Steckdosen mit Verbrauch, Kameras, Sensoren, Rollläden, Klima und Szenen nach Räumen
+steuern, live aktualisiert. Details: [docs/HOME.md](docs/HOME.md).
+
 ## Personalisierung, Profilbilder, eigene App-Quellen
 
 - *Einstellungen → Personalisierung*: 16 Hintergründe (Verläufe, Weltraum-Szenen, vier animierte),
@@ -104,6 +110,7 @@ Für Änderungen an der Oberfläche muss keine ISO gebaut werden:
 - [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) – bekannte Einschränkungen
 - [docs/RELEASING.md](docs/RELEASING.md) – Releases, Signaturschlüssel, Selbst-Update
 - [docs/PRINTING.md](docs/PRINTING.md) – aspectra Printing (3D-Druck)
+- [docs/HOME.md](docs/HOME.md) – aspectra Home (Home Assistant)
 - [docs/AGENT.md](docs/AGENT.md) – aspectra-agent für weitere Docker-Hosts
 - [docs/APP_SOURCES.md](docs/APP_SOURCES.md) – eigene App-Store-Quellen (aspectraOS- und CasaOS-Format)
 - [CHANGELOG.md](CHANGELOG.md)

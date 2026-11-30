@@ -74,3 +74,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* aspectra Home sliders: a thick track (gradient via inline background) and a round thumb */
+.home-range { -webkit-appearance: none; appearance: none; background: var(--chip); border-radius: 999px; height: 12px; margin: 12px 0; cursor: pointer; touch-action: pan-y; }
+.home-range::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); border: 0; }
+.home-range::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); border: 0; }
+.home-range:not([style]) { background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2)); }

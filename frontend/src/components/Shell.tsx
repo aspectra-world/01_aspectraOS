@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Bell, Boxes, CheckCircle2, Cpu, Download, HardDrive, Home, Image, LayoutGrid, Loader2, LogOut, MemoryStick,
+  Bell, Boxes, CheckCircle2, Cpu, Download, HardDrive, Home, HousePlug, Image, LayoutGrid, Loader2, LogOut, MemoryStick,
   Moon, Network, Palette, Printer, RefreshCw, Settings as SettingsIcon, Sun, X, XCircle,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -11,12 +11,14 @@ import { navigate, usePath } from '../lib/router'
 import { cx, ErrorBoundary, Progress, Spinner, StatusDot } from './ui'
 import { ContainerBoard } from './ContainerBoard'
 import { Avatar } from './Avatar'
+import { HomeBoard } from './HomeBoard'
 
 const AppStore = lazy(() => import('../pages/AppStore'))
 const DockerPage = lazy(() => import('../pages/Docker'))
 const UpdatesPage = lazy(() => import('../pages/Updates'))
 const PhotosPage = lazy(() => import('../pages/photos'))
 const PrintingPage = lazy(() => import('../pages/printing'))
+const SmartHomePage = lazy(() => import('../pages/home'))
 const SettingsPage = lazy(() => import('../pages/Settings'))
 
 export type ShellCtx = { user: User; onUserChange: (u: User) => void }
@@ -26,6 +28,7 @@ const dock = [
   { path: '/store', label: 'App Store', icon: LayoutGrid, admin: false },
   { path: '/photos', label: 'Fotos', icon: Image, admin: false },
   { path: '/printing', label: 'Printing', icon: Printer, admin: false },
+  { path: '/smarthome', label: 'aspectra Home', icon: HousePlug, admin: false },
   { path: '/docker', label: 'Docker', icon: Boxes, admin: true },
   { path: '/updates', label: 'Updates', icon: RefreshCw, admin: true },
   { path: '/settings', label: 'Einstellungen', icon: SettingsIcon, admin: false },
@@ -43,6 +46,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
     case '/updates': page = user.role === 'admin' ? <UpdatesPage /> : null; title = 'Updates'; break
     case '/photos': page = <PhotosPage {...ctx} />; title = 'aspectra Photos'; break
     case '/printing': page = <PrintingPage {...ctx} />; title = 'aspectra Printing'; break
+    case '/smarthome': page = <SmartHomePage {...ctx} />; title = 'aspectra Home'; break
     case '/settings': page = <SettingsPage {...ctx} />; title = 'Einstellungen'; break
   }
   useEffect(() => {
@@ -69,7 +73,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
                 </button>
               </div>
               {/* full-bleed apps (Photos) manage their own layout and scrolling */}
-              <div className={cx('min-h-0 flex-1', section === '/photos' || section === '/printing' ? 'flex flex-col pt-3' : 'scroll-thin overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8')}>
+              <div className={cx('min-h-0 flex-1', section === '/photos' || section === '/printing' || section === '/smarthome' ? 'flex flex-col pt-3' : 'scroll-thin overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8')}>
                 <ErrorBoundary key={section} onClose={() => navigate('/')}>
                   <Suspense fallback={<div className="grid h-40 place-items-center"><Spinner /></div>}>{page}</Suspense>
                 </ErrorBoundary>
@@ -226,6 +230,7 @@ function Desktop({ user, dimmed }: { user: User; dimmed: boolean }) {
           {greeting()}, {user.displayName.split(' ')[0]}
         </motion.h1>
         <Widgets />
+        <HomeBoard user={user} />
         {user.role === 'admin' && <ContainerBoard />}
         <div className="mt-10">
           {apps === null ? <div className="grid h-24 place-items-center"><Spinner /></div>

@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.5.0 – 2026-11-30
+
+### Deutsch
+- **Neue App aspectra Home** für Home Assistant (im Dock, Seitenleiste mit Räume, Gefunden und Verbindung):
+  - Verbinden mit Adresse und Long-Lived Access Token. aspectraOS liest Geräte, Entitäten und Räume über die REST- und WebSocket-API von Home Assistant.
+  - **Gefunden:** Vorschläge mit Raum und Hersteller, pro Gerät ein Klick zum Hinzufügen oder Ignorieren, dazu „Alle hinzufügen“. Später angelernte Geräte erscheinen automatisch wieder als Vorschlag; ignorierte lassen sich zurückholen.
+  - Kacheln nach Räumen (Home-Assistant-Bereiche), auf dem Handy zweispaltig. Ein Tipp aufs Symbol schaltet, ein Tipp auf die Kachel öffnet die Details.
+  - **Steckdosen und Schalter** mit aktueller Leistung (W) und Energie (kWh), soweit das Gerät einen passenden Sensor hat.
+  - **Lampen** mit Helligkeit, Farbe und Farbtemperatur, je nachdem, was die Lampe kann.
+  - **Kameras** mit Vorschaubild und Livebild, durchgereicht von aspectraOS.
+  - Außerdem Temperatur- und Feuchtesensoren, Tür- und Bewegungsmelder, Rollläden, Thermostate, Ventilatoren, Szenen und Skripte.
+  - Live-Aktualisierung: Änderungen aus Home Assistant erscheinen sofort. Nach einem Neustart von Home Assistant verbindet sich aspectraOS selbst wieder.
+  - Wichtige Geräte lassen sich als Kachel auf den Homescreen legen („Zuhause“), pro Benutzer.
+  - Alle Benutzer sehen die hinzugefügten Geräte. Steuern, Auswählen und Verbinden dürfen nur Administratoren; jeder Steuerbefehl steht im Audit-Log.
+  - Der Token bleibt auf dem Server, auch Kamerabilder laufen über aspectraOS. Es werden nur feste Befehle mit geprüften Werten weitergegeben.
+- Ein simulierter Home Assistant (`backend/cmd/hasim`) zum Ausprobieren ohne eigenes Home Assistant.
+
+### English
+- **New app aspectra Home** for Home Assistant (in the dock, sidebar with Rooms, Found and Connection):
+  - Connect with the address and a long-lived access token. aspectraOS reads devices, entities and areas through Home Assistant's REST and WebSocket APIs.
+  - **Found:** suggestions with room and manufacturer, one click per device to add or ignore it, plus "Add all". Devices paired later show up as suggestions automatically; ignored ones can be brought back.
+  - Tiles grouped by room (Home Assistant areas), two columns on phones. Tapping the icon switches the device, tapping the tile opens its details.
+  - **Plugs and switches** with current power (W) and energy (kWh) when the device has a matching sensor.
+  - **Lights** with brightness, colour and colour temperature, depending on what the light supports.
+  - **Cameras** with a preview picture and a live view, passed through by aspectraOS.
+  - Also temperature and humidity sensors, door and motion sensors, covers, thermostats, fans, scenes and scripts.
+  - Live updates: changes in Home Assistant show up at once. After a Home Assistant restart aspectraOS reconnects by itself.
+  - Important devices can be pinned to the home screen ("Zuhause"), per user.
+  - Every user sees the added devices. Controlling, choosing devices and connecting are for administrators only; every command is written to the audit log.
+  - The token stays on the server, camera pictures go through aspectraOS too. Only a fixed set of commands with checked values is forwarded.
+- A simulated Home Assistant (`backend/cmd/hasim`) for trying the app without your own Home Assistant.
+
 ## 0.4.0 – 2026-11-29
 
 ### Deutsch

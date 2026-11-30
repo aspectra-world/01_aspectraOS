@@ -45,6 +45,12 @@
 - Das Agent-Image `ghcr.io/aspectra-world/aspectra-agent` existiert erst nach dem ersten Release über GitHub Actions; bis dahin lokal bauen (`make agent`).
 - Der Host muss den Port 7443 für aspectraOS erreichbar machen; Docker Desktop/Windows-Hosts wurden nicht getestet.
 
+**aspectra Home**
+- Eine Home-Assistant-Instanz, ein Token für alle Benutzer. Steuern nur als Administrator (keine Freigabe einzelner Geräte für Benutzer).
+- Nicht unterstützt: Schlösser, Alarmanlagen, Mediaplayer, Staubsauger, Rasenmäher, Eingabe-Helfer außer `input_boolean`, Kamera-Streams nur als MJPEG bzw. Einzelbild (kein HLS/WebRTC). Ein Gerät mit mehreren Lampen oder Schaltern zeigt die erste als Hauptsteuerung, die übrigen als Schalter in den Details.
+- Räume einzelner Entitäten, die von ihrem Gerät abweichen, werden nicht beachtet – es zählt der Raum des Geräts.
+- Getestet gegen einen simulierten Home Assistant und gegen das echte Home Assistant 2026.11.3 im Container mit der Demo-Integration; nicht gegen echte Geräte (Zigbee, Shelly …).
+
 **aspectra Printing**
 - Getestet mit einem simulierten Bambu Lab A1 und P2S (Protokolle MQTT/FTPS/Kamera nachgebildet), **noch nicht mit einem echten Drucker** an aspectraOS. Das P2S-Befehlsformat folgt dem, was andere Projekte an einem echten P2S belegt haben.
 - Über das Bambu-Konto: kein Druckstart, Pause oder Abbruch aus aspectraOS (Bambu erlaubt das nur der eigenen App); Dateien werden auf den Drucker kopiert und dort gestartet. Die automatische Adresssuche braucht aspectraOS im selben Netz (Broadcast); sonst die IP von Hand eintragen. Dass FTPS und Kamera am P2S im Cloud-Modus mit dem Zugangscode erreichbar sind, ist nur am Simulator geprüft.
