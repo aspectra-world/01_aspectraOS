@@ -1,15 +1,19 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, CheckCircle2, Download, Loader2, LogOut, Moon, Palette, Settings as SettingsIcon, Sun, X, XCircle } from 'lucide-react'
+import { Bell, Check, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, EyeOff, Loader2, Lock, LogOut, Maximize2, Minimize2, Moon, Palette, Pencil, Search, Settings as SettingsIcon, Sun, Tablet, X, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { apiSrc, appURL, get, post, type App, type Notification, type User } from '../lib/api'
 import { greeting, ago } from '../lib/format'
-import { dismissToast, jobLabel, useLive } from '../lib/live'
+import { dismissToast, jobLabel, toast, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
-import { cx, ErrorBoundary, Progress, Spinner, StatusDot } from './ui'
+import { cx, Empty, ErrorBoundary, Progress, Spinner, StatusDot, Toggle } from './ui'
+import { canOpen, useAccess } from '../lib/access'
 import { ContainerBoard } from './ContainerBoard'
 import { Avatar } from './Avatar'
 import { HomeBoard } from './HomeBoard'
 import { Dock, useDockLayout } from './Dock'
+import { updatePrefs, usePrefs } from '../lib/prefs'
+import { setEditMode, useEditMode } from '../lib/edit'
+import { Spotlight, openSpotlight } from './Spotlight'
 import { ServerStats } from './ServerStats'
 
 const AppStore = lazy(() => import('../pages/AppStore'))
@@ -18,6 +22,7 @@ const UpdatesPage = lazy(() => import('../pages/Updates'))
 const PhotosPage = lazy(() => import('../pages/photos'))
 const PrintingPage = lazy(() => import('../pages/printing'))
 const SmartHomePage = lazy(() => import('../pages/home'))
+const WallPage = lazy(() => import('../pages/wall'))
 const SettingsPage = lazy(() => import('../pages/Settings'))
 
 export type ShellCtx = { user: User; onUserChange: (u: User) => void }
@@ -41,6 +46,10 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
   useEffect(() => {
     document.title = title ? `${title} · aspectraOS` : 'aspectraOS'
   }, [title])
+  const access = useAccess()
+  if (page && !canOpen(access, section)) {
+    page = <Empty icon={<Lock className="size-6" />} title="Nicht freigegeben">Diese App hat ein Administrator für dein Konto nicht freigegeben.</Empty>
+  }
   // Escape closes the open app – unless a dialog inside it is open (that one closes first)
   const open = !!page
   useEffect(() => {
@@ -55,25 +64,45 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
     return () => window.removeEventListener('keydown', k)
   }, [open])
 
+  const prefs = usePrefs()
+  const full = !!page && prefs.fullscreen.includes(section)
+  // a browser set up as wall tablet goes straight to its dashboard after login
+  useEffect(() => { if (localStorage.getItem('aspectra-wall') && location.pathname === '/') navigate('/wall', true) }, [])
+  if (section === '/wall') {
+    return (
+      <ErrorBoundary onClose={() => navigate('/')}>
+        <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><WallPage user={user} /></Suspense>
+        <Toasts />
+      </ErrorBoundary>
+    )
+  }
+  const toggleFull = () => updatePrefs({ fullscreen: full ? prefs.fullscreen.filter((x) => x !== section) : [...prefs.fullscreen, section] }, (m) => toast('error', 'Vollbild', m))
   return (
     <div className="flex h-full flex-col">
-      <TopBar user={user} onLogout={onLogout} />
+      <TopBar user={user} onLogout={onLogout} home={!page} />
       <Desktop user={user} dimmed={!!page} />
       <AnimatePresence>
         {page && (
-          <motion.div key={section} className={cx('fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6',
-            dockAt.autoHide ? '' : dockAt.pos === 'left' ? 'sm:pl-32' : dockAt.pos === 'right' ? 'sm:pr-32' : dockAt.labels ? 'sm:pb-32' : 'sm:pb-28')}
+          <motion.div key={section} className={cx('fixed inset-0 z-40 flex items-end justify-center', full ? 'z-[55]' : 'sm:items-center sm:p-6',
+            full || dockAt.autoHide ? '' : dockAt.pos === 'left' ? 'sm:pl-32' : dockAt.pos === 'right' ? 'sm:pr-32' : dockAt.labels ? 'sm:pb-32' : 'sm:pb-28')}
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
             <div className="absolute inset-0 bg-black/25 backdrop-blur-[2px]" onClick={() => navigate('/')} />
-            <motion.div
+            <motion.div layout
               initial={{ y: 40, scale: 0.98, opacity: 0 }} animate={{ y: 0, scale: 1, opacity: 1 }} exit={{ y: 30, scale: 0.98, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-              className="glass-strong shadow-float relative flex h-[calc(100%-3.5rem)] w-full max-w-6xl flex-col overflow-hidden rounded-t-[28px] sm:h-full sm:rounded-[28px]">
+              className={cx('glass-strong shadow-float relative flex w-full flex-col overflow-hidden',
+                full ? 'h-full max-w-none rounded-none pt-[env(safe-area-inset-top)]' : 'h-[calc(100%-3.5rem)] max-w-6xl rounded-t-[28px] sm:h-full sm:rounded-[28px]')}>
               <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-5 sm:px-7">
                 <h1 className="text-[22px] font-semibold tracking-tight">{title}</h1>
-                <button onClick={() => navigate('/')} aria-label="Schließen" className="grid size-9 place-items-center rounded-full bg-chip text-muted transition hover:text-[var(--fg)]">
-                  <X className="size-[18px]" />
-                </button>
+                <div className="flex gap-2">
+                  <button onClick={toggleFull} aria-label={full ? 'Vollbild verlassen' : 'Als Vollbild öffnen'} title={full ? 'Vollbild verlassen' : 'Als Vollbild öffnen (wird für diese App gemerkt)'}
+                    className="hidden size-9 place-items-center rounded-full bg-chip text-muted transition hover:text-[var(--fg)] sm:grid">
+                    {full ? <Minimize2 className="size-[17px]" /> : <Maximize2 className="size-[17px]" />}
+                  </button>
+                  <button onClick={() => navigate('/')} aria-label="Schließen" className="grid size-9 place-items-center rounded-full bg-chip text-muted transition hover:text-[var(--fg)]">
+                    <X className="size-[18px]" />
+                  </button>
+                </div>
               </div>
               {/* full-bleed apps (Photos) manage their own layout and scrolling */}
               <div className={cx('min-h-0 flex-1', section === '/photos' || section === '/printing' || section === '/smarthome' ? 'flex flex-col pt-3' : 'scroll-thin overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8')}>
@@ -85,13 +114,15 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
           </motion.div>
         )}
       </AnimatePresence>
-      <Dock user={user} active={section} />
+      {!full && <Dock user={user} active={section} />}
       <Toasts />
+      <Spotlight user={user} />
     </div>
   )
 }
 
-function TopBar({ user, onLogout }: { user: User; onLogout: () => void }) {
+function TopBar({ user, onLogout, home }: { user: User; onLogout: () => void; home: boolean }) {
+  const editing = useEditMode()
   const [open, setOpen] = useState<'none' | 'tasks' | 'notes' | 'user'>('none')
   const jobs = useLive((s) => s.jobs)
   const running = useMemo(() => Object.values(jobs).filter((j) => j.status === 'running'), [jobs])
@@ -107,6 +138,10 @@ function TopBar({ user, onLogout }: { user: User; onLogout: () => void }) {
   return (
     <header className="relative z-30 flex items-center justify-end gap-1.5 px-4 pt-4 sm:px-6">
       {!connected && <span className="mr-auto flex items-center gap-2 rounded-full bg-amber-500/15 px-3 py-1 text-xs text-amber-600 dark:text-amber-300"><Loader2 className="size-3 animate-spin" />Verbinde …</span>}
+      <IconBtn label="Suchen (Strg+K)" onClick={openSpotlight}><Search className="size-[18px]" /></IconBtn>
+      {home && <IconBtn label={editing ? 'Bearbeiten beenden' : 'Homescreen bearbeiten'} active={editing} onClick={() => setEditMode(!editing)}>
+        {editing ? <Check className="size-[18px]" /> : <Pencil className="size-[17px]" />}
+      </IconBtn>}
       <IconBtn label="Aufgaben" onClick={() => setOpen(open === 'tasks' ? 'none' : 'tasks')} badge={running.length || undefined}>
         {running.length ? <Loader2 className="size-[18px] animate-spin" /> : <CheckCircle2 className="size-[18px]" />}
       </IconBtn>
@@ -175,6 +210,7 @@ function TopBar({ user, onLogout }: { user: User; onLogout: () => void }) {
                   </div>
                   <MenuItem onClick={() => { setOpen('none'); navigate('/settings/account') }} icon={<SettingsIcon className="size-4" />}>Konto & Profilbild</MenuItem>
                   <MenuItem onClick={() => { setOpen('none'); navigate('/settings/personalization') }} icon={<Palette className="size-4" />}>Personalisierung</MenuItem>
+                  <MenuItem onClick={() => { setOpen('none'); navigate('/wall') }} icon={<Tablet className="size-4" />}>Wandtablet-Modus</MenuItem>
                   <MenuItem onClick={onLogout} icon={<LogOut className="size-4" />}>Abmelden</MenuItem>
                 </div>
               )}
@@ -190,17 +226,62 @@ function MenuItem({ onClick, icon, children }: { onClick: () => void; icon: Reac
   return <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-chip">{icon}{children}</button>
 }
 
-function IconBtn({ label, onClick, children, badge }: { label: string; onClick: () => void; children: ReactNode; badge?: number }) {
+function IconBtn({ label, onClick, children, badge, active }: { label: string; onClick: () => void; children: ReactNode; badge?: number; active?: boolean }) {
   return (
-    <button onClick={onClick} aria-label={label} title={label} className="glass relative grid size-9 place-items-center rounded-full text-[var(--fg)]/80 transition hover:text-[var(--fg)]">
+    <button onClick={onClick} aria-label={label} title={label} aria-pressed={active}
+      className={cx('glass relative grid size-9 place-items-center rounded-full transition', active ? 'bg-[var(--color-accent)]! text-white' : 'text-[var(--fg)]/80 hover:text-[var(--fg)]')}>
       {children}
       {badge !== undefined && <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-[var(--color-accent)] px-1 text-[10px] font-semibold text-white">{badge}</span>}
     </button>
   )
 }
 
+const SECTION_LABEL: Record<string, string> = { servers: 'Server', home: 'Zuhause', containers: 'Container', apps: 'Apps' }
+
+/** In edit mode every section gets a bar to move it and switch it off. */
+function SectionFrame({ label, editing, hidden, onUp, onDown, onToggle, children }: {
+  label: string; editing: boolean; hidden: boolean; onUp?: () => void; onDown?: () => void; onToggle: () => void; children: ReactNode
+}) {
+  if (!editing) return <>{children}</>
+  return (
+    <motion.div layout className={cx('relative mt-8 rounded-[30px] border border-dashed p-3 pt-11 transition sm:p-4 sm:pt-11', hidden ? 'border-line opacity-60' : 'border-[var(--color-accent)]/50')}>
+      <div className="absolute inset-x-3 top-2.5 flex items-center gap-1.5 sm:inset-x-4">
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted">{label}{hidden && ' · ausgeblendet'}</span>
+        <div className="ml-auto flex gap-1">
+          <button disabled={!onUp} onClick={onUp} aria-label={`${label} nach oben`} className="grid size-7 place-items-center rounded-full bg-chip disabled:opacity-30"><ChevronUp className="size-4" /></button>
+          <button disabled={!onDown} onClick={onDown} aria-label={`${label} nach unten`} className="grid size-7 place-items-center rounded-full bg-chip disabled:opacity-30"><ChevronDown className="size-4" /></button>
+          <button onClick={onToggle} aria-label={hidden ? `${label} einblenden` : `${label} ausblenden`} className="grid size-7 place-items-center rounded-full bg-chip">{hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</button>
+        </div>
+      </div>
+      {!hidden && <div className="[&>*]:mt-0!">{children}</div>}
+    </motion.div>
+  )
+}
+
+function Clock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
+  return (
+    <div className="text-center">
+      <div className="text-6xl font-semibold tabular-nums tracking-tight sm:text-7xl">{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>
+      <div className="mt-1 text-sm text-muted">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+    </div>
+  )
+}
+
 function Desktop({ user, dimmed }: { user: User; dimmed: boolean }) {
   const dockAt = useDockLayout()
+  const prefs = usePrefs()
+  const editing = useEditMode()
+  const admin = user.role === 'admin'
+  // sections the user may see, in their order (new ones appended)
+  const known = ['servers', 'home', 'containers', 'apps'].filter((x) => admin || x !== 'containers')
+  const order = [...prefs.sections.filter((x) => known.includes(x)), ...known.filter((x) => !prefs.sections.includes(x))]
+  const move = (i: number, d: -1 | 1) => {
+    const next = [...order]
+    ;[next[i], next[i + d]] = [next[i + d], next[i]]
+    updatePrefs({ sections: next })
+  }
   const [apps, setApps] = useState<App[] | null>(null)
   const jobVersion = useLive((s) => s.jobVersion)
   useEffect(() => {
@@ -212,27 +293,48 @@ function Desktop({ user, dimmed }: { user: User; dimmed: boolean }) {
         dockAt.pos === 'bottom' ? (dockAt.labels ? 'pb-40' : 'pb-32') : 'pb-16', dockAt.pos === 'bottom' && !dockAt.autoHide && 'fade-under-dock',
         dockAt.pos === 'left' && !dockAt.autoHide && 'sm:pl-28', dockAt.pos === 'right' && !dockAt.autoHide && 'sm:pr-28')}>
       <div className="mx-auto max-w-5xl">
-        <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="text-center text-3xl font-semibold tracking-tight sm:text-[40px]">
+        {prefs.clock && <Clock />}
+        <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={cx('text-center font-semibold tracking-tight', prefs.clock ? 'mt-1 text-xl text-[var(--fg)]/80 sm:text-2xl' : 'text-3xl sm:text-[40px]')}>
           {greeting()}, {user.displayName.split(' ')[0]}
         </motion.h1>
-        <ServerStats user={user} />
-        <HomeBoard user={user} />
-        {user.role === 'admin' && <ContainerBoard />}
-        <div className="mt-10">
-          {apps === null ? <div className="grid h-24 place-items-center"><Spinner /></div>
-            : apps.length === 0 ? (
-              <div className="mx-auto max-w-sm text-center">
-                <p className="text-sm text-muted">Noch keine Apps installiert.</p>
-                <button onClick={() => navigate('/store')} className="glass mt-4 inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium">
-                  <Download className="size-4" />App Store öffnen
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-4 gap-x-2 gap-y-6 sm:grid-cols-6 md:grid-cols-8">
-                {apps.map((a, i) => <AppIcon key={a.id} app={a} index={i} />)}
-              </div>
-            )}
-        </div>
+        {editing && (
+          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="glass mx-auto mt-5 flex max-w-xl items-center gap-3 rounded-2xl px-4 py-2.5 text-sm">
+            <Pencil className="size-4 shrink-0 text-[var(--color-accent)]" />
+            <span className="min-w-0 flex-1 text-muted">Bereiche verschieben, ein- und ausblenden, Inhalte wählen.</span>
+            <label className="flex shrink-0 items-center gap-2 text-xs text-muted">Uhr<Toggle label="Uhr anzeigen" checked={prefs.clock} onChange={(v) => updatePrefs({ clock: v })} /></label>
+            <button onClick={() => setEditMode(false)} className="shrink-0 rounded-full bg-[var(--fg)] px-3 py-1 text-xs font-medium text-[var(--bg)]">Fertig</button>
+          </motion.div>
+        )}
+        {order.map((id, i) => {
+          const hidden = prefs.hiddenSections.includes(id)
+          if (hidden && !editing) return null
+          return (
+            <SectionFrame key={id} label={SECTION_LABEL[id]} editing={editing} hidden={hidden}
+              onUp={i > 0 ? () => move(i, -1) : undefined} onDown={i < order.length - 1 ? () => move(i, 1) : undefined}
+              onToggle={() => updatePrefs({ hiddenSections: hidden ? prefs.hiddenSections.filter((x) => x !== id) : [...prefs.hiddenSections, id] })}>
+              {id === 'servers' && <ServerStats user={user} />}
+              {id === 'home' && <HomeBoard user={user} />}
+              {id === 'containers' && <ContainerBoard />}
+              {id === 'apps' && (
+                <div className="mt-10">
+                  {apps === null ? <div className="grid h-24 place-items-center"><Spinner /></div>
+                    : apps.length === 0 ? (
+                      <div className="mx-auto max-w-sm text-center">
+                        <p className="text-sm text-muted">Noch keine Apps installiert.</p>
+                        <button onClick={() => navigate('/store')} className="glass mt-4 inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium">
+                          <Download className="size-4" />App Store öffnen
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-4 gap-x-2 gap-y-6 sm:grid-cols-6 md:grid-cols-8">
+                        {apps.map((a, i) => <AppIcon key={a.id} app={a} index={i} />)}
+                      </div>
+                    )}
+                </div>
+              )}
+            </SectionFrame>
+          )
+        })}
       </div>
     </main>
   )

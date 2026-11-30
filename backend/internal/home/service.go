@@ -325,17 +325,49 @@ type Entity struct {
 }
 
 type Device struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Area         string   `json:"area"`
-	Manufacturer string   `json:"manufacturer,omitempty"`
-	Model        string   `json:"model,omitempty"`
-	Kind         string   `json:"kind"`   // domain of the main entity
-	Status       string   `json:"status"` // new, added, ignored
-	Entities     []Entity `json:"entities"`
-	Power        string   `json:"power,omitempty"`  // sensor entity (W)
-	Energy       string   `json:"energy,omitempty"` // sensor entity (kWh)
+	ID           string        `json:"id"`
+	Name         string        `json:"name"`
+	Area         string        `json:"area"`
+	Manufacturer string        `json:"manufacturer,omitempty"`
+	Model        string        `json:"model,omitempty"`
+	Kind         string        `json:"kind"`   // domain of the main entity
+	Status       string        `json:"status"` // new, added, ignored
+	Entities     []Entity      `json:"entities"`
+	Power        string        `json:"power,omitempty"`  // sensor entity (W)
+	Energy       string        `json:"energy,omitempty"` // sensor entity (kWh)
+	Options      DeviceOptions `json:"options"`
 }
+
+// DeviceOptions an administrator sets per device.
+type DeviceOptions struct {
+	ReadOnly bool `json:"readOnly"` // show values only, no switching (e.g. a plug that only meters)
+	Confirm  bool `json:"confirm"`  // ask before switching off
+}
+
+func (s *Service) options() map[string]DeviceOptions {
+	m := map[string]DeviceOptions{}
+	json.Unmarshal([]byte(s.store.Setting("home.options", "{}")), &m)
+	return m
+}
+
+// SetOptions stores a device's options.
+func (s *Service) SetOptions(id string, o DeviceOptions) error {
+	s.mu.Lock()
+	m := s.options()
+	if o == (DeviceOptions{}) {
+		delete(m, id)
+	} else {
+		m[id] = o
+	}
+	b, _ := json.Marshal(m)
+	err := s.store.SetSetting("home.options", string(b))
+	s.mu.Unlock()
+	s.publish(map[string]any{"kind": "devices"})
+	return err
+}
+
+// ErrReadOnly: the device is set to show values only.
+var ErrReadOnly = errors.New("read-only")
 
 type Overview struct {
 	Status  Status   `json:"status"`

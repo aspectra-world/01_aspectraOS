@@ -100,7 +100,7 @@ function Overview() {
         )}
       </Section>
 
-      {(r.hosts?.length ?? 0) > 0 && <HostsSection hosts={r.hosts!} busy={busy} />}
+      {(r.hosts?.length ?? 0) > 0 && <HostsSection hosts={r.hosts!} busy={busy} server={r.aspectra.installed} />}
 
       <Section title="System">
         <div className="overflow-hidden rounded-2xl border border-line">
@@ -127,7 +127,44 @@ function Overview() {
   )
 }
 
-function HostsSection({ hosts, busy }: { hosts: HostUpdates[]; busy: (target: string) => boolean }) {
+/** "0.6.0" < "0.6.1"; anything that is not a version counts as old. */
+export function olderThan(a: string, b: string) {
+  const p = (v: string) => v.replace(/^v/, '').split(/[.-]/).slice(0, 3).map((x) => parseInt(x, 10))
+  const x = p(a), y = p(b)
+  if (x.some(Number.isNaN)) return true
+  if (y.some(Number.isNaN)) return false
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]
+  return false
+}
+
+const AGENT_IMG = 'ghcr.io/aspectra-world/aspectra-agent:latest'
+export const agentCommand = (hostNet: boolean) =>
+  `docker pull ${AGENT_IMG} && docker rm -f aspectra-agent && docker run -d --name aspectra-agent --restart unless-stopped ` +
+  (hostNet ? '--network host ' : '-p 7443:7443 ') + `-v /var/run/docker.sock:/var/run/docker.sock -v aspectra-agent:/data ${AGENT_IMG}`
+
+/** Copyable command that pulls the newest agent and re-creates its container (key and certificate stay in the volume). */
+export function AgentCommand({ intro }: { intro?: string }) {
+  const [hostNet, setHostNet] = useState(false)
+  const cmd = agentCommand(hostNet)
+  return (
+    <div className="space-y-2.5">
+      {intro && <p className="text-sm text-muted">{intro}</p>}
+      <Tabs value={hostNet ? 'host' : 'std'} onChange={(v) => setHostNet(v === 'host')} items={[{ id: 'std', label: 'Standard' }, { id: 'host', label: 'Mit Netzwerkwerten (Host-Netz)' }]} />
+      <div className="relative">
+        <pre className="scroll-thin overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-black/80 p-3 pr-24 font-mono text-[12px] leading-relaxed text-emerald-200">{cmd}</pre>
+        <Button size="sm" className="absolute right-2 top-2" onClick={async () => {
+          try { await navigator.clipboard.writeText(cmd); toast('success', 'Befehl kopiert', 'Auf dem Docker-Host im Terminal einfügen') }
+          catch { toast('error', 'Kopieren nicht möglich', 'Befehl bitte markieren und kopieren') }
+        }}>Kopieren</Button>
+      </div>
+      <p className="text-xs text-muted">Lädt das neueste Agent-Image, entfernt den alten Container und startet den neuen mit denselben Einstellungen. Schlüssel und Zertifikat liegen im Volume <code>aspectra-agent</code> und bleiben gleich – in aspectraOS musst du nichts neu einrichten.{hostNet && ' Im Host-Netz entfällt -p 7443:7443; der Agent ist trotzdem unter Port 7443 erreichbar.'}</p>
+    </div>
+  )
+}
+
+function HostsSection({ hosts, busy, server }: { hosts: HostUpdates[]; busy: (target: string) => boolean; server: string }) {
+  const [showCmd, setShowCmd] = useState(false)
+  const old = hosts.filter((h) => h.online && (!h.agentVersion || olderThan(h.agentVersion, server)))
   const [confirm, setConfirm] = useState<{ host: HostUpdates; items: HostContainer[] } | null>(null)
   const start = async (host: HostUpdates, items: HostContainer[]) => {
     for (const c of items) {
@@ -149,6 +186,7 @@ function HostsSection({ hosts, busy }: { hosts: HostUpdates[]; busy: (target: st
                   : ups.length ? <Badge tone="accent">{ups.length} {ups.length === 1 ? 'Update' : 'Updates'}</Badge>
                   : !h.error && <Badge tone="ok">{h.checked} Container aktuell</Badge>}
                 {h.agentVersion && <span className="text-xs text-muted">Agent {h.agentVersion}</span>}
+                {old.includes(h) && <Badge tone="warn">Agent veraltet</Badge>}
                 {ups.length > 1 && h.canUpdate && <Button size="sm" variant="primary" className="ml-auto" onClick={() => setConfirm({ host: h, items: ups })}>Alle aktualisieren</Button>}
               </div>
               {h.error && <div className="px-4 py-3 text-sm text-muted">{h.error}</div>}
@@ -166,6 +204,17 @@ function HostsSection({ hosts, busy }: { hosts: HostUpdates[]; busy: (target: st
           )
         })}
       </div>
+      {old.length > 0 ? (
+        <div className="mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
+          <div className="mb-2 flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-amber-500" />aspectra-agent aktualisieren auf {old.map((h) => h.name).join(', ')}</div>
+          <AgentCommand intro={`Diese Hosts laufen mit einem älteren Agent als aspectraOS ${server}. Neue Funktionen (z. B. Ressourcen auf dem Homescreen) brauchen den aktuellen Agent. Auf dem Host ausführen:`} />
+        </div>
+      ) : (
+        <button onClick={() => setShowCmd((v) => !v)} className="mt-3 inline-flex items-center gap-1 text-xs text-muted hover:text-[var(--fg)]">
+          <ChevronDown className={cx('size-3.5 transition', showCmd && 'rotate-180')} />Befehl zum Aktualisieren des aspectra-agent
+        </button>
+      )}
+      {old.length === 0 && showCmd && <div className="mt-2"><AgentCommand /></div>}
       <Confirm open={!!confirm} onClose={() => setConfirm(null)} danger={false}
         title={confirm && confirm.items.length > 1 ? `${confirm.items.length} Container auf ${confirm.host.name} aktualisieren?` : `${confirm?.items[0]?.name} aktualisieren?`}
         action="Aktualisieren"

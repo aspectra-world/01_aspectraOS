@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '../lib/api'
 import { usePrefs, type Prefs } from '../lib/prefs'
 import { navigate } from '../lib/router'
+import { type Access, canOpen, useAccess } from '../lib/access'
 import { cx } from './ui'
 
 export type DockApp = { path: string; label: string; icon: typeof Home; admin: boolean; tint: [string, string]; fixed?: boolean }
@@ -40,14 +41,15 @@ export function useDockLayout(p: Prefs = usePrefs()) {
   return { pos: wide ? p.dockPosition : 'bottom', autoHide: p.dockAutoHide && mouse && wide, labels: p.dockLabels } as const
 }
 
-export function dockApps(user: User, hidden: string[]) {
-  return DOCK_APPS.filter((d) => (!d.admin || user.role === 'admin') && (d.fixed || !hidden.includes(d.path)))
+export function dockApps(user: User, hidden: string[], access: Access | null = null) {
+  return DOCK_APPS.filter((d) => (!d.admin || user.role === 'admin') && (d.fixed || !hidden.includes(d.path)) && canOpen(access, d.path))
 }
 
 export function Dock({ user, active }: { user: User; active: string }) {
   const p = usePrefs()
   const { pos, autoHide, labels } = useDockLayout(p)
-  const items = dockApps(user, p.dockHidden)
+  const access = useAccess()
+  const items = dockApps(user, p.dockHidden, access)
   const [shown, setShown] = useState(!autoHide)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)

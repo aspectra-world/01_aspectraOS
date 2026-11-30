@@ -56,7 +56,10 @@ unter seinem Namen. Nicht aktualisiert werden Container, die auf einen festen Di
 mit einer Image-ID gestartet wurden, das Netzwerk eines anderen Containers nutzen oder der Agent
 selbst. Compose-Container werden wie oben neu erstellt; ihre Compose-Labels bleiben erhalten.
 
-**Agent aktualisieren** (ältere Agents zeigen in aspectraOS „zu alt für Updates“):
+**Agent aktualisieren** (ältere Agents zeigen in aspectraOS „zu alt für Updates“). aspectraOS zeigt
+unter *Updates → Docker-Hosts* bei jedem Host mit älterem Agent den fertigen Befehl zum Kopieren an
+(auch in einer Variante mit Host-Netz für Netzwerkwerte). Er lädt das Image und erstellt den
+Container in einem Schritt neu:
 
 ```bash
 docker pull ghcr.io/aspectra-world/aspectra-agent:latest

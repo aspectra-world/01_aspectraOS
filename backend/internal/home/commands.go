@@ -130,6 +130,9 @@ func (s *Service) Call(ctx context.Context, entityID string, c Command) (string,
 	if !ok {
 		return "", ErrNotAdded
 	}
+	if d.Options.ReadOnly {
+		return d.Name, ErrReadOnly
+	}
 	data, err := validate(e, c)
 	if err != nil {
 		return d.Name, err

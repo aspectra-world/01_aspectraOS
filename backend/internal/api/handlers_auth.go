@@ -117,6 +117,9 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, sess *auth.S
 		return bad(err.Error())
 	}
 	s.removeProfile(id)
+	if s.Photos != nil {
+		s.Photos.ForgetUser(id) // their own Immich key
+	}
 	return ok(w, map[string]bool{"ok": true})
 }
 

@@ -24,7 +24,7 @@ const catalog = catalogJson as Any[]
 const users: Any[] = [user, { id: 2, username: 'mia', displayName: 'Mia', role: 'user', createdAt: T0 - 86400 * 9, avatar: 0 }]
 
 // personalization, profile picture, store sources (kept in memory; uploads become blob: URLs)
-let prefs: Any = { wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0, dockPosition: 'bottom', dockStyle: 'raised', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local', 'hnas01'], containerTiles: 'full' }
+let prefs: Any = { wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0, dockPosition: 'bottom', dockStyle: 'raised', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local', 'hnas01'], containerTiles: 'full', sections: ['servers', 'home', 'containers', 'apps'], hiddenSections: [], fullscreen: [], clock: true }
 const blobs: Record<string, string> = {}
 const demoSourceApps: Any[] = [
   { id: 'whoami', name: 'Whoami', version: 'v1.10.1', tagline: 'Zeigt Infos über den Server und die Anfrage', description: 'Kleiner Webserver, der Betriebssystem- und HTTP-Informationen ausgibt. Importiert aus einem CasaOS-App-Katalog.', category: 'tools', port: 8099 },
@@ -204,6 +204,7 @@ function photoFilter(q: URLSearchParams) {
   if (m) return iconFor(m[1])
   if (p.startsWith('/printing/')) return placeholder(p.includes('camera') ? 'cam' : p, 0)
   if (p.startsWith('/home/camera/')) return placeholder('garten', 0)
+  if (p.startsWith('/remote/qr')) return placeholder('qr', 0)
   if (p.startsWith('/profile/wallpaper')) return blobs.wallpaper ?? ''
   if (/^\/users\/1\/avatar/.test(p)) return blobs.avatar ?? ''
   m = p.match(/^\/photos\/media\/(\w+)\/(.+)$/)
@@ -319,7 +320,7 @@ const sens = (id: string, name: string, cls: string, unit: string, v: string) =>
 const lamp = (id: string, name: string, color: boolean, on = true) => ent(id, name, on ? 'on' : 'off', color
   ? { brightness: on ? 180 : null, color_mode: 'hs', hs_color: [32, 70], supported_color_modes: ['color_temp', 'hs'], min_color_temp_kelvin: 2000, max_color_temp_kelvin: 6500 }
   : { brightness: on ? 140 : null, color_mode: 'brightness', supported_color_modes: ['brightness'] })
-const dev = (id: string, name: string, area: string, kind: string, status: string, entities: Any[], extra: Any = {}) => ({ id, name, area, kind, status, entities, ...extra })
+const dev = (id: string, name: string, area: string, kind: string, status: string, entities: Any[], extra: Any = {}) => ({ id, name, area, kind, status, entities, options: { readOnly: false, confirm: false }, ...extra })
 const plugDev = (id: string, name: string, area: string, slug: string, on: boolean, w: string, kwh: string, status = 'added') =>
   dev(id, name, area, 'switch', status, [ent(`switch.${slug}`, name, on ? 'on' : 'off'), sens(`sensor.${slug}_power`, 'Leistung', 'power', 'W', w), sens(`sensor.${slug}_energy`, 'Energie', 'energy', 'kWh', kwh)],
     { manufacturer: 'Shelly', model: 'Plus Plug S', power: `sensor.${slug}_power`, energy: `sensor.${slug}_energy` })
@@ -341,6 +342,16 @@ const homeDevices: Any[] = [
   dev('script.alles_aus', 'Alles aus', '', 'script', 'new', [ent('script.alles_aus', 'Alles aus', 'off')]),
 ]
 let homeConnected = true
+let wallBoards: Any[] = [{ id: 'flur', name: 'Flur', dim: 10, widgets: [
+  { id: 'w1', type: 'clock', w: 2, h: 1, cfg: {} }, { id: 'w2', type: 'greeting', w: 2, h: 1, cfg: {} },
+  { id: 'w3', type: 'room', w: 2, h: 2, cfg: { area: 'wohnzimmer' } }, { id: 'w4', type: 'camera', w: 2, h: 2, cfg: { entity: 'camera.gartenkamera' } },
+  { id: 'w5', type: 'scene', w: 1, h: 1, cfg: { id: 'scene.filmabend' } }, { id: 'w6', type: 'device', w: 1, h: 1, cfg: { id: 'd09' } },
+  { id: 'w7', type: 'text', w: 2, h: 1, cfg: { text: 'WLAN: Zuhause · Passwort am Kühlschrank' } },
+] }]
+let accessRules: Any = { apps: { photos: { who: 'all', users: [] }, printing: { who: 'all', users: [] }, smarthome: { who: 'users', users: [2] } }, photosMode: 'personal' }
+let remoteState: Any = { localOnly: false, extraNets: [], clientIP: '10.6.0.3', origin: 'Heimnetz oder VPN', clientAllowed: true, https: true,
+  addresses: [{ host: '192.168.178.50', http: 'http://192.168.178.50/', https: 'https://192.168.178.50/' }, { host: 'aspectra.fritz.box', http: 'http://aspectra.fritz.box/', https: 'https://aspectra.fritz.box/' }, { host: 'aspectra.local', http: 'http://aspectra.local/', https: 'https://aspectra.local/' }] }
+let tlsState: Any = { mode: 'off', redirect: false, httpsPort: 443, listening: true }
 let homePins: string[] = ['d01', 'd03', 'd09']
 function homeCall(id: string, body: Any) {
   const e = homeDevices.flatMap((d) => d.entities).find((x: Any) => x.id === id)
@@ -368,6 +379,8 @@ function homeRoute(method: string, p: string, body: Any): unknown {
   const status = () => ({ configured: homeConnected, connected: homeConnected, url: homeConnected ? 'http://homeassistant.local:8123' : '', version: homeConnected ? '2026.11.3' : '' })
   if (method === 'GET' && p === '/home/status') return status()
   if (method === 'GET' && p === '/home/devices') return { status: status(), areas: homeConnected ? homeAreas : [], devices: homeConnected ? homeDevices : [] }
+  const om = p.match(/^\/home\/devices\/([^/]+)\/options$/)
+  if (method === 'PUT' && om) { const d = homeDevices.find((x) => x.id === om[1]); if (d) d.options = body; emit('home', { kind: 'devices' }); return body }
   if (method === 'PUT' && p === '/home/devices') { for (const d of homeDevices) if (body.ids.includes(d.id)) d.status = body.status || 'new'; emit('home', { kind: 'devices' }); return { ok: true } }
   if (method === 'PUT' && p === '/home/config') { if (!String(body.url).startsWith('http')) throw new DemoError('Adresse muss mit http:// oder https:// beginnen'); homeConnected = true; return status() }
   if (method === 'DELETE' && p === '/home/config') { homeConnected = false; return { ok: true } }
@@ -401,6 +414,15 @@ function route(method: string, path: string, body: Any): unknown {
   if (is('GET', /^\/auth\/me$/) || is('POST', /^\/auth\/login$/) || is('POST', /^\/setup$/)) return user
   if (is('GET', /^\/apps$/)) return { apps: [...catalog, ...foreignApps()].map(appView), catalogErrors: sources.some((x) => x.id === '3f9c1a2b7d4e') ? { 'IceWhaleTech/CasaOS-AppStore/Portainer': 'Zugriff auf den Docker-Socket ist für Apps aus Fremdquellen nicht erlaubt' } : {} }
   if (is('GET', /^\/profile\/prefs$/)) return prefs
+  if (is('GET', /^\/profile\/wall$/)) return wallBoards
+  if (is('PUT', /^\/profile\/wall$/)) return (wallBoards = body as unknown as Any[])
+  if (is('GET', /^\/access\/me$/)) return { apps: { photos: true, printing: true, smarthome: true }, photosMode: accessRules.photosMode }
+  if (is('GET', /^\/access$/)) return accessRules
+  if (is('PUT', /^\/access$/)) return (accessRules = body)
+  if (is('GET', /^\/remote$/)) return remoteState
+  if (is('PUT', /^\/remote$/)) return (remoteState = { ...remoteState, ...body })
+  if (is('GET', /^\/tls$/)) return tlsState
+  if (is('PUT', /^\/tls$/)) { tlsState = { ...tlsState, ...body, cert: body.mode === 'off' ? undefined : { subject: 'aspectra', issuer: 'aspectraOS aspectra CA', names: ['aspectra', 'aspectra.local', '192.168.1.50'], notAfter: new Date(Date.now() + 397 * 86400e3).toISOString() } }; return tlsState }
   if (is('PUT', /^\/profile\/prefs$/)) return (prefs = { ...prefs, ...body, customWallpaper: prefs.customWallpaper })
   if (is('PUT', /^\/profile\/wallpaper$/)) { blobs.wallpaper = URL.createObjectURL(body as Blob); return (prefs = { ...prefs, wallpaper: 'custom', customWallpaper: Date.now() }) }
   if (is('DELETE', /^\/profile\/wallpaper$/)) return (prefs = { ...prefs, wallpaper: prefs.wallpaper === 'custom' ? 'aurora' : prefs.wallpaper, customWallpaper: 0 })

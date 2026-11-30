@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"aspectra.local/aspectrad/internal/auth"
 	"aspectra.local/aspectrad/internal/store"
 )
 
@@ -37,12 +38,63 @@ type Config struct {
 	APIKey string `json:"-"`
 }
 
-func (s *Service) config() Config {
-	c := Config{URL: s.Store.Setting("photos.url", ""), APIKey: s.Store.Setting("photos.apikey", "")}
+// Mode: "shared" – one Immich connection (set by an administrator) for all
+// users; "personal" – every user connects their own Immich account.
+func (s *Service) Mode() string {
+	if s.Store.Setting("photos.mode", "shared") == "personal" {
+		return "personal"
+	}
+	return "shared"
+}
+
+func (s *Service) SetMode(m string) error {
+	if m != "shared" && m != "personal" {
+		return errors.New("unbekannter Modus")
+	}
+	return s.Store.SetSetting("photos.mode", m)
+}
+
+// keys: the setting names holding URL and API key for the request's user.
+func (s *Service) keys(ctx context.Context) (urlKey, apiKey string) {
+	if s.Mode() == "personal" {
+		uid := int64(0)
+		if sess := auth.FromContext(ctx); sess != nil {
+			uid = sess.User.ID
+		}
+		return fmt.Sprintf("photos.u%d.url", uid), fmt.Sprintf("photos.u%d.apikey", uid)
+	}
+	return "photos.url", "photos.apikey"
+}
+
+func (s *Service) config(ctx context.Context) Config {
+	uk, ak := s.keys(ctx)
+	c := Config{URL: s.Store.Setting(uk, ""), APIKey: s.Store.Setting(ak, "")}
 	if c.URL == "" && s.DefaultURL != nil {
 		c.URL = s.DefaultURL()
 	}
+	if s.Mode() == "personal" && auth.FromContext(ctx) == nil {
+		c.APIKey = "" // no user, no account
+	}
 	return c
+}
+
+// AdoptShared makes the shared connection a user's own (when switching to
+// personal mode, the administrator who set it up keeps their photos).
+func (s *Service) AdoptShared(uid int64) {
+	uk, ak := fmt.Sprintf("photos.u%d.url", uid), fmt.Sprintf("photos.u%d.apikey", uid)
+	if s.Store.Setting(ak, "") != "" {
+		return
+	}
+	if key := s.Store.Setting("photos.apikey", ""); key != "" {
+		s.Store.SetSetting(uk, s.Store.Setting("photos.url", ""))
+		s.Store.SetSetting(ak, key)
+	}
+}
+
+// ForgetUser removes a deleted user's own connection.
+func (s *Service) ForgetUser(uid int64) {
+	s.Store.SetSetting(fmt.Sprintf("photos.u%d.url", uid), "")
+	s.Store.SetSetting(fmt.Sprintf("photos.u%d.apikey", uid), "")
 }
 
 type Status struct {
@@ -53,12 +105,13 @@ type Status struct {
 	Version    string `json:"version"`
 	User       string `json:"user"`
 	ImmichApp  bool   `json:"immichInstalled"`
+	Mode       string `json:"mode"` // shared | personal
 	Error      string `json:"error,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) Status {
-	c := s.config()
-	st := Status{URL: c.URL, Configured: c.URL != "" && c.APIKey != "", ImmichApp: s.DefaultURL != nil && s.DefaultURL() != ""}
+	c := s.config(ctx)
+	st := Status{URL: c.URL, Configured: c.URL != "" && c.APIKey != "", ImmichApp: s.DefaultURL != nil && s.DefaultURL() != "", Mode: s.Mode()}
 	if c.URL == "" {
 		return st
 	}
@@ -99,9 +152,10 @@ func (s *Service) Configure(ctx context.Context, rawURL, key string) (Status, er
 	if err != nil {
 		return Status{}, err
 	}
+	uk, ak := s.keys(ctx)
 	key = strings.TrimSpace(key)
 	if key == "" {
-		key = s.Store.Setting("photos.apikey", "") // keep existing key when only URL changes
+		key = s.Store.Setting(ak, "") // keep existing key when only URL changes
 	}
 	if len(key) < 20 || len(key) > 200 {
 		return Status{}, errors.New("API-Schlüssel fehlt oder hat ein ungültiges Format")
@@ -111,14 +165,15 @@ func (s *Service) Configure(ctx context.Context, rawURL, key string) (Status, er
 	if err := s.getJSON(ctx, c, "/api/users/me", &me); err != nil {
 		return Status{}, fmt.Errorf("Anmeldung bei Immich fehlgeschlagen: %v", err)
 	}
-	s.Store.SetSetting("photos.url", u)
-	s.Store.SetSetting("photos.apikey", key)
+	s.Store.SetSetting(uk, u)
+	s.Store.SetSetting(ak, key)
 	return s.Status(ctx), nil
 }
 
-func (s *Service) Disconnect() {
-	s.Store.SetSetting("photos.url", "")
-	s.Store.SetSetting("photos.apikey", "")
+func (s *Service) Disconnect(ctx context.Context) {
+	uk, ak := s.keys(ctx)
+	s.Store.SetSetting(uk, "")
+	s.Store.SetSetting(ak, "")
 }
 
 func (s *Service) req(ctx context.Context, c Config, method, path string, body any) (*http.Response, error) {
@@ -163,7 +218,7 @@ func (s *Service) getJSON(ctx context.Context, c Config, path string, out any) e
 
 // Forward copies an allow-listed JSON API response to w.
 func (s *Service) forward(w http.ResponseWriter, r *http.Request, method, path string, body any) {
-	resp, err := s.req(r.Context(), s.config(), method, path, body)
+	resp, err := s.req(r.Context(), s.config(r.Context()), method, path, body)
 	if err != nil {
 		http.Error(w, `{"error":`+jsonString(err.Error())+`}`, http.StatusBadGateway)
 		return
@@ -298,7 +353,7 @@ func (s *Service) Media(w http.ResponseWriter, r *http.Request, kind, id string)
 		http.NotFound(w, r)
 		return
 	}
-	c := s.config()
+	c := s.config(r.Context())
 	if c.URL == "" {
 		http.Error(w, "not configured", http.StatusServiceUnavailable)
 		return
@@ -394,7 +449,7 @@ func (s *Service) Bucket(w http.ResponseWriter, r *http.Request) {
 
 // SetFavorite marks or unmarks one asset as favorite in Immich.
 func (s *Service) SetFavorite(w http.ResponseWriter, r *http.Request, id string, fav bool) {
-	resp, err := s.req(r.Context(), s.config(), http.MethodPut, "/api/assets", map[string]any{"ids": []string{id}, "isFavorite": fav})
+	resp, err := s.req(r.Context(), s.config(r.Context()), http.MethodPut, "/api/assets", map[string]any{"ids": []string{id}, "isFavorite": fav})
 	if err != nil {
 		http.Error(w, `{"error":`+jsonString(err.Error())+`}`, http.StatusBadGateway)
 		return

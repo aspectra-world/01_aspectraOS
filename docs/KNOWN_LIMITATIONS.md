@@ -45,6 +45,14 @@
 - Das Agent-Image `ghcr.io/aspectra-world/aspectra-agent` existiert erst nach dem ersten Release über GitHub Actions; bis dahin lokal bauen (`make agent`).
 - Der Host muss den Port 7443 für aspectraOS erreichbar machen; Docker Desktop/Windows-Hosts wurden nicht getestet.
 
+**HTTPS**
+- Let's Encrypt ist nur gegen die Konfiguration getestet, nicht mit einer echten Ausstellung (braucht eine öffentliche Domain und Portfreigabe). Nur HTTP-01 und TLS-ALPN, kein DNS-01 (keine Wildcards).
+- Die eigene Zertifizierungsstelle muss auf jedem Gerät einmal installiert werden; ohne sie warnt der Browser weiter.
+
+**Wandtablet-Modus**
+- Ansichten gehören zum Benutzerkonto; welche ein Gerät zeigt, merkt sich der Browser. Für ein fest montiertes Tablet empfiehlt sich ein eigenes Benutzerkonto (Rolle „Benutzer“ – dann ohne Steuerung, siehe aspectra Home).
+- Bildschirm wach halten braucht HTTPS und einen Browser mit Screen Wake Lock.
+
 **aspectra Home**
 - Eine Home-Assistant-Instanz, ein Token für alle Benutzer. Steuern nur als Administrator (keine Freigabe einzelner Geräte für Benutzer).
 - Nicht unterstützt: Schlösser, Alarmanlagen, Mediaplayer, Staubsauger, Rasenmäher, Eingabe-Helfer außer `input_boolean`, Kamera-Streams nur als MJPEG bzw. Einzelbild (kein HLS/WebRTC). Ein Gerät mit mehreren Lampen oder Schaltern zeigt die erste als Hauptsteuerung, die übrigen als Schalter in den Details.
@@ -59,7 +67,8 @@
 - Keine Übernahme der alten Daten aus aspectra.home (bewusst neu begonnen).
 
 **aspectra Photos**
-- Nutzt einen API-Schlüssel eines Immich-Kontos für alle aspectraOS-Benutzer (keine Zuordnung pro Benutzer).
+- Im Modus „Gemeinsam“ nutzen alle Benutzer den API-Schlüssel eines Immich-Kontos; mit „Jeder sein eigenes Immich“ (Apps & Freigaben) hat jeder Benutzer seinen eigenen.
+- Freigaben gibt es für Photos, Printing und aspectra Home. Apps aus dem App Store öffnen ihre eigene Weboberfläche mit eigener Anmeldung; aspectraOS steuert dort nicht, wer sie sieht.
 - Hochladen, Bearbeiten, Alben anlegen, Personen benennen und Teilen erfolgen in der Immich-App; aspectra Photos ist eine Galerie mit Favoriten-Markierung.
 - Eine Kartenansicht gibt es nicht (Orte werden als Liste nach Ländern gezeigt), um keine externen Kartendienste einzubinden.
 - Intelligente Suche, Personen und Orte hängen von der Immich-Konfiguration (Machine Learning, Reverse Geocoding) ab.

@@ -4,11 +4,15 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
+	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -26,12 +30,22 @@ import (
 	"aspectra.local/aspectrad/internal/selfupdate"
 	"aspectra.local/aspectrad/internal/store"
 	"aspectra.local/aspectrad/internal/system"
+	"aspectra.local/aspectrad/internal/tlsmgr"
 	"aspectra.local/aspectrad/internal/updates"
 	"aspectra.local/aspectrad/internal/web"
 )
 
 // Version is set at build time via -ldflags.
 var Version = "0.1.0-dev"
+
+func portOf(addr string, def int) int {
+	if _, p, err := net.SplitHostPort(addr); err == nil {
+		if n, err := strconv.Atoi(p); err == nil {
+			return n
+		}
+	}
+	return def
+}
 
 func env(k, def string) string {
 	if v := os.Getenv(k); v != "" {
@@ -99,7 +113,10 @@ func main() {
 		os.Exit(1)
 	}
 	hm := home.New(home.Options{Store: st, Hub: h, Log: slog.Default()})
-	srv := &api.Server{Printing: pr, Home: hm, Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
+	tlsAddr := env("ASPECTRA_TLS_LISTEN", ":443")
+	tm := &tlsmgr.Manager{Store: st, Dir: filepath.Join(dataDir, "tls"), HTTPSPort: portOf(tlsAddr, 443), Hosts: tlsmgr.DefaultHosts, Log: slog.Default()}
+	tm.Init()
+	srv := &api.Server{Printing: pr, Home: hm, TLS: tm, HTTPPort: portOf(addr, 80), Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
 		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS(),
 		Sources: sources, DataDir: dataDir}
 
@@ -113,7 +130,22 @@ func main() {
 	hm.Start()
 	defer hm.Stop()
 
-	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	handler := srv.Handler()
+	hs := &http.Server{Addr: addr, Handler: tm.HTTPHandler(handler), ReadHeaderTimeout: 10 * time.Second}
+	// HTTPS: always listening; it answers once a certificate is set up (Settings → System → HTTPS)
+	tlsSrv := &http.Server{Addr: tlsAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, TLSConfig: tm.TLSConfig(),
+		ErrorLog: log.New(io.Discard, "", 0)} // handshakes without a certificate are expected while HTTPS is off
+	go func() {
+		ln, err := net.Listen("tcp", tlsAddr)
+		if err != nil {
+			slog.Warn("https listener", "addr", tlsAddr, "err", err)
+			return
+		}
+		tm.SetListening(true)
+		if err := tlsSrv.ServeTLS(ln, "", ""); err != nil && err != http.ErrServerClosed {
+			slog.Warn("https", "err", err)
+		}
+	}()
 	go func() {
 		slog.Info("aspectrad listening", "addr", addr, "version", Version, "managed", managed, "apps", len(am.Cat().Apps))
 		if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -126,4 +158,5 @@ func main() {
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	hs.Shutdown(sctx)
+	tlsSrv.Shutdown(sctx)
 }

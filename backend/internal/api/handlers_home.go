@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 
@@ -24,6 +25,8 @@ func homeErr(err error) error {
 		return nil
 	case errors.As(err, &inv):
 		return bad(inv.Msg)
+	case errors.Is(err, home.ErrReadOnly):
+		return &HTTPError{http.StatusForbidden, "Dieses Gerät ist auf „Nur Wert anzeigen“ gestellt"}
 	case errors.Is(err, home.ErrNotAdded):
 		return notFound("Gerät ist nicht in aspectra Home")
 	case errors.As(err, &hp):
@@ -149,4 +152,21 @@ func (s *Server) homePutPins(w http.ResponseWriter, r *http.Request, sess *auth.
 		return bad("ungültige Auswahl für den Homescreen")
 	}
 	return ok(w, out)
+}
+
+func (s *Server) homeOptions(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	id := r.PathValue("id")
+	if !home.ValidID(id) {
+		return bad("ungültige Geräte-ID")
+	}
+	var in home.DeviceOptions
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	err := s.Home.SetOptions(id, in)
+	s.Audit.Record(user(sess), "home.device.options", id, err, fmt.Sprintf("readOnly=%v confirm=%v", in.ReadOnly, in.Confirm))
+	if err != nil {
+		return err
+	}
+	return ok(w, in)
 }

@@ -8,6 +8,7 @@ ConditionKernelCommandLine=!aspectra.mode=install
 [Service]
 Type=simple
 Environment=ASPECTRA_LISTEN=:80
+Environment=ASPECTRA_TLS_LISTEN=:443
 Environment=ASPECTRA_DATA=/var/lib/aspectra
 Environment=ASPECTRA_CATALOG=/opt/aspectra/catalog
 ExecStart=/opt/aspectra/bin/aspectrad

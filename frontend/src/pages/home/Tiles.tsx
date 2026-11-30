@@ -6,8 +6,9 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, cx, Modal, Toggle } from '../../components/ui'
+import { toast } from '../../lib/live'
 import {
-  binaryText, brightnessPct, call, cameraSrc, decide, type Device, type Entity, HVAC, isOn, lampColor, lightModes, parts, sensorText, STATE, unavailable,
+  binaryText, brightnessPct, call, cameraSrc, decide, setOptions, type Device, type Entity, HVAC, isOn, lampColor, lightModes, parts, sensorText, STATE, unavailable,
 } from './lib'
 
 export const KIND_ICON: Record<string, typeof Lightbulb> = {
@@ -31,7 +32,9 @@ function sensorIcon(e: Entity) {
 
 /** Short state line of a device for its tile. */
 export function summary(d: Device): string {
-  const { main, power } = parts(d)
+  const { main, power, energy } = parts(d)
+  // read-only meters show the power large on the tile; the line below carries the energy
+  if (d.options?.readOnly && (power || energy)) return energy ? `${sensorText(energy)} gesamt` : 'Messwert'
   if (unavailable(main)) return STATE[main.state] ?? main.state
   switch (main.domain) {
     case 'light': return isOn(main) ? (main.attributes.brightness != null ? `${brightnessPct(main)} %` : 'An') : 'Aus'
@@ -59,9 +62,9 @@ function quick(d: Device): (() => void) | null {
   const { main } = parts(d)
   if (unavailable(main)) return null
   switch (main.domain) {
-    case 'light': case 'switch': case 'input_boolean': case 'fan': return () => call(main, 'toggle')
-    case 'scene': case 'script': return () => call(main, 'turn_on')
-    case 'cover': return () => call(main, main.state === 'closed' ? 'open_cover' : 'close_cover')
+    case 'light': case 'switch': case 'input_boolean': case 'fan': return () => call(main, 'toggle', undefined, d)
+    case 'scene': case 'script': return () => call(main, 'turn_on', undefined, d)
+    case 'cover': return () => call(main, main.state === 'closed' ? 'open_cover' : 'close_cover', undefined, d)
   }
   return null
 }
@@ -70,8 +73,11 @@ export function DeviceTile({ d, admin, onOpen, index = 0, compact }: { d: Device
   const { main } = parts(d)
   const on = isOn(main) && main.domain !== 'sensor'
   const off = unavailable(main)
-  const Icon = main.domain === 'sensor' ? sensorIcon(d.entities.find((e) => e.attributes.device_class === 'temperature') ?? main) : KIND_ICON[d.kind] ?? Activity
-  const act = admin ? quick(d) : null
+  const Icon = main.domain === 'sensor' ? sensorIcon(d.entities.find((e) => e.attributes.device_class === 'temperature') ?? main)
+    : d.options?.readOnly && d.power ? Zap : KIND_ICON[d.kind] ?? Activity
+  const readOnly = !!d.options?.readOnly
+  const act = admin && !readOnly ? quick(d) : null
+  const { power } = parts(d)
   const tint = on && main.domain === 'light' ? lampColor(main) : on ? 'var(--color-accent)' : undefined
   if (d.kind === 'camera' && !compact) return <CameraTile d={d} onOpen={onOpen} index={index} />
   return (
@@ -87,6 +93,7 @@ export function DeviceTile({ d, admin, onOpen, index = 0, compact }: { d: Device
           <Icon className="size-[19px]" strokeWidth={2} />
         </button>
       </div>
+      {readOnly && power && <div className="pointer-events-none absolute right-4 top-4 text-right text-[20px] font-semibold tabular-nums tracking-tight">{sensorText(power)}</div>}
       <div className="pointer-events-none relative min-w-0">
         <div className="truncate text-[14px] font-semibold leading-tight">{d.name}</div>
         <div className="mt-0.5 truncate text-[12.5px] tabular-nums text-muted">{summary(d)}</div>
@@ -135,7 +142,7 @@ function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
 
 const SWATCHES: [number, number][] = [[32, 70], [0, 85], [28, 95], [50, 90], [120, 70], [190, 80], [230, 85], [280, 70], [320, 75]]
 
-function LightControls({ e, admin }: { e: Entity; admin: boolean }) {
+function LightControls({ e, admin, d }: { e: Entity; admin: boolean; d: Device }) {
   const m = lightModes(e)
   const on = e.state === 'on'
   const lo = e.attributes.min_color_temp_kelvin ?? 2000, hi = e.attributes.max_color_temp_kelvin ?? 6500
@@ -145,14 +152,14 @@ function LightControls({ e, admin }: { e: Entity; admin: boolean }) {
         <div>
           <div className="mb-1 flex justify-between text-sm"><span className="text-muted">Helligkeit</span><span className="tabular-nums">{on ? `${brightnessPct(e)} %` : 'Aus'}</span></div>
           <Slider label="Helligkeit" value={on ? brightnessPct(e) : 0} min={0} max={100} disabled={!admin}
-            onCommit={(v) => (v === 0 ? call(e, 'turn_off') : call(e, 'turn_on', { brightness_pct: v }))} />
+            onCommit={(v) => (v === 0 ? call(e, 'turn_off', undefined, d) : call(e, 'turn_on', { brightness_pct: v }, d))} />
         </div>
       )}
       {m.temp && (
         <div>
           <div className="mb-1 flex justify-between text-sm"><span className="text-muted">Farbtemperatur</span><span className="tabular-nums">{e.attributes.color_temp_kelvin ? `${e.attributes.color_temp_kelvin} K` : '–'}</span></div>
           <Slider label="Farbtemperatur" value={e.attributes.color_temp_kelvin ?? Math.round((lo + hi) / 2)} min={lo} max={hi} step={50} disabled={!admin}
-            onCommit={(v) => call(e, 'turn_on', { color_temp_kelvin: v })} style={{ background: 'linear-gradient(90deg,#ffb35c,#fff4e0,#cfe3ff)' }} />
+            onCommit={(v) => call(e, 'turn_on', { color_temp_kelvin: v }, d)} style={{ background: 'linear-gradient(90deg,#ffb35c,#fff4e0,#cfe3ff)' }} />
         </div>
       )}
       {m.color && (
@@ -160,13 +167,13 @@ function LightControls({ e, admin }: { e: Entity; admin: boolean }) {
           <div className="mb-2 text-sm text-muted">Farbe</div>
           <div className="flex flex-wrap gap-2">
             {SWATCHES.map(([h, s]) => (
-              <button key={h} disabled={!admin} aria-label={`Farbe ${h}°`} onClick={() => call(e, 'turn_on', { hs_color: [h, s] })}
+              <button key={h} disabled={!admin} aria-label={`Farbe ${h}°`} onClick={() => call(e, 'turn_on', { hs_color: [h, s] }, d)}
                 className="size-9 rounded-full ring-1 ring-black/10 transition active:scale-90 disabled:opacity-40" style={{ background: `hsl(${h} ${s}% 60%)` }} />
             ))}
           </div>
           <div className="mt-2">
             <Slider label="Farbton" value={(e.attributes.hs_color as number[] | undefined)?.[0] ?? 0} min={0} max={360} disabled={!admin}
-              onCommit={(v) => call(e, 'turn_on', { hs_color: [v, Math.max(60, (e.attributes.hs_color as number[] | undefined)?.[1] ?? 80)] })}
+              onCommit={(v) => call(e, 'turn_on', { hs_color: [v, Math.max(60, (e.attributes.hs_color as number[] | undefined)?.[1] ?? 80)] }, d)}
               style={{ background: 'linear-gradient(90deg,#f33,#fd3,#3f6,#3df,#36f,#d3f,#f33)' }} />
           </div>
         </div>
@@ -175,30 +182,30 @@ function LightControls({ e, admin }: { e: Entity; admin: boolean }) {
   )
 }
 
-function CoverControls({ e, admin }: { e: Entity; admin: boolean }) {
+function CoverControls({ e, admin, d }: { e: Entity; admin: boolean; d: Device }) {
   const pos = e.attributes.current_position as number | undefined
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-2">
-        <Button disabled={!admin} onClick={() => call(e, 'open_cover')}><ChevronUp className="size-4" />Öffnen</Button>
-        <Button disabled={!admin} onClick={() => call(e, 'stop_cover')}><Pause className="size-4" />Stopp</Button>
-        <Button disabled={!admin} onClick={() => call(e, 'close_cover')}><ChevronDown className="size-4" />Schließen</Button>
+        <Button disabled={!admin} onClick={() => call(e, 'open_cover', undefined, d)}><ChevronUp className="size-4" />Öffnen</Button>
+        <Button disabled={!admin} onClick={() => call(e, 'stop_cover', undefined, d)}><Pause className="size-4" />Stopp</Button>
+        <Button disabled={!admin} onClick={() => call(e, 'close_cover', undefined, d)}><ChevronDown className="size-4" />Schließen</Button>
       </div>
       {pos != null && (
         <div>
           <div className="mb-1 flex justify-between text-sm"><span className="text-muted">Position</span><span className="tabular-nums">{pos} % offen</span></div>
-          <Slider label="Position" value={pos} min={0} max={100} disabled={!admin} onCommit={(v) => call(e, 'set_cover_position', { position: v })} />
+          <Slider label="Position" value={pos} min={0} max={100} disabled={!admin} onCommit={(v) => call(e, 'set_cover_position', { position: v }, d)} />
         </div>
       )}
     </div>
   )
 }
 
-function ClimateControls({ e, admin }: { e: Entity; admin: boolean }) {
+function ClimateControls({ e, admin, d }: { e: Entity; admin: boolean; d: Device }) {
   const a = e.attributes
   const step = a.target_temp_step ?? 0.5
   const target = a.temperature as number | undefined
-  const set = (t: number) => call(e, 'set_temperature', { temperature: Math.min(a.max_temp ?? 30, Math.max(a.min_temp ?? 7, Math.round(t / step) * step)) })
+  const set = (t: number) => call(e, 'set_temperature', { temperature: Math.min(a.max_temp ?? 30, Math.max(a.min_temp ?? 7, Math.round(t / step) * step)) }, d)
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4 rounded-2xl bg-chip p-4">
@@ -218,7 +225,7 @@ function ClimateControls({ e, admin }: { e: Entity; admin: boolean }) {
       {(a.hvac_modes as string[] | undefined)?.length ? (
         <div className="flex flex-wrap gap-1.5">
           {(a.hvac_modes as string[]).map((m) => (
-            <button key={m} disabled={!admin} onClick={() => call(e, 'set_hvac_mode', { hvac_mode: m })}
+            <button key={m} disabled={!admin} onClick={() => call(e, 'set_hvac_mode', { hvac_mode: m }, d)}
               className={cx('rounded-full px-3 py-1.5 text-sm transition disabled:opacity-50', e.state === m ? 'bg-[var(--fg)] text-[var(--bg)]' : 'bg-chip')}>{HVAC[m] ?? m}</button>
           ))}
         </div>
@@ -227,7 +234,7 @@ function ClimateControls({ e, admin }: { e: Entity; admin: boolean }) {
   )
 }
 
-function FanControls({ e, admin }: { e: Entity; admin: boolean }) {
+function FanControls({ e, admin, d }: { e: Entity; admin: boolean; d: Device }) {
   const a = e.attributes
   return (
     <div className="space-y-3">
@@ -235,10 +242,10 @@ function FanControls({ e, admin }: { e: Entity; admin: boolean }) {
         <div>
           <div className="mb-1 flex justify-between text-sm"><span className="text-muted">Stufe</span><span className="tabular-nums">{e.state === 'on' ? `${a.percentage} %` : 'Aus'}</span></div>
           <Slider label="Stufe" value={e.state === 'on' ? a.percentage : 0} min={0} max={100} step={a.percentage_step ?? 1} disabled={!admin}
-            onCommit={(v) => (v === 0 ? call(e, 'turn_off') : call(e, 'set_percentage', { percentage: v }))} />
+            onCommit={(v) => (v === 0 ? call(e, 'turn_off', undefined, d) : call(e, 'set_percentage', { percentage: v }, d))} />
         </div>
       )}
-      {a.oscillating != null && <Row label="Schwenken"><Toggle label="Schwenken" checked={!!a.oscillating} disabled={!admin} onChange={(v) => call(e, 'oscillate', { oscillating: v })} /></Row>}
+      {a.oscillating != null && <Row label="Schwenken"><Toggle label="Schwenken" checked={!!a.oscillating} disabled={!admin} onChange={(v) => call(e, 'oscillate', { oscillating: v }, d)} /></Row>}
     </div>
   )
 }
@@ -259,19 +266,30 @@ function CameraLive({ e }: { e: Entity }) {
   )
 }
 
+function OptionRow({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
+      <div className="min-w-0"><div className="font-medium">{label}</div><div className="text-xs text-muted">{hint}</div></div>
+      <Toggle label={label} checked={checked} onChange={onChange} />
+    </div>
+  )
+}
+
 const controllable = new Set(['light', 'switch', 'input_boolean', 'fan', 'cover', 'climate', 'scene', 'script'])
 
 /** One entity's line in the "values" list, switches with their own toggle. */
-function EntityRow({ e, admin }: { e: Entity; admin: boolean }) {
+function EntityRow({ e, admin, d }: { e: Entity; admin: boolean; d: Device }) {
   if (e.domain === 'switch' || e.domain === 'input_boolean' || e.domain === 'light' || e.domain === 'fan')
-    return <Row label={e.name}><Toggle label={e.name} checked={e.state === 'on'} disabled={!admin || unavailable(e)} onChange={(v) => call(e, v ? 'turn_on' : 'turn_off')} /></Row>
+    return <Row label={e.name}><Toggle label={e.name} checked={e.state === 'on'} disabled={!admin || unavailable(e)} onChange={(v) => call(e, v ? 'turn_on' : 'turn_off', undefined, d)} /></Row>
   if (e.domain === 'binary_sensor') return <Row label={e.name}>{binaryText(e)}</Row>
   if (e.domain === 'sensor') return <Row label={e.name}>{sensorText(e)}</Row>
   return <Row label={e.name}>{STATE[e.state] ?? e.state}</Row>
 }
 
-export function DeviceSheet({ d, admin, pinned, onPin, onClose }: { d: Device | null; admin: boolean; pinned: boolean; onPin: (on: boolean) => void; onClose: () => void }) {
+export function DeviceSheet({ d, admin: isAdmin, pinned, onPin, onClose }: { d: Device | null; admin: boolean; pinned: boolean; onPin: (on: boolean) => void; onClose: () => void }) {
   if (!d) return <Modal open={false} onClose={onClose} title="">{null}</Modal>
+  const admin = isAdmin && !d.options?.readOnly
+  const opt = (patch: Partial<Device['options']>) => setOptions(d.id, { ...{ readOnly: false, confirm: false }, ...d.options, ...patch }).catch((e) => toast('error', d.name, (e as Error).message))
   const { main, power, energy } = parts(d)
   const togglable = ['light', 'switch', 'input_boolean', 'fan'].includes(main.domain)
   const rest = d.entities.slice(1).filter((e) => e.id !== d.power && e.id !== d.energy)
@@ -283,16 +301,16 @@ export function DeviceSheet({ d, admin, pinned, onPin, onClose }: { d: Device | 
         {togglable && (
           <div className="flex items-center justify-between gap-3 rounded-2xl bg-chip px-4 py-3">
             <div className="flex items-center gap-2.5 text-sm font-medium"><Power className="size-4 text-muted" />{STATE[main.state] ?? main.state}</div>
-            <Toggle label={`${d.name} ein/aus`} checked={main.state === 'on'} disabled={!admin || unavailable(main)} onChange={(v) => call(main, v ? 'turn_on' : 'turn_off')} />
+            <Toggle label={`${d.name} ein/aus`} checked={main.state === 'on'} disabled={!admin || unavailable(main)} onChange={(v) => call(main, v ? 'turn_on' : 'turn_off', undefined, d)} />
           </div>
         )}
-        {main.domain === 'light' && <LightControls e={main} admin={admin} />}
-        {main.domain === 'cover' && <CoverControls e={main} admin={admin} />}
-        {main.domain === 'climate' && <ClimateControls e={main} admin={admin} />}
-        {main.domain === 'fan' && <FanControls e={main} admin={admin} />}
+        {main.domain === 'light' && <LightControls e={main} admin={admin} d={d} />}
+        {main.domain === 'cover' && <CoverControls e={main} admin={admin} d={d} />}
+        {main.domain === 'climate' && <ClimateControls e={main} admin={admin} d={d} />}
+        {main.domain === 'fan' && <FanControls e={main} admin={admin} d={d} />}
         {main.domain === 'camera' && <CameraLive e={main} />}
         {(main.domain === 'scene' || main.domain === 'script') && (
-          <Button variant="primary" className="w-full" disabled={!admin} onClick={() => call(main, 'turn_on')}>{main.domain === 'scene' ? <><Sparkles className="size-4" />Szene aktivieren</> : <><Play className="size-4" />Skript starten</>}</Button>
+          <Button variant="primary" className="w-full" disabled={!admin} onClick={() => call(main, 'turn_on', undefined, d)}>{main.domain === 'scene' ? <><Sparkles className="size-4" />Szene aktivieren</> : <><Play className="size-4" />Skript starten</>}</Button>
         )}
         {(power || energy) && (
           <div className="grid grid-cols-2 gap-2">
@@ -302,13 +320,19 @@ export function DeviceSheet({ d, admin, pinned, onPin, onClose }: { d: Device | 
         )}
         {values.length > 0 && (
           <div className="divide-y divide-[var(--line)] rounded-2xl bg-chip px-4 py-1">
-            {values.map((e) => <EntityRow key={e.id} e={e} admin={admin} />)}
+            {values.map((e) => <EntityRow key={e.id} e={e} admin={admin} d={d} />)}
           </div>
         )}
-        {!admin && controllable.has(main.domain) && <p className="text-xs text-muted">Steuern können nur Administratoren.</p>}
+        {!isAdmin && controllable.has(main.domain) && <p className="text-xs text-muted">Steuern können nur Administratoren.</p>}
+        {isAdmin && controllable.has(main.domain) && main.domain !== 'scene' && main.domain !== 'script' && (
+          <div className="divide-y divide-[var(--line)] rounded-2xl bg-chip px-4 py-1">
+            <OptionRow label="Nur Wert anzeigen" hint="Keine Schalter, nur Leistung und Werte – z. B. für eine Steckdose, die nur misst." checked={!!d.options?.readOnly} onChange={(v) => opt({ readOnly: v })} />
+            <OptionRow label="Ausschalten bestätigen" hint="Fragt vor dem Ausschalten nach, damit nichts versehentlich ausgeht." checked={!!d.options?.confirm} onChange={(v) => opt({ confirm: v })} />
+          </div>
+        )}
         <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-4">
           <Button size="sm" variant="ghost" onClick={() => onPin(!pinned)}>{pinned ? <><PinOff className="size-4" />Vom Homescreen nehmen</> : <><Pin className="size-4" />Auf den Homescreen</>}</Button>
-          {admin && <Button size="sm" variant="ghost" onClick={async () => { await decide([d.id], 'ignored'); onClose() }}><EyeOff className="size-4" />Ausblenden</Button>}
+          {isAdmin && <Button size="sm" variant="ghost" onClick={async () => { await decide([d.id], 'ignored'); onClose() }}><EyeOff className="size-4" />Ausblenden</Button>}
         </div>
       </div>
     </Modal>

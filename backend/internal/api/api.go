@@ -3,6 +3,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -29,6 +31,7 @@ import (
 	"aspectra.local/aspectrad/internal/selfupdate"
 	"aspectra.local/aspectrad/internal/store"
 	"aspectra.local/aspectrad/internal/system"
+	"aspectra.local/aspectrad/internal/tlsmgr"
 	"aspectra.local/aspectrad/internal/updates"
 )
 
@@ -48,11 +51,14 @@ type Server struct {
 	Printing *printing.Service
 	Photos   *photos.Service
 	Home     *home.Service
+	TLS      *tlsmgr.Manager
 	Sources  *apps.Sources
 	DataDir  string // profile pictures and own wallpapers live below <DataDir>/profiles
+	HTTPPort int    // port of the plain listener, for the addresses shown under Remote access
 	Static   fs.FS  // built frontend (may be nil in development)
 
 	setupMu sync.Mutex
+	remote  atomic.Pointer[remoteCfg] // remote access settings, read on every request
 }
 
 type sessKey struct{}
@@ -176,6 +182,9 @@ func (s *Server) Handler() http.Handler {
 	adm("PUT /api/users/{id}/role", s.setRole)
 	adm("PUT /api/users/{id}/password", s.resetPassword)
 	usr("GET /api/users/{id}/avatar", s.userAvatar)
+	usr("GET /api/access/me", s.accessMe)
+	adm("GET /api/access", s.getAccess)
+	adm("PUT /api/access", s.putAccess)
 
 	// profile picture & personalization (always the signed-in user's own)
 	usr("PUT /api/profile/avatar", s.putAvatar)
@@ -185,6 +194,8 @@ func (s *Server) Handler() http.Handler {
 	usr("GET /api/profile/wallpaper", s.getWallpaper)
 	usr("PUT /api/profile/wallpaper", s.putWallpaper)
 	usr("DELETE /api/profile/wallpaper", s.deleteWallpaper)
+	usr("GET /api/profile/wall", s.getWall)
+	usr("PUT /api/profile/wall", s.putWall)
 
 	// system
 	usr("GET /api/system/info", s.systemInfo)
@@ -197,6 +208,15 @@ func (s *Server) Handler() http.Handler {
 	adm("GET /api/system/logs", s.journal)
 	adm("POST /api/system/ffmpeg", s.installFFmpeg)
 	adm("GET /api/system/audit", s.auditLog)
+	adm("GET /api/remote", s.remoteStatus)
+	adm("PUT /api/remote", s.putRemote)
+	adm("GET /api/remote/qr", s.remoteQR)
+	if s.TLS != nil {
+		adm("GET /api/tls", s.tlsStatus)
+		adm("PUT /api/tls", s.tlsConfigure)
+		adm("PUT /api/tls/custom", s.tlsUpload)
+		pub("GET /api/tls/ca.crt", s.tlsCA)
+	}
 	usr("GET /api/notifications", s.notifications)
 	usr("POST /api/notifications/read", s.readNotifications)
 
@@ -264,32 +284,33 @@ func (s *Server) Handler() http.Handler {
 	adm("POST /api/docker/compose/{name}/action/{action}", s.composeAction)
 
 	// photos
-	usr("GET /api/photos/status", s.photosStatus)
-	adm("PUT /api/photos/config", s.photosConfig)
-	adm("DELETE /api/photos/config", s.photosDisconnect)
-	usr("POST /api/photos/search", s.photosSearch)
-	usr("GET /api/photos/albums", s.photosAlbums)
-	usr("GET /api/photos/albums/{id}", s.photosAlbum)
-	usr("GET /api/photos/people", s.photosPeople)
-	usr("GET /api/photos/cities", s.photosCities)
-	usr("GET /api/photos/assets/{id}", s.photosAsset)
-	usr("GET /api/photos/media/{kind}/{id}", s.photosMedia)
-	usr("GET /api/photos/timeline/buckets", s.photosBuckets)
-	usr("GET /api/photos/timeline/bucket", s.photosBucket)
-	usr("PUT /api/photos/assets/{id}/favorite", s.photosFavorite)
-	usr("GET /api/photos/people/{id}/statistics", s.photosPersonStats)
+	usr("GET /api/photos/status", s.gate("photos", s.photosStatus))
+	usr("PUT /api/photos/config", s.gate("photos", s.photosConfig))
+	usr("DELETE /api/photos/config", s.gate("photos", s.photosDisconnect))
+	usr("POST /api/photos/search", s.gate("photos", s.photosSearch))
+	usr("GET /api/photos/albums", s.gate("photos", s.photosAlbums))
+	usr("GET /api/photos/albums/{id}", s.gate("photos", s.photosAlbum))
+	usr("GET /api/photos/people", s.gate("photos", s.photosPeople))
+	usr("GET /api/photos/cities", s.gate("photos", s.photosCities))
+	usr("GET /api/photos/assets/{id}", s.gate("photos", s.photosAsset))
+	usr("GET /api/photos/media/{kind}/{id}", s.gate("photos", s.photosMedia))
+	usr("GET /api/photos/timeline/buckets", s.gate("photos", s.photosBuckets))
+	usr("GET /api/photos/timeline/bucket", s.gate("photos", s.photosBucket))
+	usr("PUT /api/photos/assets/{id}/favorite", s.gate("photos", s.photosFavorite))
+	usr("GET /api/photos/people/{id}/statistics", s.gate("photos", s.photosPersonStats))
 
 	// aspectra Home (Home Assistant)
 	if s.Home != nil {
-		usr("GET /api/home/status", s.homeStatus)
-		adm("PUT /api/home/config", s.homeConfig)
-		adm("DELETE /api/home/config", s.homeDisconnect)
-		usr("GET /api/home/devices", s.homeDevices)
-		adm("PUT /api/home/devices", s.homeDecide)
-		adm("POST /api/home/entities/{entity}/call", s.homeCall)
-		usr("GET /api/home/camera/{entity}/{mode}", s.homeCamera)
-		usr("GET /api/home/pins", s.homeGetPins)
-		usr("PUT /api/home/pins", s.homePutPins)
+		usr("GET /api/home/status", s.gate("smarthome", s.homeStatus))
+		adm("PUT /api/home/config", s.gate("smarthome", s.homeConfig))
+		adm("DELETE /api/home/config", s.gate("smarthome", s.homeDisconnect))
+		usr("GET /api/home/devices", s.gate("smarthome", s.homeDevices))
+		adm("PUT /api/home/devices", s.gate("smarthome", s.homeDecide))
+		adm("PUT /api/home/devices/{id}/options", s.gate("smarthome", s.homeOptions))
+		adm("POST /api/home/entities/{entity}/call", s.gate("smarthome", s.homeCall))
+		usr("GET /api/home/camera/{entity}/{mode}", s.gate("smarthome", s.homeCamera))
+		usr("GET /api/home/pins", s.gate("smarthome", s.homeGetPins))
+		usr("PUT /api/home/pins", s.gate("smarthome", s.homePutPins))
 	}
 
 	// aspectra Printing: its own API under /api/printing (login checked here, roles inside)
@@ -306,6 +327,9 @@ func (s *Server) Handler() http.Handler {
 			Audit: func(u, action, target string, err error) { s.Audit.Record(u, action, target, err, "") },
 		})
 		mux.HandleFunc("/api/printing/", s.wrap(func(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+			if !s.allowed(sess, "printing") {
+				return &HTTPError{http.StatusForbidden, "Diese App ist für dich nicht freigegeben"}
+			}
 			ph.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessKey{}, sess)))
 			return nil
 		}, true, false))
@@ -321,7 +345,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Static != nil {
 		mux.Handle("/", spa(s.Static))
 	}
-	return securityHeaders(mux)
+	return securityHeaders(s.localOnly(mux))
 }
 
 // spa serves the built frontend and falls back to index.html for client routes.
@@ -374,6 +398,11 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 	if send(init) != nil {
 		return
 	}
+	// live events of apps the user may not open are not sent
+	blocked := func() map[string]bool {
+		return map[string]bool{"home": !s.allowed(sess, "smarthome"), "printer": !s.allowed(sess, "printing")}
+	}
+	block := blocked()
 	// re-validate the session periodically so logouts/password changes end the stream
 	check := time.NewTicker(30 * time.Second)
 	defer check.Stop()
@@ -386,7 +415,11 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 				c.Close(websocket.StatusPolicyViolation, "session ended")
 				return
 			}
+			block = blocked()
 		case b := <-ch:
+			if block["home"] && bytes.HasPrefix(b, []byte(`{"type":"home"`)) || block["printer"] && bytes.HasPrefix(b, []byte(`{"type":"printer"`)) {
+				continue
+			}
 			if send(b) != nil {
 				return
 			}

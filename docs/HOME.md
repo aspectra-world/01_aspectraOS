@@ -44,6 +44,12 @@ Ein Tipp aufs Symbol einer Kachel schaltet direkt (Lampe, Steckdose, Ventilator,
 Szene, Skript), ein Tipp auf die Kachel öffnet die Details. Alle Änderungen – auch die aus Home
 Assistant selbst oder von Schaltern an der Wand – erscheinen sofort.
 
+**Pro Gerät (Administratoren, in den Details):**
+- *Nur Wert anzeigen* – keine Schalter, die Kachel zeigt die Leistung groß und die Energie darunter
+  (z. B. eine Steckdose, die nur misst). Auch der Server lehnt dann Schaltbefehle ab.
+- *Ausschalten bestätigen* – vor dem Ausschalten (Schalter, Symbol, Helligkeit 0, Rollladen
+  schließen, Klima aus) erscheint eine Rückfrage; gilt für alle Benutzer und im Wandtablet-Modus.
+
 **Homescreen:** in den Details *Auf den Homescreen*. Die Kacheln erscheinen unter „Zuhause“
 auf dem Homescreen, pro Benutzer gespeichert.
 
@@ -73,6 +79,7 @@ auf dem Homescreen, pro Benutzer gespeichert.
 | PUT / DELETE | `/api/home/config` (`{url, token}`; leerer Token behält den alten) | Admin |
 | GET | `/api/home/devices` (Admins: alle mit `status` new/added/ignored, sonst nur hinzugefügte) | angemeldet |
 | PUT | `/api/home/devices` (`{ids, status: "added" \| "ignored" \| ""}`) | Admin |
+| PUT | `/api/home/devices/{id}/options` (`{readOnly, confirm}`) | Admin |
 | POST | `/api/home/entities/{entity}/call` (`{service, data}`) | Admin |
 | GET | `/api/home/camera/{entity}/snapshot` bzw. `/stream` | angemeldet |
 | GET / PUT | `/api/home/pins` | angemeldet (eigener Homescreen) |

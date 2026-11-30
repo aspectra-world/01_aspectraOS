@@ -11,7 +11,12 @@ func (s *Server) photosStatus(w http.ResponseWriter, r *http.Request, _ *auth.Se
 	return ok(w, s.Photos.Status(r.Context()))
 }
 
+// photosConfig: the shared connection is the administrators'; in personal
+// mode everyone connects their own account.
 func (s *Server) photosConfig(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	if !s.allowed(sess, "photos") || (s.Photos.Mode() == "shared" && !sess.User.IsAdmin()) {
+		return &HTTPError{http.StatusForbidden, "Nur für Administratoren"}
+	}
 	var in struct {
 		URL    string `json:"url"`
 		APIKey string `json:"apiKey"`
@@ -28,7 +33,10 @@ func (s *Server) photosConfig(w http.ResponseWriter, r *http.Request, sess *auth
 }
 
 func (s *Server) photosDisconnect(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
-	s.Photos.Disconnect()
+	if !s.allowed(sess, "photos") || (s.Photos.Mode() == "shared" && !sess.User.IsAdmin()) {
+		return &HTTPError{http.StatusForbidden, "Nur für Administratoren"}
+	}
+	s.Photos.Disconnect(r.Context())
 	s.Audit.Record(user(sess), "photos.disconnect", "", nil, "")
 	return ok(w, map[string]bool{"ok": true})
 }

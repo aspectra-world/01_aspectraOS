@@ -8,6 +8,7 @@ import { bytes, duration, pct, rate } from '../lib/format'
 import { toast, useLive } from '../lib/live'
 import { updatePrefs, usePrefs } from '../lib/prefs'
 import { navigate } from '../lib/router'
+import { useEditMode } from '../lib/edit'
 import { Button, cx, Modal, Progress, Spinner, StatusDot } from './ui'
 
 const LOCAL = 'local'
@@ -21,11 +22,12 @@ export function ServerStats({ user }: { user: User }) {
   const sel = admin ? p.servers : p.servers.includes(LOCAL) ? [LOCAL] : []
   const [picker, setPicker] = useState(false)
   const onlyLocal = sel.length === 1 && sel[0] === LOCAL
+  const editing = useEditMode()
+  if (sel.length === 0 && !editing) return null
   return (
     <section className="mt-8">
-      {admin && (
+      {admin && editing && (
         <div className="mb-3 flex items-center gap-2">
-          <h2 className="text-[15px] font-semibold tracking-tight">{onlyLocal ? 'Dieser Server' : 'Server'}</h2>
           <button onClick={() => setPicker(true)} className="glass ml-auto inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium">
             <SlidersHorizontal className="size-3.5" />Server wählen
           </button>
@@ -129,7 +131,7 @@ function Card({ name, state, stats: s, network, cores, error, cpuHistory, index,
           {s.tempC ? <><Thermometer className="size-3.5" />{Math.round(s.tempC)} °C · </> : null}{duration(s.uptime)}
         </span>}
       </div>
-      {error ? <p className="mt-3 text-xs text-red-500 dark:text-red-300">{error}</p> : !s ? <div className="grid h-24 place-items-center"><Spinner /></div> : (
+      {error ? <p className="mt-3 text-xs text-red-500 dark:text-red-300">{error}{/zu alt/.test(error) && <> – <span className="underline" onClick={(e) => { e.stopPropagation(); navigate('/updates') }}>Befehl zum Aktualisieren</span></>}</p> : !s ? <div className="grid h-24 place-items-center"><Spinner /></div> : (
         <div className="mt-3 space-y-2.5 text-xs tabular-nums">
           <div>
             <div className="flex justify-between text-muted"><span>CPU{cores ? ` · ${cores} Kerne` : ''}</span><span className="font-medium text-[var(--fg)]">{Math.round(s.cpu)} %</span></div>
@@ -192,4 +194,9 @@ function Picker({ open, selected, onClose }: { open: boolean; selected: string[]
       </div>
     </Modal>
   )
+}
+
+/** One server card (wall tablet): "local" or a Docker host id. */
+export function ServerCard({ id }: { id: string }) {
+  return id === LOCAL ? <LocalCard index={0} /> : <RemoteCard id={id} index={0} />
 }

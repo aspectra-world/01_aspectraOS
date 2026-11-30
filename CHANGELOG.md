@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.7.0 – 2026-11-30
+
+### Deutsch
+- **Wandtablet-Modus:** Nach der Anmeldung lässt sich ein Gerät als Wandtablet nutzen (Benutzermenü → Wandtablet-Modus).
+  - Das Dashboard gestaltest du in einem WYSIWYG-Editor, der genau das spätere Bild zeigt. Verschieben per Ziehen oder Pfeilen, Größe in Spalten und Zeilen, Einstellungen pro Element.
+  - Elemente: Uhr, Begrüßung, Gerät, Raum, Szenen-Knopf, Kamera-Livebild, Server, Container, Apps, 3D-Drucker, Text.
+  - Mehrere Ansichten; dieses Gerät startet nach der Anmeldung direkt damit.
+  - Der Bildschirm bleibt wach. Nach einer wählbaren Zeit erscheint eine dezente Uhr auf Schwarz, die nicht einbrennt.
+  - Vollbild per Knopf; Beenden erst nach 1,5 Sekunden Drücken.
+  - Der normale Homescreen bleibt unverändert.
+- **Homescreen bearbeiten:** Die Knöpfe zum Anpassen („Server wählen“, „Alle Geräte“, „Hinzufügen“ …) sind ausgeblendet und erscheinen erst über den Stift oben rechts. Dort lassen sich die Bereiche (Server, Zuhause, Container, Apps) verschieben und ausblenden und die Uhr ein- und ausschalten. Der Modus beendet sich nach zwei Minuten ohne Eingabe selbst.
+- **Große Uhr** mit Datum über der Begrüßung.
+- **Vollbild pro App:** Jede App lässt sich per Knopf als Vollbild statt als Fenster öffnen. aspectraOS merkt sich das pro App.
+- **Schnellsuche** mit Strg/⌘+K oder „/“: Apps, installierte Apps, Geräte aus aspectra Home, Container, Einstellungen und Aktionen (Hell/Dunkel, Wandtablet, Homescreen bearbeiten …), mit Pfeiltasten und Enter.
+- **aspectra Home:**
+  - „Nur Wert anzeigen“ pro Gerät: Eine Steckdose, die nur misst, zeigt groß die Leistung und darunter die Energie, ohne Schalter. Auch der Server lehnt dann Schaltbefehle ab.
+  - „Ausschalten bestätigen“ pro Gerät: Vor dem Ausschalten kommt eine Rückfrage, damit nichts versehentlich ausgeht.
+- **HTTPS mit einem Klick** (Einstellungen → System), damit der Browser nicht mehr „Nicht sicher“ meldet:
+  - Eigenes Zertifikat fürs Heimnetz: Die CA wird einmal pro Gerät installiert, mit Anleitung für iPhone, Android, Windows, macOS und Firefox. Bei neuer IP stellt aspectraOS das Zertifikat selbst neu aus.
+  - Let's Encrypt für eine eigene Domain, mit automatischer Verlängerung.
+  - Eigenes Zertifikat hochladen.
+  - Auf Wunsch leitet aspectraOS http:// auf https:// um. Wechsel greifen ohne Neustart.
+- **aspectra-agent aktualisieren:** Unter Updates → Docker-Hosts steht bei Hosts mit älterem Agent der fertige Befehl zum Kopieren. Er lädt das neue Image und erstellt den Container in einem Schritt neu, auch als Variante mit Host-Netz für Netzwerkwerte. Die Server-Kachel verlinkt darauf, wenn der Agent zu alt ist.
+
+- **Apps & Freigaben** (Einstellungen, nur Admins): Pro App (Photos, Printing, aspectra Home) legst du fest, wer sie sieht: alle Benutzer, ausgewählte Benutzer oder nur Administratoren. Der Server prüft das bei jedem Aufruf und filtert auch die Live-Daten. Nicht freigegebene Apps verschwinden aus Taskleiste und Suche.
+- **aspectra Photos für die Familie:** Mit „Jeder sein eigenes Immich“ verbindet jedes Familienmitglied sein eigenes Immich-Konto und sieht nur seine eigenen Fotos. Die Adresse der Immich-App ist vorausgefüllt, und deine bisherige Verbindung bleibt deine. Wird ein Benutzer gelöscht, wird auch sein Schlüssel gelöscht.
+
+- **Fernzugriff über das WireGuard-VPN des Routers** (Einstellungen → Fernzugriff):
+  - Alle Adressen, unter denen aspectraOS erreichbar ist, zum Öffnen, Kopieren oder als QR-Code fürs Handy. Dazu die Anzeige, ob du gerade aus Heimnetz/VPN oder dem Internet kommst.
+  - Schalter „Nur aus Heimnetz und VPN erreichbar“: Anfragen aus dem Internet werden abgewiesen, private Netze und eigene Zusatznetze bleiben erlaubt. aspectraOS verhindert, dass du dich dabei selbst aussperrst.
+  - Anleitung für FRITZ!Box und andere WireGuard-Router.
+  - Unter HTTPS lassen sich weitere Namen ins eigene Zertifikat aufnehmen (z. B. `aspectra.fritz.box`).
+
+### English
+- **Wall tablet mode:** after signing in, a device can be used as a wall tablet (user menu → Wall tablet mode).
+  - You design the dashboard in a WYSIWYG editor that shows exactly what the tablet will show. Move by dragging or arrows, size in columns and rows, settings per element.
+  - Elements: clock, greeting, device, room, scene button, live camera, server, containers, apps, 3D printer, text.
+  - Several views; this device starts straight into its view after signing in.
+  - The screen stays awake. After a chosen time a subtle burn-in-safe clock on black appears.
+  - Full screen via a button; leaving needs a 1.5-second press.
+  - The normal home screen stays as it is.
+- **Edit the home screen:** the buttons for arranging things ("Choose servers", "All devices", "Add" …) are hidden and only appear via the pencil at the top right. There the sections (servers, home, containers, apps) can be moved and switched off and the clock turned on or off. The mode ends itself after two idle minutes.
+- **Large clock** with date above the greeting.
+- **Full screen per app:** every app can be opened full screen instead of in a window, via a button. aspectraOS remembers this per app.
+- **Quick search** with Ctrl/⌘+K or "/": apps, installed apps, aspectra Home devices, containers, settings and actions (light/dark, wall tablet, edit home screen …), with arrow keys and Enter.
+- **aspectra Home:**
+  - "Show value only" per device: a plug that only meters shows its power large and the energy below it, without a switch. The server then refuses switching commands too.
+  - "Confirm switching off" per device: switching off asks first, so nothing goes off by accident.
+- **HTTPS with one click** (Settings → System), so the browser no longer says "Not secure":
+  - Own certificate for the home network: the CA is installed once per device, with instructions for iPhone, Android, Windows, macOS and Firefox. On a new IP aspectraOS re-issues the certificate itself.
+  - Let's Encrypt for your own domain, renewed automatically.
+  - Upload your own certificate.
+  - Optionally aspectraOS redirects http:// to https://. Changes apply without a restart.
+- **Updating the aspectra-agent:** under Updates → Docker hosts, hosts with an older agent show the ready-to-copy command. It pulls the new image and re-creates the container in one step, also as a variant with host networking for network values. The server card links to it when the agent is too old.
+- **Apps & sharing** (Settings, admins only): for each app (Photos, Printing, aspectra Home) you decide who sees it: all users, chosen users or administrators only. The server checks this on every request and filters the live data too. Apps that are not shared disappear from the task bar and search.
+- **aspectra Photos for the family:** with "Everyone their own Immich", every family member connects their own Immich account and sees only their own photos. The address of the Immich app is filled in, and your existing connection stays yours. Deleting a user also deletes their key.
+- **Remote access through the router's WireGuard VPN** (Settings → Remote access):
+  - Every address aspectraOS is reachable under, to open, copy or scan as a QR code on a phone. It also shows whether you are connected from the home network/VPN or the internet.
+  - Switch "Only reachable from home network and VPN": requests from the internet are refused, private networks and your own extra networks stay allowed. aspectraOS prevents you from locking yourself out.
+  - Instructions for FRITZ!Box and other WireGuard routers.
+  - Under HTTPS, extra names can be added to the own certificate (e.g. `aspectra.fritz.box`).
+
 ## 0.6.0 – 2026-11-30
 
 ### Deutsch

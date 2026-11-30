@@ -51,6 +51,22 @@ Home Assistant verbinden (Adresse und Token), gefundene Geräte mit einem Klick 
 Lampen, Steckdosen mit Verbrauch, Kameras, Sensoren, Rollläden, Klima und Szenen nach Räumen
 steuern, live aktualisiert. Details: [docs/HOME.md](docs/HOME.md).
 
+## Wandtablet, Schnellsuche, HTTPS
+
+- **Wandtablet-Modus** (Benutzermenü): ein eigenes Vollbild-Dashboard, im WYSIWYG-Editor gestaltet –
+  Uhr, Begrüßung, Geräte, Räume, Szenen-Knöpfe, Kameras, Server, Container, Apps, 3D-Drucker, Text.
+  Mehrere Ansichten, Bildschirmschoner-Uhr, bleibt wach, Beenden per langem Druck. Der normale
+  Homescreen bleibt davon unberührt.
+- **Homescreen bearbeiten** (Stift oben rechts): Bereiche verschieben und ausblenden, Uhr; die
+  Knöpfe zum Anpassen erscheinen nur in diesem Modus. **Vollbild** pro App.
+- **Schnellsuche** mit Strg/⌘+K oder `/`: Apps, Geräte, Container, Einstellungen, Aktionen.
+- **Apps & Freigaben**: pro App festlegen, wer sie sieht; aspectra Photos auf Wunsch mit eigenem
+  Immich-Konto je Familienmitglied.
+- **Fernzugriff** über das WireGuard-VPN deines Routers: Adressen mit QR-Code, „Nur aus Heimnetz
+  und VPN erreichbar“ – [docs/REMOTE.md](docs/REMOTE.md).
+- **HTTPS** mit einem Klick: eigene Zertifizierungsstelle, Let's Encrypt oder eigenes Zertifikat –
+  [docs/HTTPS.md](docs/HTTPS.md).
+
 ## Personalisierung, Profilbilder, eigene App-Quellen
 
 - *Einstellungen → Personalisierung*: 16 Hintergründe (Verläufe, Weltraum-Szenen, vier animierte),
@@ -115,6 +131,8 @@ Für Änderungen an der Oberfläche muss keine ISO gebaut werden:
 - [docs/RELEASING.md](docs/RELEASING.md) – Releases, Signaturschlüssel, Selbst-Update
 - [docs/PRINTING.md](docs/PRINTING.md) – aspectra Printing (3D-Druck)
 - [docs/HOME.md](docs/HOME.md) – aspectra Home (Home Assistant)
+- [docs/HTTPS.md](docs/HTTPS.md) – HTTPS-Zertifikate
+- [docs/REMOTE.md](docs/REMOTE.md) – Fernzugriff über WireGuard
 - [docs/AGENT.md](docs/AGENT.md) – aspectra-agent für weitere Docker-Hosts
 - [docs/APP_SOURCES.md](docs/APP_SOURCES.md) – eigene App-Store-Quellen (aspectraOS- und CasaOS-Format)
 - [CHANGELOG.md](CHANGELOG.md)

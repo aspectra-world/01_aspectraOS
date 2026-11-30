@@ -1,6 +1,6 @@
 # aspectraOS – all tools run in Docker containers; nothing is installed on the host.
 ROOT := $(shell pwd)
-VERSION ?= 0.6.0
+VERSION ?= 0.7.0
 # GitHub repository aspectraOS updates itself from (preset in every build)
 UPDATE_REPO ?= aspectra-world/01_aspectraOS
 # public half of the release signing key (private half: .secrets/update.key or CI secret)
@@ -48,7 +48,7 @@ release: backend
 
 # Remote Docker agent image (run on other Docker hosts, see docs/AGENT.md)
 agent:
-	docker build -f agent/Dockerfile -t aspectra-agent:$(VERSION) backend
+	docker build -f agent/Dockerfile --build-arg VERSION=$(VERSION) -t aspectra-agent:$(VERSION) backend
 
 test: volumes
 	docker run --rm -v "$(ROOT)/backend:/src" -v "$(ROOT)/catalog:/catalog:ro" -e ASPECTRA_CATALOG=/catalog -v aspectra-gocache:/go -w /src golang:1-trixie sh -c 'go vet ./... && go test ./...'

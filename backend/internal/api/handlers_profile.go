@@ -124,7 +124,13 @@ type uiPrefs struct {
 	// home screen
 	Servers        []string `json:"servers"`        // resource cards: "local" and Docker host ids
 	ContainerTiles string   `json:"containerTiles"` // full (with CPU/RAM) | buttons
+	Sections       []string `json:"sections"`       // home screen sections in order
+	HiddenSections []string `json:"hiddenSections"` // home screen sections switched off
+	Fullscreen     []string `json:"fullscreen"`     // apps (paths) opened as full screen instead of a sheet
+	Clock          bool     `json:"clock"`          // big clock above the greeting
 }
+
+var homeSections = map[string]bool{"servers": true, "home": true, "containers": true, "apps": true}
 
 var (
 	dockPathRe = regexp.MustCompile(`^/[a-z]{1,20}$`)
@@ -135,7 +141,8 @@ var (
 
 func defaultPrefs() uiPrefs {
 	return uiPrefs{Wallpaper: "aurora", Accent: "violet", Blur: 0, Dim: 0, DockSize: "md", Motion: "auto",
-		DockPosition: "bottom", DockStyle: "raised", DockHidden: []string{}, Servers: []string{"local"}, ContainerTiles: "full"}
+		DockPosition: "bottom", DockStyle: "raised", DockHidden: []string{}, Servers: []string{"local"}, ContainerTiles: "full",
+		Sections: []string{"servers", "home", "containers", "apps"}, HiddenSections: []string{}, Fullscreen: []string{}, Clock: true}
 }
 
 func prefsKey(id int64) string { return fmt.Sprintf("ui.prefs.%d", id) }
@@ -171,12 +178,22 @@ func validatePrefs(p uiPrefs) error {
 		return bad("ungültiger Stil der Taskleiste")
 	case p.ContainerTiles != "full" && p.ContainerTiles != "buttons":
 		return bad("ungültige Darstellung der Container")
-	case len(p.DockHidden) > 20 || len(p.Servers) > 12:
+	case len(p.DockHidden) > 20 || len(p.Servers) > 12 || len(p.Sections) > 10 || len(p.HiddenSections) > 10 || len(p.Fullscreen) > 20:
 		return bad("zu viele Einträge")
 	}
 	for _, d := range p.DockHidden {
 		if !dockPathRe.MatchString(d) || d == "/settings" {
 			return bad("ungültiger Eintrag der Taskleiste") // Einstellungen bleiben immer erreichbar
+		}
+	}
+	for _, x := range append(append([]string{}, p.Sections...), p.HiddenSections...) {
+		if !homeSections[x] {
+			return bad("unbekannter Bereich des Homescreens")
+		}
+	}
+	for _, d := range p.Fullscreen {
+		if !dockPathRe.MatchString(d) {
+			return bad("ungültige App für Vollbild")
 		}
 	}
 	for _, id := range p.Servers {
@@ -201,6 +218,11 @@ func (s *Server) putPrefs(w http.ResponseWriter, r *http.Request, sess *auth.Ses
 	}
 	if in.Servers == nil {
 		in.Servers = []string{}
+	}
+	for _, l := range []*[]string{&in.Sections, &in.HiddenSections, &in.Fullscreen} {
+		if *l == nil {
+			*l = []string{}
+		}
 	}
 	if err := validatePrefs(in); err != nil {
 		return err

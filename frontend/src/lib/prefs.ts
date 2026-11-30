@@ -21,11 +21,18 @@ export type Prefs = {
   /** home screen: servers with resource cards ("local" = this one) and how container tiles look */
   servers: string[]
   containerTiles: 'full' | 'buttons'
+  /** home screen sections in order, and the ones switched off */
+  sections: string[]
+  hiddenSections: string[]
+  /** apps opened as full screen instead of a sheet */
+  fullscreen: string[]
+  clock: boolean
 }
 
 export const defaultPrefs: Prefs = {
   wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0,
   dockPosition: 'bottom', dockStyle: 'raised', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local'], containerTiles: 'full',
+  sections: ['servers', 'home', 'containers', 'apps'], hiddenSections: [], fullscreen: [], clock: true,
 }
 
 export type WallpaperKind = 'gradient' | 'scene' | 'animated' | 'custom'

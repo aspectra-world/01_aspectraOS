@@ -136,6 +136,7 @@ func (s *Service) buildLocked(dec map[string]string) []Device {
 		byDevice[key] = append(byDevice[key], st)
 	}
 	out := []Device{}
+	opts := s.options()
 	for key, states := range byDevice {
 		d := Device{ID: key}
 		if rd, ok := s.devices[key]; ok {
@@ -187,6 +188,7 @@ func (s *Service) buildLocked(dec map[string]string) []Device {
 			d.Kind = "switch"
 		}
 		d.Status = "new"
+		d.Options = opts[key]
 		if v := dec[key]; v != "" {
 			d.Status = v
 		}

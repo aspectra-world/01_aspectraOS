@@ -15,7 +15,9 @@ export default function PhotosPage({ user }: ShellCtx) {
   const [setup, setSetup] = useState(false)
   const load = useCallback(() => get<Status>('/photos/status').then(setSt).catch(() => setSt(null)), [])
   useEffect(() => { load() }, [load])
-  const admin = user.role === 'admin'
+  // in personal mode everyone manages their own connection
+  const admin = user.role === 'admin' || st?.mode === 'personal'
+  const own = st?.mode === 'personal'
   const dialog = st && <SetupDialog open={setup} status={st} onClose={() => setSetup(false)} onDone={() => { setSetup(false); load() }} />
   if (!st) return <div className="grid h-60 place-items-center"><Spinner /></div>
   if (!st.authorized) {
@@ -26,12 +28,13 @@ export default function PhotosPage({ user }: ShellCtx) {
         <p className="mt-2 text-muted">
           {!st.immichInstalled && !st.url ? 'aspectra Photos nutzt Immich als Speicher für deine Fotos und Videos. Installiere zuerst Immich aus dem App Store.'
             : !st.reachable ? `Immich ist unter ${st.url} nicht erreichbar. Läuft die App?`
+            : own ? 'Jeder verbindet hier sein eigenes Immich-Konto – du siehst nur deine Fotos, die anderen nur ihre. Lege dafür in deinem Immich-Konto einen API-Schlüssel an.'
             : 'Immich läuft. Verbinde aspectra Photos jetzt mit einem API-Schlüssel aus deinem Immich-Konto.'}
         </p>
         {st.error && <div className="mt-4 text-left"><ErrorNote>{st.error}</ErrorNote></div>}
         <div className="mt-6 flex justify-center gap-2">
           {!st.immichInstalled && <Button variant="primary" onClick={() => navigate('/store/immich')}>Immich im App Store</Button>}
-          {admin ? <Button variant={st.immichInstalled ? 'primary' : 'secondary'} onClick={() => setSetup(true)}>Verbinden</Button>
+          {admin ? <Button variant={st.immichInstalled ? 'primary' : 'secondary'} onClick={() => setSetup(true)}>{own ? 'Mein Immich verbinden' : 'Verbinden'}</Button>
             : <p className="text-sm text-muted">Ein Administrator muss die Verbindung einrichten.</p>}
         </div>
         {dialog}
@@ -182,7 +185,7 @@ function SetupDialog({ open, status, onClose, onDone }: { open: boolean; status:
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (open) { setUrl(status.url || `http://${location.hostname}:2283`); setKey(''); setErr('') } }, [open, status.url])
   return (
-    <Modal open={open} onClose={onClose} title="Immich verbinden">
+    <Modal open={open} onClose={onClose} title={status.mode === 'personal' ? 'Mein Immich-Konto' : 'Immich verbinden'}>
       <form className="space-y-4" onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setErr('')
         try { await put('/photos/config', { url, apiKey: key }); onDone() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
@@ -190,7 +193,7 @@ function SetupDialog({ open, status, onClose, onDone }: { open: boolean; status:
         <Input label="Immich-Serveradresse" value={url} onChange={(e) => setUrl(e.target.value)} hint="Bei der Immich-App auf diesem Server: http://127.0.0.1:2283" />
         <Input label="API-Schlüssel" type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off"
           hint={status.authorized ? 'Leer lassen, um den gespeicherten Schlüssel zu behalten' : 'In Immich: Konto → Kontoeinstellungen → API-Schlüssel → Neuer Schlüssel'} />
-        <p className="text-xs text-muted">Der Schlüssel wird nur auf dem Server gespeichert und nie an den Browser übertragen.</p>
+        <p className="text-xs text-muted">Der Schlüssel wird nur auf dem Server gespeichert und nie an den Browser übertragen.{status.mode === 'personal' ? ' Er gehört zu deinem aspectraOS-Konto; andere Benutzer sehen deine Fotos nicht.' : ' Diese Verbindung nutzen alle Benutzer.'}</p>
         <ErrorNote>{err}</ErrorNote>
         <div className="flex justify-between gap-2">
           {status.authorized ? <Button type="button" variant="ghost" className="text-red-500" onClick={async () => { await del('/photos/config'); onDone() }}>Trennen</Button> : <span />}

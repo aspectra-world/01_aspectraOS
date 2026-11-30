@@ -365,3 +365,25 @@ func TestPinsAndDisconnect(t *testing.T) {
 		t.Errorf("call after disconnect: %v", err)
 	}
 }
+
+func TestReadOnlyAndConfirmOptions(t *testing.T) {
+	s, ha, _, ts := setup(t)
+	connect(t, s, ts.URL)
+	s.Decide([]string{tvID}, "added")
+	if err := s.SetOptions(tvID, DeviceOptions{ReadOnly: true, Confirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	if o := find(s.Overview(true), tvID).Options; !o.ReadOnly || !o.Confirm {
+		t.Errorf("options %+v", o)
+	}
+	if _, err := s.Call(context.Background(), "switch.fernseher", Command{Service: "turn_off"}); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("read-only device switched: %v", err)
+	}
+	if len(ha.Calls()) != 0 {
+		t.Error("command reached Home Assistant")
+	}
+	s.SetOptions(tvID, DeviceOptions{Confirm: true})
+	if _, err := s.Call(context.Background(), "switch.fernseher", Command{Service: "turn_off"}); err != nil {
+		t.Errorf("after read-only off: %v", err)
+	}
+}

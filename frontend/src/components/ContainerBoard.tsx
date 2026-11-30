@@ -8,6 +8,7 @@ import { toast } from '../lib/live'
 import { type Pin, samePin, savePins, usePins } from '../lib/pins'
 import { navigate } from '../lib/router'
 import { updatePrefs, usePrefs } from '../lib/prefs'
+import { useEditMode } from '../lib/edit'
 import { Button, cx, Modal, Progress, Spinner, StatusDot } from './ui'
 
 type PinView = Pin & {
@@ -20,7 +21,7 @@ const q = (host: string) => (host ? `?host=${encodeURIComponent(host)}` : '')
 export function ContainerBoard() {
   const pins = usePins()
   const [views, setViews] = useState<PinView[] | null>(null)
-  const [edit, setEdit] = useState(false)
+  const edit = useEditMode()
   const [picker, setPicker] = useState(false)
   const [busy, setBusy] = useState('')
   const compact = usePrefs().containerTiles === 'buttons'
@@ -47,25 +48,21 @@ export function ContainerBoard() {
     catch (e) { toast('error', v.name, (e as Error).message) } finally { setBusy('') }
   }
 
+  if (pins.length === 0 && !edit) return null
   return (
     <section className="mt-10">
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-[15px] font-semibold tracking-tight">Container</h2>
-        <div className="ml-auto flex gap-1.5">
-          {pins.length > 0 && !edit && (
+        {edit && <div className="ml-auto flex gap-1.5">
+          {pins.length > 0 && (
             <button onClick={() => updatePrefs({ containerTiles: compact ? 'full' : 'buttons' }, (m) => toast('error', 'Homescreen', m))}
               title={compact ? 'Mit CPU und RAM anzeigen' : 'Nur als Knöpfe anzeigen'} aria-label={compact ? 'Mit CPU und RAM anzeigen' : 'Nur als Knöpfe anzeigen'}
               className="glass inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium sm:px-3">
               {compact ? <><Gauge className="size-3.5" /><span className="hidden sm:inline">Mit Werten</span></> : <><LayoutGrid className="size-3.5" /><span className="hidden sm:inline">Nur Knöpfe</span></>}
             </button>
           )}
-          {pins.length > 0 && (
-            <button onClick={() => setEdit((e) => !e)} className={cx('glass inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium', edit && 'ring-1 ring-[var(--color-accent)]')}>
-              {edit ? <><Check className="size-3.5" />Fertig</> : 'Anpassen'}
-            </button>
-          )}
           <button onClick={() => setPicker(true)} className="glass inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium"><Plus className="size-3.5" />Hinzufügen</button>
-        </div>
+        </div>}
       </div>
       {pins.length === 0 ? (
         <button onClick={() => setPicker(true)} className="glass flex w-full items-center gap-3 rounded-3xl p-4 text-left text-sm text-muted transition hover:brightness-110">

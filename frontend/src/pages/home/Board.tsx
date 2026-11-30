@@ -2,11 +2,13 @@
 import { useState } from 'react'
 import type { User } from '../../lib/api'
 import { navigate } from '../../lib/router'
+import { useEditMode } from '../../lib/edit'
 import { useHome } from './lib'
 import { DeviceSheet, DeviceTile } from './Tiles'
 
 export default function Board({ user, pins, save }: { user: User; pins: string[]; save: (p: string[]) => void }) {
   const { data } = useHome()
+  const editing = useEditMode()
   const [open, setOpen] = useState<string | null>(null)
   const devices = pins.map((id) => data?.devices.find((d) => d.id === id && d.status === 'added')).filter((d) => !!d)
   if (!data || devices.length === 0) return null
@@ -15,7 +17,7 @@ export default function Board({ user, pins, save }: { user: User; pins: string[]
     <section className="mt-10">
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-[15px] font-semibold tracking-tight">Zuhause</h2>
-        <button onClick={() => navigate('/smarthome')} className="glass ml-auto inline-flex h-8 items-center rounded-full px-3 text-xs font-medium">Alle Geräte</button>
+        {editing && <button onClick={() => navigate('/smarthome')} className="glass ml-auto inline-flex h-8 items-center rounded-full px-3 text-xs font-medium">Alle Geräte</button>}
       </div>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
         {devices.map((d, i) => <DeviceTile key={d.id} d={d} admin={user.role === 'admin'} index={i} compact onOpen={() => setOpen(d.id)} />)}

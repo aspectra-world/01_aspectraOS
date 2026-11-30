@@ -2,11 +2,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiSrc, get, post, put } from '../../lib/api'
 import { toast, useLive } from '../../lib/live'
+import { ask } from '../../components/Ask'
 
 export type Entity = { id: string; domain: string; name: string; state: string; attributes: Record<string, any>; changed?: string }
 export type Device = {
   id: string; name: string; area: string; manufacturer?: string; model?: string
   kind: string; status: 'new' | 'added' | 'ignored'; entities: Entity[]; power?: string; energy?: string
+  options: { readOnly: boolean; confirm: boolean }
 }
 export type Area = { id: string; name: string }
 export type Status = { configured: boolean; connected: boolean; url: string; version: string; problem?: string }
@@ -34,13 +36,30 @@ export function useHome() {
   return { data: merged, err, reload: load }
 }
 
-export async function call(e: Entity, service: string, data?: Record<string, unknown>) {
+/** Does this command switch something off (or close it)? */
+function switchesOff(e: Entity, service: string, data?: Record<string, unknown>) {
+  if (service === 'turn_off' || service === 'close_cover') return true
+  if (service === 'toggle') return e.state === 'on'
+  if (service === 'set_hvac_mode') return data?.hvac_mode === 'off'
+  return false
+}
+
+/** Sends a command; with the device's "confirm" option, switching off asks first. */
+export async function call(e: Entity, service: string, data?: Record<string, unknown>, d?: Device) {
+  if (d?.options?.confirm && switchesOff(e, service, data)) {
+    const ok = await ask({ title: `${d.name} ausschalten?`, body: 'Für dieses Gerät ist eine Bestätigung eingeschaltet, damit es nicht versehentlich ausgeht.', action: 'Ausschalten' })
+    if (!ok) return false
+  }
   try {
     await post(`/home/entities/${e.id}/call`, { service, data })
+    return true
   } catch (x) {
     toast('error', e.name, (x as Error).message)
+    return false
   }
 }
+
+export const setOptions = (id: string, o: Device['options']) => put(`/home/devices/${id}/options`, o)
 
 export const decide = (ids: string[], status: 'added' | 'ignored' | '') => put('/home/devices', { ids, status })
 

@@ -184,6 +184,8 @@ func TestWallpaperAndPrefs(t *testing.T) {
 		"hidePath":  func(m map[string]any) { m["dockHidden"] = []string{"javascript:x"} },
 		"server":    func(m map[string]any) { m["servers"] = []string{"../etc"} },
 		"tiles":     func(m map[string]any) { m["containerTiles"] = "huge" },
+		"section":   func(m map[string]any) { m["sections"] = []string{"servers", "evil"} },
+		"fullscr":   func(m map[string]any) { m["fullscreen"] = []string{"/../x"} },
 	} {
 		m := map[string]any{}
 		for k, v := range prefs {
@@ -211,4 +213,37 @@ func TestWallpaperAndPrefs(t *testing.T) {
 	if code, p := c.do("DELETE", "/api/profile/wallpaper", "", nil); code != 200 || p["wallpaper"] != "aurora" {
 		t.Errorf("delete wallpaper: %d %v", code, p)
 	}
+}
+
+func TestWallBoards(t *testing.T) {
+	c, _ := testServer(t)
+	if code, _ := c.do("GET", "/api/profile/wall", "", nil); code != 200 {
+		t.Fatalf("get: %d", code)
+	}
+	good := []map[string]any{{"id": "flur", "name": "Flur", "dim": 5, "widgets": []map[string]any{
+		{"id": "a1", "type": "clock", "w": 2, "h": 1, "cfg": map[string]string{}},
+		{"id": "a2", "type": "device", "w": 1, "h": 1, "cfg": map[string]string{"id": "a1b2"}},
+	}}}
+	if code, body := c.json("PUT", "/api/profile/wall", good); code != 200 {
+		t.Fatalf("put: %d %v", code, body)
+	}
+	bad := map[string]func(b map[string]any){
+		"type": func(b map[string]any) { b["widgets"] = []map[string]any{{"id": "x", "type": "iframe", "w": 1, "h": 1}} },
+		"size": func(b map[string]any) { b["widgets"] = []map[string]any{{"id": "x", "type": "clock", "w": 9, "h": 1}} },
+		"name": func(b map[string]any) { b["name"] = "" },
+		"id":   func(b map[string]any) { b["id"] = "../x" },
+		"cfg": func(b map[string]any) {
+			b["widgets"] = []map[string]any{{"id": "x", "type": "text", "w": 1, "h": 1, "cfg": map[string]string{"on-click": "x"}}}
+		},
+		"dim": func(b map[string]any) { b["dim"] = 999 },
+	}
+	for name, mut := range bad {
+		b := map[string]any{"id": "flur", "name": "Flur", "dim": 0, "widgets": []map[string]any{}}
+		mut(b)
+		if code, _ := c.json("PUT", "/api/profile/wall", []map[string]any{b}); code != 400 {
+			t.Errorf("%s: %d, want 400", name, code)
+		}
+	}
+	_, out := c.do("GET", "/api/profile/wall", "", nil)
+	_ = out
 }

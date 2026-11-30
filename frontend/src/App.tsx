@@ -7,6 +7,8 @@ import { Button, ErrorNote, Input, Spinner } from './components/ui'
 import { Logo } from './components/Logo'
 import { Wallpaper } from './components/wallpaper/Wallpaper'
 import { loadPrefs } from './lib/prefs'
+import { AskHost } from './components/Ask'
+import { loadAccess } from './lib/access'
 
 type Phase = { kind: 'loading' } | { kind: 'setup'; hostname: string } | { kind: 'login' } | { kind: 'ready'; user: User } | { kind: 'offline' }
 
@@ -34,7 +36,7 @@ export default function App() {
   }, [boot])
 
   useEffect(() => {
-    if (phase.kind === 'ready') { startLive(); loadPrefs() }
+    if (phase.kind === 'ready') { startLive(); loadPrefs(); loadAccess() }
     else stopLive()
   }, [phase.kind])
 
@@ -60,6 +62,7 @@ export default function App() {
           )}
         </AnimatePresence>
       </div>
+      <AskHost />
     </>
   )
 }

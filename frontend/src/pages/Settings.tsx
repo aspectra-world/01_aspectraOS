@@ -1,4 +1,4 @@
-import { Archive, FileDown, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
+import { Archive, FileDown, Globe, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, del, get, post, put, type SystemInfo, type User } from '../lib/api'
 import { bytes, dateTime, duration, pct } from '../lib/format'
@@ -9,13 +9,18 @@ import { Badge, Button, Confirm, cx, ErrorNote, Field, Input, Modal, Progress, S
 import { Avatar, AvatarControls } from '../components/Avatar'
 import { WallpaperThumb } from '../components/wallpaper/Wallpaper'
 import { DOCK_APPS } from '../components/Dock'
+import { HttpsSettings } from './HttpsSettings'
+import { AccessSettings } from './AccessSettings'
+import { RemoteSettings } from './RemoteSettings'
 import { accentColor, accents, removeWallpaper, updatePrefs, uploadWallpaper, usePrefs, wallpapers, type Prefs } from '../lib/prefs'
 
 const sections = [
   { id: 'account', label: 'Konto', icon: KeyRound, admin: false },
   { id: 'personalization', label: 'Personalisierung', icon: Palette, admin: false },
   { id: 'users', label: 'Benutzer', icon: Users, admin: true },
+  { id: 'access', label: 'Apps & Freigaben', icon: Shield, admin: true },
   { id: 'network', label: 'Netzwerk', icon: Network, admin: true },
+  { id: 'remote', label: 'Fernzugriff', icon: Globe, admin: true },
   { id: 'storage', label: 'Speicher', icon: HardDrive, admin: true },
   { id: 'backups', label: 'Sicherungen', icon: Archive, admin: true },
   { id: 'system', label: 'System', icon: Info, admin: false },
@@ -39,6 +44,8 @@ export default function SettingsPage({ user, onUserChange }: ShellCtx) {
       <div className="min-w-0 flex-1">
         {current.id === 'account' && <Account user={user} onUserChange={onUserChange} />}
         {current.id === 'personalization' && <Personalization admin={user.role === 'admin'} />}
+        {current.id === 'access' && <AccessSettings />}
+        {current.id === 'remote' && <RemoteSettings />}
         {current.id === 'users' && <UsersSection me={user} />}
         {current.id === 'network' && <NetworkSection />}
         {current.id === 'storage' && <Storage />}
@@ -249,6 +256,7 @@ function SystemSection({ admin }: { admin: boolean }) {
         {info.timezone && <Field label="Zeitzone">{info.timezone}</Field>}
         <Field label="Modus">{info.managed ? 'Installiertes System' : <Badge tone="warn">Entwicklung</Badge>}</Field>
       </div>
+      {admin && <HttpsSettings />}
       {admin && (
         <Section title="Energie">
           <div className="flex flex-wrap gap-2">
