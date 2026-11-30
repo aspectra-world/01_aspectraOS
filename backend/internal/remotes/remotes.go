@@ -336,3 +336,24 @@ func (r *Registry) UpdateContainer(ctx context.Context, hostID, containerID stri
 	err := docker.NewRemote(h.URL, h.Token, h.Fingerprint).Raw(ctx, "POST", "/aspectra/v1/containers/"+containerID+"/update", nil, nil, &res)
 	return res, err
 }
+
+// ErrAgentTooOld: the host's agent predates the stats endpoint (0.6.0).
+var ErrAgentTooOld = errors.New("aspectra-agent zu alt für Ressourcen – bitte auf dem Host aktualisieren")
+
+// Stats reads the host's CPU, memory, disk and (with host networking) network
+// through its agent.
+func (r *Registry) Stats(ctx context.Context, hostID string) (agent.HostStats, error) {
+	h, ok := r.Get(hostID)
+	if !ok {
+		return agent.HostStats{}, errors.New("unbekannter Docker-Host")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var st agent.HostStats
+	err := docker.NewRemote(h.URL, h.Token, h.Fingerprint).Raw(ctx, "GET", "/aspectra/v1/stats", nil, nil, &st)
+	if err != nil && (docker.IsNotFound(err) || strings.Contains(err.Error(), "unbekannte Agent-Funktion") || strings.Contains(err.Error(), "nicht erlaubt")) {
+		return st, ErrAgentTooOld
+	}
+	st.Host = h.Name
+	return st, err
+}

@@ -49,7 +49,8 @@ function Stars({ still }: { still: boolean }) {
     // loaded on demand, so the starfield stays out of the start bundle
     import('./starfield').then(({ createStarfield }) => {
       if (cancelled || !ref.current) return
-      destroy = createStarfield(ref.current, { parallax: false, shootingStars: !still, still }).destroy
+      // toned down: a calm background behind the windows, not a light show
+      destroy = createStarfield(ref.current, { parallax: false, shootingStars: !still, still, density: 0.5, intensity: 0.55 }).destroy
     })
     return () => { cancelled = true; destroy?.() }
   }, [still])

@@ -69,6 +69,20 @@ docker run -d --name aspectra-agent --restart unless-stopped \
 Schlüssel und Zertifikat liegen im Volume `aspectra-agent` und bleiben gleich – die Verbindung in
 aspectraOS muss nicht neu eingerichtet werden.
 
+## Ressourcen auf dem Homescreen (ab Agent 0.6.0)
+
+Unter *Homescreen → Server wählen* lassen sich neben diesem Server auch eingebundene Docker-Hosts
+anzeigen: CPU (mit Verlauf und Kernzahl), Arbeitsspeicher, Speicher, Temperatur und Laufzeit.
+Der Agent liest dafür selbst `/proc` und `/sys` (`GET /aspectra/v1/stats`, mit Token, nur lesend):
+
+- CPU, Last, Arbeitsspeicher und Laufzeit sind die des Hosts – ein Container sieht diese Werte ohne
+  zusätzliche Rechte.
+- **Speicher** ist das Dateisystem, auf dem das Volume des Agents liegt, also Dockers Datenplatte.
+- **Netzwerk** zeigt der Agent nur, wenn er im Netz des Hosts läuft (`--network host`, dann ohne
+  `-p 7443:7443`); im normalen Bridge-Netz sähe er nur seinen eigenen Verkehr und lässt den Wert weg.
+
+Ältere Agents zeigen auf dem Homescreen „zu alt für Ressourcen“ – Aktualisieren wie oben beschrieben.
+
 ## Sicherheit
 
 - **HTTPS (nur TLS 1.3)** mit selbst erzeugtem Zertifikat. Der Verbindungsschlüssel enthält den

@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"aspectra.local/aspectrad/internal/agent"
+	"aspectra.local/aspectrad/internal/system"
 )
 
 var Version = "dev"
@@ -74,6 +76,18 @@ func main() {
 			}
 			return strings.TrimSpace(string(b))
 		}}
+	// host resources for the aspectraOS home screen, sampled every 3 s
+	sampler := system.NewSampler(dir)
+	hostNet := system.HostNetwork()
+	cores := runtime.NumCPU()
+	go sampler.Run(3*time.Second, func(system.Stats) {})
+	srv.Stats = func() agent.HostStats {
+		st := sampler.Last()
+		if !hostNet {
+			st.NetRx, st.NetTx = 0, 0
+		}
+		return agent.HostStats{Stats: st, Network: hostNet, Cores: cores}
+	}
 	addr := env("AGENT_LISTEN", ":7443")
 	hs := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{id.Cert}}}

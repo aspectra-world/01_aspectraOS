@@ -8,6 +8,7 @@ import type { ShellCtx } from '../components/Shell'
 import { Badge, Button, Confirm, cx, ErrorNote, Field, Input, Modal, Progress, Section, Spinner, Tabs, Toggle } from '../components/ui'
 import { Avatar, AvatarControls } from '../components/Avatar'
 import { WallpaperThumb } from '../components/wallpaper/Wallpaper'
+import { DOCK_APPS } from '../components/Dock'
 import { accentColor, accents, removeWallpaper, updatePrefs, uploadWallpaper, usePrefs, wallpapers, type Prefs } from '../lib/prefs'
 
 const sections = [
@@ -37,7 +38,7 @@ export default function SettingsPage({ user, onUserChange }: ShellCtx) {
       </nav>
       <div className="min-w-0 flex-1">
         {current.id === 'account' && <Account user={user} onUserChange={onUserChange} />}
-        {current.id === 'personalization' && <Personalization />}
+        {current.id === 'personalization' && <Personalization admin={user.role === 'admin'} />}
         {current.id === 'users' && <UsersSection me={user} />}
         {current.id === 'network' && <NetworkSection />}
         {current.id === 'storage' && <Storage />}
@@ -357,7 +358,7 @@ async function shrinkForUpload(file: File, max = 2560): Promise<Blob> {
   return blob
 }
 
-function Personalization() {
+function Personalization({ admin }: { admin: boolean }) {
   const p = usePrefs()
   const [busy, setBusy] = useState(false)
   const [dark, setDark] = useState(document.documentElement.classList.contains('dark'))
@@ -436,11 +437,95 @@ function Personalization() {
         </div>
       </Section>
 
-      <Section title="Dock-Größe">
-        <Tabs value={p.dockSize} onChange={(v) => set({ dockSize: v })} items={[{ id: 'sm', label: 'Klein' }, { id: 'md', label: 'Mittel' }, { id: 'lg', label: 'Groß' }]} />
-      </Section>
+      <TaskbarSettings p={p} set={set} admin={admin} />
       <p className="text-xs text-muted">Diese Einstellungen gelten für dein Konto und werden auf allen Geräten übernommen.</p>
     </div>
+  )
+}
+
+const DOCK_STYLES = [
+  { id: 'raised', label: '3D' },
+  { id: 'glass', label: 'Glas' },
+  { id: 'flat', label: 'Schlicht' },
+] as const
+
+function TaskbarSettings({ p, set, admin }: { p: Prefs; set: (patch: Partial<Prefs>) => void; admin: boolean }) {
+  const apps = DOCK_APPS.filter((d) => !d.admin || admin)
+  return (
+    <>
+      <Section title="Taskleiste">
+        <div className="space-y-5 rounded-2xl bg-chip p-4">
+          <div>
+            <div className="mb-2 text-sm font-medium">Stil</div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {DOCK_STYLES.map((st) => (
+                <button key={st.id} onClick={() => set({ dockStyle: st.id })} aria-pressed={p.dockStyle === st.id}
+                  className={cx('rounded-2xl border-2 p-3 text-center text-xs font-medium transition', p.dockStyle === st.id ? 'border-[var(--color-accent)]' : 'border-transparent bg-[var(--glass)] hover:border-[var(--line)]')}>
+                  <div className="dock pointer-events-none mb-2 flex justify-center" data-dock-style={st.id} style={{ ['--dock-btn' as string]: '30px', ['--dock-icon' as string]: '15px', ['--dock-n' as string]: 3 }}>
+                    <div className="flex gap-1.5">
+                      {DOCK_APPS.slice(1, 4).map((a) => (
+                        <span key={a.path} className={cx('dock-item', a.path === '/store' && 'is-on')}>
+                          <span className="dock-btn" style={{ ['--t1' as string]: a.tint[0], ['--t2' as string]: a.tint[1] }}><a.icon className="dock-icon" strokeWidth={1.9} /></span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  {st.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="mb-2 text-sm font-medium">Position</div>
+              <Tabs value={p.dockPosition} onChange={(v) => set({ dockPosition: v })} items={[{ id: 'bottom', label: 'Unten' }, { id: 'left', label: 'Links' }, { id: 'right', label: 'Rechts' }]} />
+              <p className="mt-1.5 text-xs text-muted">Auf dem Handy ist sie immer unten.</p>
+            </div>
+            <div>
+              <div className="mb-2 text-sm font-medium">Größe</div>
+              <Tabs value={p.dockSize} onChange={(v) => set({ dockSize: v })} items={[{ id: 'sm', label: 'Klein' }, { id: 'md', label: 'Mittel' }, { id: 'lg', label: 'Groß' }]} />
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <div><div className="font-medium">Automatisch ausblenden</div><div className="text-xs text-muted">Erscheint, sobald die Maus an den Rand kommt (nicht auf Touch-Geräten).</div></div>
+            <Toggle checked={p.dockAutoHide} label="Automatisch ausblenden" onChange={(v) => set({ dockAutoHide: v })} />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <div><div className="font-medium">Namen anzeigen</div><div className="text-xs text-muted">Beschriftung unter jedem Symbol.</div></div>
+            <Toggle checked={p.dockLabels} label="Namen anzeigen" onChange={(v) => set({ dockLabels: v })} />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Apps in der Taskleiste">
+        <div className="divide-y divide-[var(--line)] overflow-hidden rounded-2xl bg-chip">
+          {apps.map((a) => {
+            const on = !p.dockHidden.includes(a.path)
+            return (
+              <div key={a.path} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <span className="grid size-8 place-items-center rounded-[10px] text-white" style={{ background: `linear-gradient(160deg, ${a.tint[0]}, ${a.tint[1]})` }}><a.icon className="size-4" /></span>
+                <span className="min-w-0 flex-1 truncate font-medium">{a.label}</span>
+                {a.fixed ? <span className="text-xs text-muted">immer da</span>
+                  : <Toggle checked={on} label={`${a.label} in der Taskleiste`} onChange={(v) => set({ dockHidden: v ? p.dockHidden.filter((x) => x !== a.path) : [...p.dockHidden, a.path] })} />}
+              </div>
+            )
+          })}
+        </div>
+        <p className="text-xs text-muted">Ausgeblendete Apps bleiben installiert und über ihre Adresse erreichbar. Tipp: Rechtsklick auf die Taskleiste öffnet diese Einstellungen.</p>
+      </Section>
+
+      {admin && (
+        <Section title="Homescreen">
+          <div className="space-y-3 rounded-2xl bg-chip p-4 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><div className="font-medium">Container-Kacheln</div><div className="text-xs text-muted">Mit CPU und RAM oder nur als Knöpfe zum Öffnen, Starten und Stoppen.</div></div>
+              <Tabs value={p.containerTiles} onChange={(v) => set({ containerTiles: v })} items={[{ id: 'full', label: 'Mit Werten' }, { id: 'buttons', label: 'Nur Knöpfe' }]} />
+            </div>
+            <p className="text-xs text-muted">Welche Server mit CPU, RAM und Speicher erscheinen, wählst du direkt auf dem Homescreen unter „Server wählen“.</p>
+          </div>
+        </Section>
+      )}
+    </>
   )
 }
 

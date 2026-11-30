@@ -13,7 +13,7 @@ import (
 )
 
 // Version of the agent protocol features; aspectraOS reads it from /aspectra/v1/info.
-var Features = []string{"update"}
+var Features = []string{"update", "stats"}
 
 // UpdateResult is what the agent reports for one container update.
 type UpdateResult struct {

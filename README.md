@@ -54,7 +54,11 @@ steuern, live aktualisiert. Details: [docs/HOME.md](docs/HOME.md).
 ## Personalisierung, Profilbilder, eigene App-Quellen
 
 - *Einstellungen → Personalisierung*: 16 Hintergründe (Verläufe, Weltraum-Szenen, vier animierte),
-  eigenes Hintergrundbild, Unschärfe/Abdunklung, Akzentfarbe, Dock-Größe, Hell/Dunkel – pro Konto gespeichert.
+  eigenes Hintergrundbild, Unschärfe/Abdunklung, Akzentfarbe, Hell/Dunkel – pro Konto gespeichert.
+- *Taskleiste*: Stil (3D, Glas, Schlicht), Position (unten, links, rechts), Größe, automatisch
+  ausblenden, Namen anzeigen und welche Apps darin stehen (Rechtsklick auf die Leiste öffnet die Einstellungen).
+- *Homescreen*: Ressourcen mehrerer Server (Docker-Hosts über den aspectra-agent), Container-Kacheln
+  mit Werten oder nur als Knöpfe.
 - *Einstellungen → Konto*: Profilbild hochladen, zuschneiden, entfernen (serverseitig neu kodiert, 256 × 256).
 - *App Store → Quellen* (Admins): weitere App-Kataloge per https-Link, auch CasaOS-AppStores.
   Formate und Sicherheitsregeln: [docs/APP_SOURCES.md](docs/APP_SOURCES.md).

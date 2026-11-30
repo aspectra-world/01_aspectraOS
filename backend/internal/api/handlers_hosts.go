@@ -1,10 +1,12 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"aspectra.local/aspectrad/internal/auth"
 	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/remotes"
 )
 
 func (s *Server) dockerHosts(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
@@ -55,4 +57,24 @@ func (s *Server) updateHostContainer(w http.ResponseWriter, r *http.Request, ses
 		return err
 	}
 	return ok(w, job)
+}
+
+// serverStats: resources of a connected Docker host through its aspectra-agent
+// (home screen). "local" is this server.
+func (s *Server) serverStats(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	id := r.PathValue("id")
+	if id == "local" {
+		return ok(w, map[string]any{"stats": s.Sampler.Last(), "network": true, "host": s.Host.Info().Hostname})
+	}
+	st, err := s.Remotes.Stats(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, remotes.ErrAgentTooOld) {
+			return &HTTPError{http.StatusNotImplemented, err.Error()}
+		}
+		if _, known := s.Remotes.Get(id); !known {
+			return notFound("unbekannter Docker-Host")
+		}
+		return &HTTPError{http.StatusBadGateway, "nicht erreichbar"}
+	}
+	return ok(w, map[string]any{"stats": st.Stats, "network": st.Network, "cores": st.Cores, "host": st.Host})
 }

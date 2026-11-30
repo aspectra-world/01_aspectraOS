@@ -80,3 +80,75 @@ body {
 .home-range::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); border: 0; }
 .home-range::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); border: 0; }
 .home-range:not([style]) { background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2)); }
+
+/* ---------- task bar (components/Dock.tsx) ---------- */
+.dock-shelf {
+  gap: 6px; padding: 7px; border-radius: 24px;
+  background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.08);
+  backdrop-filter: blur(28px) saturate(160%); -webkit-backdrop-filter: blur(28px) saturate(160%);
+}
+@media (min-width: 640px) { .dock-shelf { gap: 8px; padding: 9px; border-radius: 26px; } }
+/* phones: the buttons shrink so every app fits on one row */
+@media (max-width: 639px) {
+  .dock { --dock-btn-fit: min(var(--dock-btn), calc((100vw - 40px - (var(--dock-n) - 1) * 6px) / var(--dock-n))); }
+  .dock .dock-btn { width: var(--dock-btn-fit); height: var(--dock-btn-fit); }
+}
+.dock-item { outline: none; }
+.dock-btn {
+  position: relative; display: grid; place-items: center; width: var(--dock-btn); height: var(--dock-btn);
+  border-radius: 30%; color: var(--fg); transition: transform .15s ease, box-shadow .15s ease, background .2s ease;
+}
+.dock-icon { width: var(--dock-icon); height: var(--dock-icon); position: relative; }
+
+/* raised: coloured, glossy tiles with depth that press down when tapped */
+.dock[data-dock-style='raised'] .dock-btn {
+  color: #fff;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.34) 0%, rgba(255,255,255,.06) 46%, rgba(0,0,0,0) 52%, rgba(0,0,0,.12) 100%),
+    linear-gradient(160deg, var(--t1), var(--t2));
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(0,0,0,.18),
+    0 3px 0 color-mix(in oklab, var(--t2) 70%, #000), 0 8px 14px -6px rgba(0,0,0,.55);
+}
+.dock[data-dock-style='raised'] .dock-icon { filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+.dock[data-dock-style='raised'] .dock-item:active .dock-btn {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.18), 0 1px 0 color-mix(in oklab, var(--t2) 70%, #000), 0 3px 6px -3px rgba(0,0,0,.5);
+}
+
+/* glass: frosted buttons, the open app filled */
+.dock[data-dock-style='glass'] .dock-btn { background: var(--chip); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+.dock[data-dock-style='glass'] .dock-item:hover .dock-btn { background: var(--line); }
+.dock[data-dock-style='glass'] .is-on .dock-btn { background: var(--fg); color: var(--bg); }
+
+/* flat: plain icons on the shelf */
+.dock[data-dock-style='flat'] .dock-btn { color: var(--muted); }
+.dock[data-dock-style='flat'] .dock-item:hover .dock-btn, .dock[data-dock-style='flat'] .is-on .dock-btn { color: var(--fg); background: var(--chip); }
+
+.dock-item:focus-visible .dock-btn { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.dock-dot {
+  position: absolute; bottom: -5px; width: 4px; height: 4px; border-radius: 99px; background: var(--fg);
+  opacity: 0; transform: scale(.4); transition: opacity .2s, transform .2s;
+}
+.is-on .dock-dot { opacity: .85; transform: scale(1); }
+:root[data-dock-pos='left'] .dock-dot { bottom: auto; left: -7px; top: calc(var(--dock-btn) / 2 - 2px); }
+:root[data-dock-pos='right'] .dock-dot { bottom: auto; right: -7px; left: auto; top: calc(var(--dock-btn) / 2 - 2px); }
+@media (max-width: 639px) { :root .dock-dot { bottom: -5px !important; top: auto !important; left: auto !important; right: auto !important; } }
+.dock-label { margin-top: 4px; max-width: calc(var(--dock-btn) + 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 500; color: var(--fg); opacity: .85; }
+.dock-tip {
+  pointer-events: none; position: absolute; bottom: calc(100% + 10px); white-space: nowrap; border-radius: 8px; padding: 4px 8px;
+  background: var(--glass-strong); font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.25); opacity: 0; transform: translateY(4px);
+  transition: opacity .15s, transform .15s; display: none;
+}
+@media (hover: hover) and (min-width: 640px) {
+  .dock-tip { display: block; }
+  .dock-item:hover .dock-tip { opacity: 1; transform: none; }
+}
+.dock-tip.is-side { bottom: auto; top: 50%; translate: 0 -50%; left: calc(100% + 12px); transform: translateX(-4px); }
+:root[data-dock-pos='right'] .dock-tip.is-side { left: auto; right: calc(100% + 12px); transform: translateX(4px); }
+
+/* home screen content fades out before it reaches a bottom task bar */
+.fade-under-dock {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dock-fade, 150px)), transparent calc(100% - var(--dock-fade, 150px) + 90px));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dock-fade, 150px)), transparent calc(100% - var(--dock-fade, 150px) + 90px));
+}

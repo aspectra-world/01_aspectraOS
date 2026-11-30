@@ -73,8 +73,8 @@ export function constellation(canvas: HTMLCanvasElement, accent: string, animate
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
   return loop(canvas, (w, h) => {
     seed = 7
-    const n = Math.min(90, Math.round((w * h) / 16000))
-    pts = Array.from({ length: n }, () => ({ x: rnd() * w, y: rnd() * h, vx: (rnd() - 0.5) * 9, vy: (rnd() - 0.5) * 9, r: 0.6 + rnd() * 1.4 }))
+    const n = Math.min(55, Math.round((w * h) / 30000))
+    pts = Array.from({ length: n }, () => ({ x: rnd() * w, y: rnd() * h, vx: (rnd() - 0.5) * 6, vy: (rnd() - 0.5) * 6, r: 0.5 + rnd() * 1.0 }))
   }, (ctx, w, h) => {
     ctx.fillStyle = '#04060d'
     ctx.fillRect(0, 0, w, h)
@@ -90,14 +90,15 @@ export function constellation(canvas: HTMLCanvasElement, accent: string, animate
         const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y
         const d = Math.hypot(dx, dy)
         if (d < max) {
-          ctx.globalAlpha = (1 - d / max) * 0.45
+          ctx.globalAlpha = (1 - d / max) * 0.22
           ctx.strokeStyle = accent
           ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke()
         }
       }
     }
-    ctx.globalAlpha = 1
+    ctx.globalAlpha = 0.6
     ctx.fillStyle = '#e6e9ff'
     for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill() }
+    ctx.globalAlpha = 1
   }, animate)
 }

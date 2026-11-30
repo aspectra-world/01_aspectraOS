@@ -24,7 +24,7 @@ const catalog = catalogJson as Any[]
 const users: Any[] = [user, { id: 2, username: 'mia', displayName: 'Mia', role: 'user', createdAt: T0 - 86400 * 9, avatar: 0 }]
 
 // personalization, profile picture, store sources (kept in memory; uploads become blob: URLs)
-let prefs: Any = { wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0 }
+let prefs: Any = { wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0, dockPosition: 'bottom', dockStyle: 'raised', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local', 'hnas01'], containerTiles: 'full' }
 const blobs: Record<string, string> = {}
 const demoSourceApps: Any[] = [
   { id: 'whoami', name: 'Whoami', version: 'v1.10.1', tagline: 'Zeigt Infos über den Server und die Anfrage', description: 'Kleiner Webserver, der Betriebssystem- und HTTP-Informationen ausgibt. Importiert aus einem CasaOS-App-Katalog.', category: 'tools', port: 8099 },
@@ -380,6 +380,15 @@ function homeRoute(method: string, p: string, body: Any): unknown {
 
 function route(method: string, path: string, body: Any): unknown {
   if (path.startsWith('/home/')) { const r = homeRoute(method, path, body); if (r !== undefined) return r }
+  {
+    const sm = path.match(/^\/desktop\/servers\/([a-z0-9]+)\/stats$/)
+    if (method === 'GET' && sm) {
+      if (sm[1] === 'hpi001') throw new DemoError('nicht erreichbar')
+      if (sm[1] === 'local') return { stats: stats(), network: true, host: hostname }
+      const t = Date.now() / 1000
+      return { network: false, cores: 4, host: 'NAS', stats: { ts: now(), cpu: Math.round(18 + 9 * Math.sin(t / 7) + Math.random() * 4), load: [0.6, 0.5, 0.4], memTotal: 16e9, memUsed: 9.4e9, diskTotal: 8e12, diskUsed: 5.1e12, netRx: 0, netTx: 0, tempC: 47, uptime: 86400 * 23 } }
+    }
+  }
   if (path.startsWith('/printing/')) { const r = printingRoute(method, path.split('?')[0] === '/printing/prints' ? '/printing/prints' : path); if (r !== undefined) return r }
   const [p, q = ''] = path.split('?')
   const qs = new URLSearchParams(q)

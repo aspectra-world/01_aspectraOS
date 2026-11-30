@@ -113,15 +113,29 @@ type uiPrefs struct {
 	DockSize        string `json:"dockSize"`        // sm | md | lg
 	Motion          string `json:"motion"`          // auto | off (animated wallpapers)
 	CustomWallpaper int64  `json:"customWallpaper"` // version of the uploaded picture, 0 = none (server-managed)
+
+	// task bar (dock)
+	DockPosition string   `json:"dockPosition"` // bottom | left | right (phones always bottom)
+	DockStyle    string   `json:"dockStyle"`    // raised (3D) | glass | flat
+	DockAutoHide bool     `json:"dockAutoHide"` // slides away until the pointer reaches the edge
+	DockLabels   bool     `json:"dockLabels"`   // names under the icons
+	DockHidden   []string `json:"dockHidden"`   // app paths left out, e.g. "/smarthome"
+
+	// home screen
+	Servers        []string `json:"servers"`        // resource cards: "local" and Docker host ids
+	ContainerTiles string   `json:"containerTiles"` // full (with CPU/RAM) | buttons
 }
 
 var (
-	prefIDRe  = regexp.MustCompile(`^[a-z][a-zA-Z0-9-]{0,31}$`)
-	prefHexRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	dockPathRe = regexp.MustCompile(`^/[a-z]{1,20}$`)
+	serverIDRe = regexp.MustCompile(`^[a-z0-9]{1,32}$`)
+	prefIDRe   = regexp.MustCompile(`^[a-z][a-zA-Z0-9-]{0,31}$`)
+	prefHexRe  = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 )
 
 func defaultPrefs() uiPrefs {
-	return uiPrefs{Wallpaper: "aurora", Accent: "violet", Blur: 0, Dim: 0, DockSize: "md", Motion: "auto"}
+	return uiPrefs{Wallpaper: "aurora", Accent: "violet", Blur: 0, Dim: 0, DockSize: "md", Motion: "auto",
+		DockPosition: "bottom", DockStyle: "raised", DockHidden: []string{}, Servers: []string{"local"}, ContainerTiles: "full"}
 }
 
 func prefsKey(id int64) string { return fmt.Sprintf("ui.prefs.%d", id) }
@@ -151,6 +165,24 @@ func validatePrefs(p uiPrefs) error {
 		return bad("ungültige Dock-Größe")
 	case p.Motion != "auto" && p.Motion != "off":
 		return bad("ungültige Animationseinstellung")
+	case p.DockPosition != "bottom" && p.DockPosition != "left" && p.DockPosition != "right":
+		return bad("ungültige Position der Taskleiste")
+	case p.DockStyle != "raised" && p.DockStyle != "glass" && p.DockStyle != "flat":
+		return bad("ungültiger Stil der Taskleiste")
+	case p.ContainerTiles != "full" && p.ContainerTiles != "buttons":
+		return bad("ungültige Darstellung der Container")
+	case len(p.DockHidden) > 20 || len(p.Servers) > 12:
+		return bad("zu viele Einträge")
+	}
+	for _, d := range p.DockHidden {
+		if !dockPathRe.MatchString(d) || d == "/settings" {
+			return bad("ungültiger Eintrag der Taskleiste") // Einstellungen bleiben immer erreichbar
+		}
+	}
+	for _, id := range p.Servers {
+		if !serverIDRe.MatchString(id) {
+			return bad("ungültiger Server")
+		}
 	}
 	return nil
 }
@@ -163,6 +195,12 @@ func (s *Server) putPrefs(w http.ResponseWriter, r *http.Request, sess *auth.Ses
 	var in uiPrefs
 	if err := decode(r, &in); err != nil {
 		return err
+	}
+	if in.DockHidden == nil {
+		in.DockHidden = []string{}
+	}
+	if in.Servers == nil {
+		in.Servers = []string{}
 	}
 	if err := validatePrefs(in); err != nil {
 		return err

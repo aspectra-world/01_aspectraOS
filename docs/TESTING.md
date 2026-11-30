@@ -33,6 +33,11 @@ Bereiche sind ausdrücklich markiert.
 - Selbst-Update gegen das echte api.github.com (im Test ersetzt durch einen lokalen Server mit identischem Antwortformat).
 - aspectra-agent auf einem zweiten physischen Rechner; getestet gegen die lokale Docker-Engine über das Netzwerk.
 
+## Homescreen, Taskleiste, Server-Ressourcen (2026-11-30, Version 0.6.0, Entwicklungsumgebung)
+- `make test` grün. Neu: `TestStatsEndpoint` (Agent: nur mit Token, geht nicht an Docker, Feature `stats` in `/info`), Prefs-Validierung für Taskleiste, Server und Container-Kacheln (`profile_test.go`: ungültige Position/Stil, Einstellungen ausblenden, fremde Pfade, Server-IDs).
+- Echter Agent (`make agent`, Container mit Docker-Socket auf 127.0.0.1) im Dev-Backend eingebunden: Ressourcen-Karte zeigt CPU, Kerne, RAM, Speicher und Laufzeit über den Agent.
+- Im Browser (Desktop und 375 × 812): 3D-Taskleiste, Position links mit verschobenem App-Fenster, aspectra Home ausgeblendet, Server-Auswahl mit zwei Karten, Container „Nur Knöpfe“, Ausblenden des Inhalts vor der Leiste, Handy-Leiste mit allen Apps in einer Zeile. Rechtsklick-Menü der Leiste und Escape zum Schließen im Browser geprüft; „Automatisch ausblenden“ nur im Code, nicht per Maus.
+
 ## aspectra Home (2026-11-30, Version 0.5.0, Entwicklungsumgebung)
 - `make test` grün, die neuen Tests zusätzlich mit `-race`.
 - Gegen das echte Home Assistant 2026.11.3 (Container `ghcr.io/home-assistant/home-assistant:stable`, `demo:`-Integration, Token per Onboarding-API): 32 Geräte erkannt (Lampen, Schalter, Kameras, Klima, Rollläden, Ventilatoren, Sensoren), Lampe geschaltet und Live-Zustand empfangen, Kamera-Snapshot (`TestRealHomeAssistant`).

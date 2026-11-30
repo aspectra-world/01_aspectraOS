@@ -1,12 +1,13 @@
 // Home-screen board of pinned containers (this server and connected Docker hosts).
 import { motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, ExternalLink, Play, Plus, RotateCw, Server, Square, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ExternalLink, Gauge, LayoutGrid, Play, Plus, RotateCw, Server, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { get, post } from '../lib/api'
 import { bytes } from '../lib/format'
 import { toast } from '../lib/live'
 import { type Pin, samePin, savePins, usePins } from '../lib/pins'
 import { navigate } from '../lib/router'
+import { updatePrefs, usePrefs } from '../lib/prefs'
 import { Button, cx, Modal, Progress, Spinner, StatusDot } from './ui'
 
 type PinView = Pin & {
@@ -22,6 +23,7 @@ export function ContainerBoard() {
   const [edit, setEdit] = useState(false)
   const [picker, setPicker] = useState(false)
   const [busy, setBusy] = useState('')
+  const compact = usePrefs().containerTiles === 'buttons'
 
   const load = useCallback(() => get<PinView[]>('/desktop/containers').then(setViews).catch(() => {}), [])
   useEffect(() => { load() }, [load, pins])
@@ -50,12 +52,19 @@ export function ContainerBoard() {
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-[15px] font-semibold tracking-tight">Container</h2>
         <div className="ml-auto flex gap-1.5">
+          {pins.length > 0 && !edit && (
+            <button onClick={() => updatePrefs({ containerTiles: compact ? 'full' : 'buttons' }, (m) => toast('error', 'Homescreen', m))}
+              title={compact ? 'Mit CPU und RAM anzeigen' : 'Nur als Knöpfe anzeigen'} aria-label={compact ? 'Mit CPU und RAM anzeigen' : 'Nur als Knöpfe anzeigen'}
+              className="glass inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium sm:px-3">
+              {compact ? <><Gauge className="size-3.5" /><span className="hidden sm:inline">Mit Werten</span></> : <><LayoutGrid className="size-3.5" /><span className="hidden sm:inline">Nur Knöpfe</span></>}
+            </button>
+          )}
           {pins.length > 0 && (
             <button onClick={() => setEdit((e) => !e)} className={cx('glass inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium', edit && 'ring-1 ring-[var(--color-accent)]')}>
               {edit ? <><Check className="size-3.5" />Fertig</> : 'Anpassen'}
             </button>
           )}
-          <button onClick={() => setPicker(true)} className="glass inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium"><Plus className="size-3.5" />Hinzufügen</button>
+          <button onClick={() => setPicker(true)} className="glass inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium"><Plus className="size-3.5" />Hinzufügen</button>
         </div>
       </div>
       {pins.length === 0 ? (
@@ -63,7 +72,11 @@ export function ContainerBoard() {
           <span className="grid size-10 place-items-center rounded-2xl bg-chip"><Server className="size-5" /></span>
           Lege Container von diesem Server und deinen Docker-Hosts hierher, um sie im Blick zu behalten.
         </button>
-      ) : !views ? <div className="grid h-24 place-items-center"><Spinner /></div> : (
+      ) : !views ? <div className="grid h-24 place-items-center"><Spinner /></div> : compact && !edit ? (
+        <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 lg:grid-cols-3">
+          {views.map((v, i) => <Chip key={v.host + '/' + v.name} v={v} index={i} busy={busy === v.host + v.name} onAct={(a) => act(v, a)} />)}
+        </div>
+      ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {views.map((v, i) => (
             <Card key={v.host + '/' + v.name} v={v} index={i} edit={edit} busy={busy === v.host + v.name}
@@ -135,6 +148,35 @@ function Card({ v, index, edit, busy, onAct, onRemove, onLeft, onRight }: {
           </>
         )}
       </div>
+    </motion.div>
+  )
+}
+
+/** Button-only tile: open the web UI with a tap, start or stop on the side. */
+function Chip({ v, index, busy, onAct }: { v: PinView; index: number; busy: boolean; onAct: (a: 'start' | 'stop') => void }) {
+  const running = v.state === 'running'
+  const port = v.ports.find((p) => p.PublicPort && p.Type === 'tcp')
+  const openURL = port && running ? `${location.protocol === 'https:' ? 'https' : 'http'}://${v.hostAddr || location.hostname}:${port.PublicPort}/` : ''
+  const state = v.error ? 'error' : v.health === 'unhealthy' ? 'unhealthy' : v.state ?? 'stopped'
+  const body = (
+    <>
+      <StatusDot state={state} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13.5px] font-semibold">{v.name}</span>
+        <span className="block truncate text-[11px] text-muted">{v.error ? 'Fehler' : v.host ? v.hostName : running ? 'Läuft' : 'Gestoppt'}</span>
+      </span>
+      {openURL && <ExternalLink className="size-3.5 shrink-0 text-muted" />}
+    </>
+  )
+  return (
+    <motion.div layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.025, type: 'spring', stiffness: 360, damping: 30 }}
+      className="glass flex items-center gap-1 rounded-2xl p-1.5 pl-1">
+      {openURL ? (
+        <a href={openURL} target="_blank" rel="noopener noreferrer" title={`${v.name} öffnen`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-2 transition hover:bg-chip">{body}</a>
+      ) : <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2">{body}</div>}
+      {v.found && !v.error && (running
+        ? <IconAction label={`${v.name} stoppen`} busy={busy} onClick={() => onAct('stop')}><Square className="size-3.5" /></IconAction>
+        : <IconAction label={`${v.name} starten`} busy={busy} onClick={() => onAct('start')}><Play className="size-3.5" /></IconAction>)}
     </motion.div>
   )
 }

@@ -446,8 +446,7 @@ export function createStarfield(canvas: HTMLCanvasElement, options: StarfieldOpt
   function burst() {
     // now and then two (rarely three) in quick succession
     spawnMeteor();
-    if (Math.random() < 0.32) window.setTimeout(spawnMeteor, 300 + Math.random() * 700);
-    if (Math.random() < 0.08) window.setTimeout(spawnMeteor, 900 + Math.random() * 600);
+    if (Math.random() < 0.12) window.setTimeout(spawnMeteor, 300 + Math.random() * 700);
   }
 
   function scheduleMeteor() {
@@ -457,7 +456,7 @@ export function createStarfield(canvas: HTMLCanvasElement, options: StarfieldOpt
         if (!document.hidden) burst();
         scheduleMeteor();
       },
-      4500 + Math.random() * 11000,
+      14000 + Math.random() * 22000,
     );
   }
 

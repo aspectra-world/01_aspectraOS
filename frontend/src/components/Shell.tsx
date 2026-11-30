@@ -1,17 +1,16 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  Bell, Boxes, CheckCircle2, Cpu, Download, HardDrive, Home, HousePlug, Image, LayoutGrid, Loader2, LogOut, MemoryStick,
-  Moon, Network, Palette, Printer, RefreshCw, Settings as SettingsIcon, Sun, X, XCircle,
-} from 'lucide-react'
+import { Bell, CheckCircle2, Download, Loader2, LogOut, Moon, Palette, Settings as SettingsIcon, Sun, X, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { apiSrc, appURL, get, post, type App, type Notification, type User } from '../lib/api'
-import { bytes, duration, greeting, pct, rate, ago } from '../lib/format'
+import { greeting, ago } from '../lib/format'
 import { dismissToast, jobLabel, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
 import { cx, ErrorBoundary, Progress, Spinner, StatusDot } from './ui'
 import { ContainerBoard } from './ContainerBoard'
 import { Avatar } from './Avatar'
 import { HomeBoard } from './HomeBoard'
+import { Dock, useDockLayout } from './Dock'
+import { ServerStats } from './ServerStats'
 
 const AppStore = lazy(() => import('../pages/AppStore'))
 const DockerPage = lazy(() => import('../pages/Docker'))
@@ -23,19 +22,9 @@ const SettingsPage = lazy(() => import('../pages/Settings'))
 
 export type ShellCtx = { user: User; onUserChange: (u: User) => void }
 
-const dock = [
-  { path: '/', label: 'Home', icon: Home, admin: false },
-  { path: '/store', label: 'App Store', icon: LayoutGrid, admin: false },
-  { path: '/photos', label: 'Fotos', icon: Image, admin: false },
-  { path: '/printing', label: 'Printing', icon: Printer, admin: false },
-  { path: '/smarthome', label: 'aspectra Home', icon: HousePlug, admin: false },
-  { path: '/docker', label: 'Docker', icon: Boxes, admin: true },
-  { path: '/updates', label: 'Updates', icon: RefreshCw, admin: true },
-  { path: '/settings', label: 'Einstellungen', icon: SettingsIcon, admin: false },
-]
-
 export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: () => void; onUserChange: (u: User) => void }) {
   const path = usePath()
+  const dockAt = useDockLayout()
   const section = '/' + (path.split('/')[1] ?? '')
   const ctx = { user, onUserChange }
   let page: ReactNode = null
@@ -52,6 +41,19 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
   useEffect(() => {
     document.title = title ? `${title} · aspectraOS` : 'aspectraOS'
   }, [title])
+  // Escape closes the open app – unless a dialog inside it is open (that one closes first)
+  const open = !!page
+  useEffect(() => {
+    if (!open) return
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      navigate('/')
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [open])
 
   return (
     <div className="flex h-full flex-col">
@@ -59,7 +61,8 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
       <Desktop user={user} dimmed={!!page} />
       <AnimatePresence>
         {page && (
-          <motion.div key={section} className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6 sm:pb-28"
+          <motion.div key={section} className={cx('fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6',
+            dockAt.autoHide ? '' : dockAt.pos === 'left' ? 'sm:pl-32' : dockAt.pos === 'right' ? 'sm:pr-32' : dockAt.labels ? 'sm:pb-32' : 'sm:pb-28')}
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
             <div className="absolute inset-0 bg-black/25 backdrop-blur-[2px]" onClick={() => navigate('/')} />
             <motion.div
@@ -196,40 +199,23 @@ function IconBtn({ label, onClick, children, badge }: { label: string; onClick: 
   )
 }
 
-function Dock({ user, active }: { user: User; active: string }) {
-  const items = dock.filter((d) => !d.admin || user.role === 'admin')
-  return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 flex justify-center px-3 pb-[max(env(safe-area-inset-bottom),12px)] sm:pb-5">
-      <div className="glass shadow-float flex items-center gap-1 rounded-[22px] p-1.5 sm:gap-1.5 sm:p-2">
-        {items.map((d) => {
-          const on = active === d.path
-          return (
-            <motion.button key={d.path} whileHover={{ y: -3 }} whileTap={{ scale: 0.92 }} onClick={() => navigate(d.path)} aria-label={d.label} title={d.label}
-              style={{ width: 'var(--dock-btn)', height: 'var(--dock-btn)' }}
-              className={cx('group relative grid place-items-center rounded-2xl transition', on ? 'bg-[var(--fg)] text-[var(--bg)]' : 'hover:bg-chip')}>
-              <d.icon style={{ width: 'var(--dock-icon)', height: 'var(--dock-icon)' }} strokeWidth={1.8} />
-              <span className="pointer-events-none absolute -top-9 hidden whitespace-nowrap rounded-lg bg-[var(--glass-strong)] px-2 py-1 text-xs opacity-0 shadow transition group-hover:opacity-100 sm:block">{d.label}</span>
-            </motion.button>
-          )
-        })}
-      </div>
-    </nav>
-  )
-}
-
 function Desktop({ user, dimmed }: { user: User; dimmed: boolean }) {
+  const dockAt = useDockLayout()
   const [apps, setApps] = useState<App[] | null>(null)
   const jobVersion = useLive((s) => s.jobVersion)
   useEffect(() => {
     get<{ apps: App[] }>('/apps').then((r) => setApps(r.apps.filter((a) => a.installed))).catch(() => setApps([]))
   }, [jobVersion])
   return (
-    <main className={cx('scroll-thin flex-1 overflow-y-auto px-5 pb-32 pt-6 transition duration-500 sm:px-10', dimmed && 'scale-[0.985] opacity-60 blur-[2px]')}>
+    <main style={dockAt.labels ? { ['--dock-fade' as string]: '175px' } : undefined}
+      className={cx('scroll-thin flex-1 overflow-y-auto px-5 pt-6 transition duration-500 sm:px-10', dimmed && 'scale-[0.985] opacity-60 blur-[2px]',
+        dockAt.pos === 'bottom' ? (dockAt.labels ? 'pb-40' : 'pb-32') : 'pb-16', dockAt.pos === 'bottom' && !dockAt.autoHide && 'fade-under-dock',
+        dockAt.pos === 'left' && !dockAt.autoHide && 'sm:pl-28', dockAt.pos === 'right' && !dockAt.autoHide && 'sm:pr-28')}>
       <div className="mx-auto max-w-5xl">
         <motion.h1 initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="text-center text-3xl font-semibold tracking-tight sm:text-[40px]">
           {greeting()}, {user.displayName.split(' ')[0]}
         </motion.h1>
-        <Widgets />
+        <ServerStats user={user} />
         <HomeBoard user={user} />
         {user.role === 'admin' && <ContainerBoard />}
         <div className="mt-10">
@@ -268,47 +254,6 @@ function AppIcon({ app, index }: { app: App; index: number }) {
       </div>
       <span className="max-w-full truncate text-[12.5px] font-medium drop-shadow-sm">{app.name}</span>
     </motion.a>
-  )
-}
-
-function Widgets() {
-  const s = useLive((x) => x.stats)
-  const history = useLive((x) => x.history)
-  const cpuPts = history.map((h) => h.cpu)
-  const netPts = history.map((h) => h.netRx + h.netTx)
-  if (!s) return <div className="mt-8 grid h-28 place-items-center"><Spinner /></div>
-  const items = [
-    { icon: Cpu, label: 'CPU', value: `${Math.round(s.cpu)}%`, sub: s.tempC ? `${Math.round(s.tempC)} °C` : `Last ${s.load[0].toFixed(2)}`, p: s.cpu, spark: cpuPts },
-    { icon: MemoryStick, label: 'Arbeitsspeicher', value: bytes(s.memUsed), sub: `von ${bytes(s.memTotal)}`, p: pct(s.memUsed, s.memTotal) },
-    { icon: HardDrive, label: 'Speicher', value: bytes(s.diskUsed), sub: `von ${bytes(s.diskTotal)}`, p: pct(s.diskUsed, s.diskTotal) },
-    { icon: Network, label: 'Netzwerk', value: rate(s.netRx), sub: `↑ ${rate(s.netTx)} · läuft ${duration(s.uptime)}`, spark: netPts },
-  ]
-  return (
-    <div className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map((w, i) => (
-        <motion.button key={w.label} onClick={() => navigate('/settings/system')}
-          initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.05, type: 'spring', stiffness: 300, damping: 30 }}
-          className="glass relative overflow-hidden rounded-3xl p-4 text-left transition hover:brightness-110 sm:p-5">
-          <div className="flex items-center gap-2 text-[13px] text-muted"><w.icon className="size-4" />{w.label}</div>
-          <div className="mt-3 text-[22px] font-semibold tabular-nums tracking-tight sm:text-2xl">{w.value}</div>
-          <div className="mt-0.5 truncate text-xs text-muted tabular-nums">{w.sub}</div>
-          {w.p !== undefined && <div className="mt-3"><Progress value={w.p} tone={w.p > 90 ? 'bad' : w.p > 75 ? 'warn' : 'accent'} /></div>}
-          {w.spark && <Spark points={w.spark} />}
-        </motion.button>
-      ))}
-    </div>
-  )
-}
-
-function Spark({ points }: { points: number[] }) {
-  if (points.length < 2) return <div className="mt-3 h-1.5" />
-  const max = Math.max(...points, 1)
-  const d = points.map((p, i) => `${(i / (points.length - 1)) * 100},${28 - (p / max) * 26}`).join(' ')
-  return (
-    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="mt-2 h-6 w-full">
-      <polyline points={d} fill="none" stroke="url(#sg)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      <defs><linearGradient id="sg" x1="0" x2="1"><stop offset="0" stopColor="#a78bfa" /><stop offset="1" stopColor="#38bdf8" /></linearGradient></defs>
-    </svg>
   )
 }
 

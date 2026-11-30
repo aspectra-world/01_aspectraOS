@@ -158,6 +158,23 @@ func readMem() (total, used uint64) {
 	return
 }
 
+// HostNetwork: whether this process sees the host's network interfaces (and
+// not only a container's eth0) – Docker's bridges exist only on the host.
+func HostNetwork() bool {
+	b, err := os.ReadFile("/proc/net/dev")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		name, _, ok := strings.Cut(line, ":")
+		name = strings.TrimSpace(name)
+		if ok && (strings.HasPrefix(name, "docker") || strings.HasPrefix(name, "br-") || strings.HasPrefix(name, "veth")) {
+			return true
+		}
+	}
+	return false
+}
+
 func physicalIface(name string) bool {
 	for _, p := range []string{"lo", "docker", "veth", "br-", "virbr", "tun", "tap", "wg"} {
 		if strings.HasPrefix(name, p) {

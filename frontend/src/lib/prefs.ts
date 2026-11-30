@@ -12,9 +12,21 @@ export type Prefs = {
   dockSize: 'sm' | 'md' | 'lg'
   motion: 'auto' | 'off'
   customWallpaper: number
+  /** task bar: where, how it looks, what is in it */
+  dockPosition: 'bottom' | 'left' | 'right'
+  dockStyle: 'raised' | 'glass' | 'flat'
+  dockAutoHide: boolean
+  dockLabels: boolean
+  dockHidden: string[]
+  /** home screen: servers with resource cards ("local" = this one) and how container tiles look */
+  servers: string[]
+  containerTiles: 'full' | 'buttons'
 }
 
-export const defaultPrefs: Prefs = { wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0 }
+export const defaultPrefs: Prefs = {
+  wallpaper: 'aurora', accent: 'violet', blur: 0, dim: 0, dockSize: 'md', motion: 'auto', customWallpaper: 0,
+  dockPosition: 'bottom', dockStyle: 'raised', dockAutoHide: false, dockLabels: false, dockHidden: [], servers: ['local'], containerTiles: 'full',
+}
 
 export type WallpaperKind = 'gradient' | 'scene' | 'animated' | 'custom'
 export type WallpaperDef = { id: string; label: string; kind: WallpaperKind; tone: 'dark' | 'light' }
@@ -94,6 +106,7 @@ export function applyPrefs(p: Prefs) {
   root.style.setProperty('--color-accent', c)
   root.style.setProperty('--color-accent-2', `color-mix(in oklab, ${c} 55%, #38bdf8)`)
   root.dataset.dock = p.dockSize
+  root.dataset.dockPos = p.dockPosition
 }
 
 export async function loadPrefs() {

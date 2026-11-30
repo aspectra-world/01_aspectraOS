@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.0 – 2026-11-30
+
+### Deutsch
+- **Server auf dem Homescreen:** Unter „Server wählen“ stellen Administratoren zusammen, welche Server mit CPU (mit Verlauf), Arbeitsspeicher, Speicher, Temperatur und Laufzeit erscheinen. Das geht für diesen Server und für eingebundene Docker-Hosts. Die Werte der Hosts liefert der aspectra-agent über einen eigenen, nur lesenden Endpunkt. Netzwerkwerte gibt es, wenn der Agent im Host-Netz läuft. Dafür ist der aspectra-agent ab 0.6.0 nötig.
+- **Taskleiste neu gestaltet:**
+  - 3D-Knöpfe mit eigener Farbe je App, Glanzkante und Eindrück-Effekt; alternativ Glas oder Schlicht.
+  - Position unten, links oder rechts (auf dem Handy immer unten), drei Größen, automatisch ausblenden, Namen unter den Symbolen.
+  - Apps lassen sich aus- und einblenden, z. B. aspectra Home ohne Home Assistant. Home und Einstellungen bleiben immer da.
+  - Ein Rechtsklick auf die Leiste öffnet die Einstellungen. Auf dem Handy passen sich die Knöpfe an, sodass alle Apps in eine Zeile passen.
+- **Container-Kacheln nur als Knöpfe:** Auf Wunsch ohne CPU und RAM, als kompakte Knöpfe zum Öffnen, Starten und Stoppen. Umschalten direkt auf dem Homescreen oder in der Personalisierung.
+- Der Homescreen blendet Inhalte sanft aus, bevor sie unter der Taskleiste verschwinden; nichts überlappt mehr mit der Leiste.
+- **Ruhigere Hintergründe:** weniger und schwächere Sterne, seltenere Sternschnuppen, zurückhaltendere Sternbilder.
+- Escape schließt jetzt auch eine geöffnete App (ein offener Dialog darin zuerst).
+
+### English
+- **Servers on the home screen:** with "Choose servers", administrators pick which servers show CPU (with history), memory, disk, temperature and uptime. This works for this server and for connected Docker hosts. The hosts' values come from the aspectra-agent through a new read-only endpoint; network rates are shown when the agent runs in the host network. Requires aspectra-agent 0.6.0.
+- **Redesigned task bar:**
+  - 3D buttons with a colour per app, a glossy edge and a press effect; or glass or plain.
+  - Position bottom, left or right (always bottom on phones), three sizes, auto-hide, names under the icons.
+  - Apps can be hidden and shown again, e.g. aspectra Home without Home Assistant. Home and Settings always stay.
+  - Right-clicking the bar opens its settings. On phones the buttons shrink so all apps fit on one row.
+- **Container tiles as buttons only:** optionally without CPU and RAM, as compact buttons to open, start and stop. Switch directly on the home screen or in Personalization.
+- The home screen fades content out before it reaches the task bar; nothing overlaps the bar any more.
+- **Calmer wallpapers:** fewer and fainter stars, rarer shooting stars, subtler constellations.
+- Escape now also closes an open app (an open dialog inside it first).
+
 ## 0.5.0 – 2026-11-30
 
 ### Deutsch

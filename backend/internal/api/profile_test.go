@@ -161,8 +161,13 @@ func TestWallpaperAndPrefs(t *testing.T) {
 	if code != 200 || p["wallpaper"] != "aurora" || p["dockSize"] != "md" {
 		t.Fatalf("defaults: %d %v", code, p)
 	}
-	prefs := map[string]any{"wallpaper": "starfield", "accent": "#ff8800", "blur": 8, "dim": 30, "dockSize": "lg", "motion": "off"}
-	if code, p := c.json("PUT", "/api/profile/prefs", prefs); code != 200 || p["accent"] != "#ff8800" {
+	if p["dockPosition"] != "bottom" || p["dockStyle"] != "raised" || p["containerTiles"] != "full" || len(p["servers"].([]any)) != 1 {
+		t.Errorf("new defaults: %v", p)
+	}
+	prefs := map[string]any{"wallpaper": "starfield", "accent": "#ff8800", "blur": 8, "dim": 30, "dockSize": "lg", "motion": "off",
+		"dockPosition": "left", "dockStyle": "glass", "dockAutoHide": true, "dockLabels": true, "dockHidden": []string{"/smarthome", "/printing"},
+		"servers": []string{"local", "hab12"}, "containerTiles": "buttons"}
+	if code, p := c.json("PUT", "/api/profile/prefs", prefs); code != 200 || p["accent"] != "#ff8800" || p["dockPosition"] != "left" || len(p["dockHidden"].([]any)) != 2 {
 		t.Fatalf("save: %d %v", code, p)
 	}
 	for name, mut := range map[string]func(m map[string]any){
@@ -173,6 +178,12 @@ func TestWallpaperAndPrefs(t *testing.T) {
 		"wallpaper": func(m map[string]any) { m["wallpaper"] = "../../etc" },
 		"custom":    func(m map[string]any) { m["wallpaper"] = "custom" },
 		"unknown":   func(m map[string]any) { m["css"] = "x" },
+		"dockPos":   func(m map[string]any) { m["dockPosition"] = "top" },
+		"dockStyle": func(m map[string]any) { m["dockStyle"] = "wobbly" },
+		"hideSet":   func(m map[string]any) { m["dockHidden"] = []string{"/settings"} },
+		"hidePath":  func(m map[string]any) { m["dockHidden"] = []string{"javascript:x"} },
+		"server":    func(m map[string]any) { m["servers"] = []string{"../etc"} },
+		"tiles":     func(m map[string]any) { m["containerTiles"] = "huge" },
 	} {
 		m := map[string]any{}
 		for k, v := range prefs {

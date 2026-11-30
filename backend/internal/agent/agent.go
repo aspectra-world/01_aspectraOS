@@ -38,6 +38,7 @@ import (
 	"time"
 
 	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/system"
 )
 
 const KeyPrefix = "aak1_"
@@ -199,6 +200,7 @@ type Server struct {
 	Log     *slog.Logger
 	Version string
 	Self    string // own container id prefix (hostname), never updated by itself
+	Stats   func() HostStats
 
 	updMu sync.Mutex
 
@@ -289,6 +291,17 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// HostStats: the host's resources as the agent sees them. In a container
+// /proc/stat, meminfo and loadavg are the host's; the disk is the one the
+// agent's data volume (Docker's data root) lives on; network rates only when
+// the agent runs in the host network.
+type HostStats struct {
+	system.Stats
+	Network bool   `json:"network"`
+	Cores   int    `json:"cores"`
+	Host    string `json:"host,omitempty"`
+}
+
 var updatePath = regexp.MustCompile(`^/aspectra/v1/containers/(` + id + `)/update$`)
 
 // native serves the agent's own operations (not Docker API pass-through).
@@ -297,6 +310,12 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/aspectra/v1/info":
 		json.NewEncoder(w).Encode(map[string]any{"version": s.Version, "features": Features})
+	case r.Method == http.MethodGet && r.URL.Path == "/aspectra/v1/stats":
+		if s.Stats == nil {
+			writeErr(w, http.StatusNotFound, "unbekannte Agent-Funktion")
+			return
+		}
+		json.NewEncoder(w).Encode(s.Stats())
 	case r.Method == http.MethodPost && updatePath.MatchString(r.URL.Path):
 		cid := updatePath.FindStringSubmatch(r.URL.Path)[1]
 		s.updMu.Lock() // one re-creation at a time on this host

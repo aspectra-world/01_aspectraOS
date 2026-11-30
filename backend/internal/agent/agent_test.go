@@ -149,3 +149,44 @@ func TestIdentityPersists(t *testing.T) {
 		t.Fatal("rotate should change only the token")
 	}
 }
+
+func TestStatsEndpoint(t *testing.T) {
+	sock, seen := fakeEngine(t)
+	s := &Server{Socket: sock, Token: func() string { return "secret" }, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Stats: func() HostStats {
+			st := HostStats{Network: false, Cores: 4}
+			st.CPU, st.MemTotal, st.MemUsed = 12.5, 8<<30, 3<<30
+			return st
+		}}
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	get := func(tok string) (int, string) {
+		req, _ := http.NewRequest("GET", ts.URL+"/aspectra/v1/stats", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if c, _ := get("wrong"); c != 401 {
+		t.Errorf("stats without token: %d", c)
+	}
+	c, body := get("secret")
+	if c != 200 || !strings.Contains(body, `"cpu":12.5`) || !strings.Contains(body, `"cores":4`) || !strings.Contains(body, `"network":false`) {
+		t.Errorf("stats: %d %s", c, body)
+	}
+	if len(*seen) != 0 {
+		t.Errorf("stats went to the engine: %v", *seen)
+	}
+	req, _ := http.NewRequest("GET", ts.URL+"/aspectra/v1/info", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	resp, _ := http.DefaultClient.Do(req)
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(b), `"stats"`) {
+		t.Errorf("info does not announce stats: %s", b)
+	}
+}

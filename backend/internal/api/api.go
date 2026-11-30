@@ -238,6 +238,7 @@ func (s *Server) Handler() http.Handler {
 	adm("GET /api/desktop/pins", s.getPins)
 	adm("PUT /api/desktop/pins", s.putPins)
 	adm("GET /api/desktop/containers", s.desktopContainers)
+	adm("GET /api/desktop/servers/{id}/stats", s.serverStats)
 	adm("GET /api/docker/hosts", s.dockerHosts)
 	adm("POST /api/docker/hosts", s.addDockerHost)
 	adm("DELETE /api/docker/hosts/{id}", s.removeDockerHost)
