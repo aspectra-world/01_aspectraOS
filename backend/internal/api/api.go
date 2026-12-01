@@ -21,11 +21,17 @@ import (
 	"aspectra.local/aspectrad/internal/apps"
 	"aspectra.local/aspectrad/internal/audit"
 	"aspectra.local/aspectrad/internal/auth"
+	"aspectra.local/aspectrad/internal/automation"
+	"aspectra.local/aspectrad/internal/backup"
+	"aspectra.local/aspectrad/internal/calendar"
 	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/files"
 	"aspectra.local/aspectrad/internal/home"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
+	"aspectra.local/aspectrad/internal/lists"
 	"aspectra.local/aspectrad/internal/music"
+	"aspectra.local/aspectrad/internal/notify"
 	"aspectra.local/aspectrad/internal/photos"
 	"aspectra.local/aspectrad/internal/printing"
 	"aspectra.local/aspectrad/internal/remotes"
@@ -34,32 +40,40 @@ import (
 	"aspectra.local/aspectrad/internal/system"
 	"aspectra.local/aspectrad/internal/tlsmgr"
 	"aspectra.local/aspectrad/internal/updates"
+	"aspectra.local/aspectrad/internal/uptime"
 	"aspectra.local/aspectrad/internal/weather"
 )
 
 type Server struct {
-	Store    *store.Store
-	Auth     *auth.Service
-	Audit    *audit.Log
-	Hub      *hub.Hub
-	Docker   *docker.Client
-	Host     *system.Host
-	Sampler  *system.Sampler
-	Apps     *apps.Manager
-	Jobs     *jobs.Manager
-	Updates  *updates.Service
-	Self     *selfupdate.Service
-	Remotes  *remotes.Registry
-	Printing *printing.Service
-	Photos   *photos.Service
-	Home     *home.Service
-	TLS      *tlsmgr.Manager
-	Weather  *weather.Service
-	Music    *music.Service
-	Sources  *apps.Sources
-	DataDir  string // profile pictures and own wallpapers live below <DataDir>/profiles
-	HTTPPort int    // port of the plain listener, for the addresses shown under Remote access
-	Static   fs.FS  // built frontend (may be nil in development)
+	Store      *store.Store
+	Auth       *auth.Service
+	Audit      *audit.Log
+	Hub        *hub.Hub
+	Docker     *docker.Client
+	Host       *system.Host
+	Sampler    *system.Sampler
+	Apps       *apps.Manager
+	Jobs       *jobs.Manager
+	Updates    *updates.Service
+	Self       *selfupdate.Service
+	Remotes    *remotes.Registry
+	Printing   *printing.Service
+	Photos     *photos.Service
+	Home       *home.Service
+	TLS        *tlsmgr.Manager
+	Weather    *weather.Service
+	Music      *music.Service
+	Notify     *notify.Service
+	Automation *automation.Engine
+	Backup     *backup.Service
+	Calendar   *calendar.Service
+	Lists      *lists.Service
+	Uptime     *uptime.Service
+	Files      *files.Service
+	Sources    *apps.Sources
+	DataDir    string // profile pictures and own wallpapers live below <DataDir>/profiles
+	HTTPPort   int    // port of the plain listener, for the addresses shown under Remote access
+	Static     fs.FS  // built frontend (may be nil in development)
 
 	setupMu sync.Mutex
 	remote  atomic.Pointer[remoteCfg] // remote access settings, read on every request
@@ -103,7 +117,15 @@ func (s *Server) wrap(h handler, needAuth, needAdmin bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var sess *auth.Session
 		if needAuth {
-			sess = s.Auth.Lookup(r)
+			// guest links: only the routes in guestRoutes. The guest page says so with a header,
+			// so it stays a guest even in a browser where a family member is signed in.
+			if r.Header.Get("X-Aspectra-Guest") == "1" {
+				if guestRoutes[r.Pattern] {
+					sess = s.Auth.GuestLookup(r)
+				}
+			} else if sess = s.Auth.Lookup(r); sess == nil && guestRoutes[r.Pattern] {
+				sess = s.Auth.GuestLookup(r)
+			}
 			if sess == nil {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Nicht angemeldet"})
 				return
@@ -112,7 +134,7 @@ func (s *Server) wrap(h handler, needAuth, needAdmin bool) http.HandlerFunc {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "CSRF-Prüfung fehlgeschlagen – Seite neu laden"})
 				return
 			}
-			if needAdmin && !sess.User.IsAdmin() {
+			if needAdmin && !sess.User.IsAdmin() && sess.Guest == nil {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Nur für Administratoren"})
 				return
 			}
@@ -177,6 +199,23 @@ func (s *Server) Handler() http.Handler {
 	pub("GET /api/setup", s.setupStatus)
 	pub("POST /api/setup", s.setup)
 	pub("POST /api/auth/login", s.login)
+	pub("POST /api/auth/totp", s.loginTOTP)
+	pub("POST /api/auth/passkey/begin", s.passkeyLoginBegin)
+	pub("POST /api/auth/passkey/finish", s.passkeyLoginFinish)
+	pub("POST /api/guest/login", s.guestLogin)
+	usr("GET /api/guest/board", s.guestBoard)
+	usr("GET /api/auth/security", s.getSecurity)
+	usr("POST /api/auth/totp/setup", s.totpSetup)
+	usr("POST /api/auth/totp/enable", s.totpEnable)
+	usr("POST /api/auth/totp/disable", s.totpDisable)
+	usr("POST /api/auth/totp/recovery", s.totpRecovery)
+	usr("POST /api/auth/passkeys/begin", s.passkeyBegin)
+	usr("POST /api/auth/passkeys/finish", s.passkeyFinish)
+	usr("DELETE /api/auth/passkeys/{id}", s.passkeyDelete)
+	adm("DELETE /api/users/{id}/totp", s.resetTOTP)
+	adm("GET /api/guests", s.listGuests)
+	adm("POST /api/guests", s.createGuest)
+	adm("DELETE /api/guests/{id}", s.deleteGuest)
 	usr("POST /api/auth/logout", s.logout)
 	usr("GET /api/auth/me", s.me)
 	usr("POST /api/auth/password", s.changePassword)
@@ -201,6 +240,62 @@ func (s *Server) Handler() http.Handler {
 	usr("GET /api/profile/wall", s.getWall)
 	usr("PUT /api/profile/wall", s.putWall)
 	usr("GET /api/profile/home", s.getHomeBoard)
+	if s.Notify != nil {
+		adm("GET /api/notify", s.getNotify)
+		adm("PUT /api/notify", s.putNotify)
+		adm("POST /api/notify/test/{id}", s.testNotify)
+	}
+	if s.Calendar != nil {
+		adm("GET /api/calendar/sources", s.getCalendarSources)
+		adm("PUT /api/calendar/sources", s.putCalendarSources)
+		usr("GET /api/calendar/events", s.calendarEvents)
+	}
+	if s.Lists != nil {
+		usr("GET /api/lists", s.getLists)
+		usr("POST /api/lists", s.createList)
+		usr("PATCH /api/lists/{id}", s.updateList)
+		usr("DELETE /api/lists/{id}", s.deleteList)
+		usr("POST /api/lists/{id}/items", s.addListItem)
+		usr("PATCH /api/lists/{id}/items/{item}", s.setListItem)
+		usr("DELETE /api/lists/{id}/items/{item}", s.removeListItem)
+		usr("POST /api/lists/{id}/clear", s.clearList)
+	}
+	if s.Files != nil {
+		g := func(h handler) handler { return s.gate("files", h) }
+		usr("GET /api/files/status", g(s.filesStatus))
+		usr("PUT /api/files/config", g(s.filesConfig))
+		usr("DELETE /api/files/config", g(s.filesDisconnect))
+		usr("POST /api/files/login", g(s.filesLogin))
+		usr("POST /api/files/login/poll", g(s.filesLoginPoll))
+		usr("GET /api/files/list", g(s.filesList))
+		usr("GET /api/files/download", g(s.filesDownload))
+		usr("PUT /api/files/upload", g(s.filesUpload))
+		usr("POST /api/files/mkdir", g(s.filesMkdir))
+		usr("POST /api/files/move", g(s.filesMove))
+		usr("POST /api/files/delete", g(s.filesDelete))
+		usr("GET /api/files/preview", g(s.filesPreview))
+		usr("POST /api/files/share", g(s.filesShare))
+	}
+	if s.Uptime != nil {
+		adm("GET /api/uptime/monitors", s.getUptimeMonitors)
+		adm("PUT /api/uptime/monitors", s.putUptimeMonitors)
+		usr("GET /api/uptime", s.uptimeStatus)
+	}
+	if s.Backup != nil {
+		adm("GET /api/backup", s.getBackup)
+		adm("PUT /api/backup", s.putBackup)
+		adm("POST /api/backup/key", s.backupKey)
+		adm("POST /api/backup/run", s.runBackup)
+		adm("POST /api/backup/check", s.checkBackup)
+		adm("GET /api/backup/snapshots", s.backupSnapshots)
+		adm("POST /api/backup/restore", s.restoreBackup)
+		adm("POST /api/system/restic", s.installRestic)
+	}
+	if s.Automation != nil {
+		adm("GET /api/automations", s.getAutomations)
+		adm("PUT /api/automations", s.putAutomations)
+		adm("POST /api/automations/{id}/run", s.runAutomation)
+	}
 	if s.Music != nil {
 		usr("GET /api/music/status", s.musicStatus)
 		usr("PUT /api/music/navidrome", s.navidromeConnect)
@@ -332,6 +427,7 @@ func (s *Server) Handler() http.Handler {
 		adm("PUT /api/home/config", s.gate("smarthome", s.homeConfig))
 		adm("DELETE /api/home/config", s.gate("smarthome", s.homeDisconnect))
 		usr("GET /api/home/devices", s.gate("smarthome", s.homeDevices))
+		usr("GET /api/home/energy", s.gate("smarthome", s.homeEnergy))
 		adm("PUT /api/home/devices", s.gate("smarthome", s.homeDecide))
 		adm("PUT /api/home/devices/{id}/options", s.gate("smarthome", s.homeOptions))
 		adm("POST /api/home/entities/{entity}/call", s.gate("smarthome", s.homeCall))

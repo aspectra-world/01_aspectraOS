@@ -41,13 +41,19 @@ import (
 	"aspectra.local/aspectrad/internal/store"
 )
 
+const mask = "••••"
+
 type Config struct {
-	Mode     string `json:"mode"` // off | local | acme | custom
+	Mode     string `json:"mode"` // off | local | acme | dns | custom
 	Domain   string `json:"domain,omitempty"`
 	Email    string `json:"email,omitempty"`
 	Redirect bool   `json:"redirect"` // send http:// visitors to https://
 	// extra names for the local certificate, e.g. "aspectra.fritz.box" as the router calls the server
 	Names []string `json:"names,omitempty"`
+	// dns: Let's Encrypt over DNS-01 (also wildcard)
+	Provider string `json:"provider,omitempty"`
+	DNSToken string `json:"dnsToken,omitempty"`
+	Wildcard bool   `json:"wildcard,omitempty"`
 }
 
 type CertInfo struct {
@@ -63,6 +69,7 @@ type Status struct {
 	HTTPSPort int       `json:"httpsPort"`
 	Listening bool      `json:"listening"`
 	Error     string    `json:"error,omitempty"`
+	Obtaining bool      `json:"obtaining,omitempty"`
 }
 
 type Manager struct {
@@ -71,13 +78,15 @@ type Manager struct {
 	HTTPSPort int             // port of the TLS listener (443)
 	Hosts     func() []string // names and IPs for the local certificate
 	Log       *slog.Logger
-	ACMEURL   string // tests; "" = Let's Encrypt production
+	ACMEURL   string                                              // tests; "" = Let's Encrypt production
+	WaitTXT   func(ctx context.Context, fqdn, value string) error // tests; nil = public resolvers
 
 	mu        sync.Mutex
 	cert      *tls.Certificate
 	acme      *autocert.Manager
 	lastErr   string
 	listening bool
+	obtaining bool
 }
 
 func (m *Manager) config() Config {
@@ -112,7 +121,7 @@ func (m *Manager) Configure(c Config) (Status, error) {
 	c.Email = strings.TrimSpace(c.Email)
 	switch c.Mode {
 	case "off", "local", "custom":
-		c.Domain, c.Email = "", ""
+		c.Domain, c.Email, c.Provider, c.DNSToken, c.Wildcard = "", "", "", "", false
 		if len(c.Names) > 10 {
 			return Status{}, errors.New("Höchstens 10 weitere Namen")
 		}
@@ -130,7 +139,24 @@ func (m *Manager) Configure(c Config) (Status, error) {
 			}
 		}
 		c.Names = names
-	case "acme":
+	case "acme", "dns":
+		if c.Mode == "acme" {
+			c.Provider, c.DNSToken, c.Wildcard = "", "", false
+		} else {
+			if !slices.Contains(Providers, c.Provider) {
+				return Status{}, errors.New("Bitte einen DNS-Anbieter wählen")
+			}
+			if old := m.config(); c.DNSToken == mask && old.Provider == c.Provider {
+				c.DNSToken = old.DNSToken
+			}
+			c.DNSToken = strings.TrimSpace(c.DNSToken)
+			if c.DNSToken == "" || len(c.DNSToken) > 512 || strings.ContainsAny(c.DNSToken, " \r\n") {
+				return Status{}, errors.New("API-Token des DNS-Anbieters fehlt")
+			}
+			if c.Provider == "duckdns" && !strings.HasSuffix(c.Domain, ".duckdns.org") {
+				return Status{}, errors.New("DuckDNS: die Domain endet auf .duckdns.org")
+			}
+		}
 		if !domainRe.MatchString(c.Domain) || strings.HasSuffix(c.Domain, ".local") {
 			return Status{}, errors.New("Bitte eine öffentliche Domain eintragen, z. B. home.example.de")
 		}
@@ -170,6 +196,14 @@ func (m *Manager) apply(c Config) error {
 			return errors.New("Noch kein gültiges eigenes Zertifikat hochgeladen")
 		}
 		m.cert, m.acme = cert, nil
+	case "dns":
+		cert, fresh := m.dnsCert(c)
+		m.cert, m.acme = cert, nil
+		if !fresh {
+			m.mu.Unlock()
+			m.renewDNS(c)
+			m.mu.Lock()
+		}
 	case "acme":
 		am := &autocert.Manager{Prompt: autocert.AcceptTOS, Cache: autocert.DirCache(filepath.Join(m.Dir, "acme")),
 			HostPolicy: autocert.HostWhitelist(c.Domain), Email: c.Email}
@@ -254,7 +288,10 @@ func (m *Manager) HTTPHandler(next http.Handler) http.Handler {
 func (m *Manager) Status() Status {
 	c := m.config()
 	m.mu.Lock()
-	st := Status{Config: c, HTTPSPort: m.HTTPSPort, Listening: m.listening, Error: m.lastErr}
+	if c.DNSToken != "" {
+		c.DNSToken = mask // the token stays on the server
+	}
+	st := Status{Config: c, HTTPSPort: m.HTTPSPort, Listening: m.listening, Error: m.lastErr, Obtaining: m.obtaining}
 	cert, am := m.cert, m.acme
 	m.mu.Unlock()
 	if am != nil {
@@ -456,7 +493,11 @@ func (m *Manager) renewLoop() {
 	t := time.NewTicker(12 * time.Hour)
 	defer t.Stop()
 	for range t.C {
-		if c := m.config(); c.Mode == "local" {
+		if c := m.config(); c.Mode == "dns" {
+			if _, fresh := m.dnsCert(c); !fresh {
+				m.renewDNS(c)
+			}
+		} else if c.Mode == "local" {
 			if err := m.apply(c); err != nil {
 				m.Log.Warn("tls renew", "err", err)
 			}

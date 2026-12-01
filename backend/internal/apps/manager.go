@@ -609,3 +609,12 @@ func (m *Manager) images(ctx context.Context, id string) []string {
 	}
 	return refs
 }
+
+// Compose runs a docker compose command for an installed app (used by backups to stop/start apps).
+func (m *Manager) Compose(ctx context.Context, id string, args ...string) error {
+	_, err := m.compose(ctx, nil, id, args...)
+	return err
+}
+
+// AppDir is the directory holding an app's compose file, .env and data.
+func (m *Manager) AppDir(id string) string { return m.appDir(id) }

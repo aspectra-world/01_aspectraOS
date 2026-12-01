@@ -405,7 +405,91 @@ function homeRoute(method: string, p: string, body: Any): unknown {
   return undefined
 }
 
+// ---------- 0.10: notifications, automations, backups, household widgets, files, security ----------
+const dDay = (n: number, h = 0, m = 0) => { const d = new Date(); d.setHours(h, m, 0, 0); d.setDate(d.getDate() + n); return d.toISOString() }
+let notifyCfg: Any = { channels: [{ id: 'n1', type: 'ntfy', name: 'Handy', enabled: true, url: 'https://ntfy.sh', topic: 'haus-demo-7f3k', token: '' }], events: { 'update.failed': true, 'container.died': true, 'disk.full': true, 'print.finished': true, 'host.offline': true, 'backup.failed': true, 'monitor.down': true }, motion: [], quiet: { from: '22:00', to: '07:00' } }
+let rules: Any[] = [
+  { id: 'r1', name: 'Drucker nach dem Druck aus', enabled: true, trigger: { type: 'event', event: 'print.cooled' }, conditions: [], actions: [{ type: 'home', entity: 'switch.schreibtisch', service: 'turn_off' }, { type: 'notify', title: 'Drucker ausgeschaltet', body: '{body}' }] },
+  { id: 'r2', name: 'Wandtablet nachts', enabled: true, trigger: { type: 'time', at: '23:00', days: [] }, conditions: [], actions: [{ type: 'wall', wall: 'dim' }] },
+]
+let backupCfg: Any = { target: { type: 'webdav', path: 'aspectra-backup', url: 'https://cloud.example.de/remote.php/dav/files/demo', bucket: '', user: 'demo', secret: '••••', vendor: 'nextcloud' }, schedule: { enabled: true, at: '03:00', days: [] }, keep: { daily: 7, weekly: 4, monthly: 6 }, apps: [], stopApps: true, autoCheck: true, keySaved: true }
+const calSources: Any[] = [{ id: 'fam1', name: 'Familie', kind: 'calendar', url: 'https://cloud.example.de/••••', color: '#4e9bd6' }, { id: 'muell', name: 'Abfallkalender', kind: 'waste', url: 'https://abfall.example.de/••••' }]
+let monitors: Any[] = [{ id: 'nc01', name: 'Nextcloud', target: 'https://cloud.example.de', insecure: false }, { id: 'ha01', name: 'Home Assistant', target: 'http://192.168.1.30:8123', insecure: false }, { id: 'rt01', name: 'Router', target: 'tcp://192.168.1.1:80', insecure: false }]
+let lists: Any[] = [
+  { id: 'einkauf', name: 'Einkaufsliste', kind: 'shopping', items: [{ id: 'i1', text: 'Milch', done: false, by: 'Robin' }, { id: 'i2', text: 'Brot', done: false, by: 'Anna' }, { id: 'i3', text: 'Kaffeebohnen', done: true }], updated: 0 },
+  { id: 'notizen', name: 'Notizen', kind: 'notes', note: 'WLAN für Gäste: aspectra-gast\nPasswort: steht am Kühlschrank', items: [], updated: 0 },
+]
+let guests: Any[] = [{ id: 'g1', name: 'Babysitter Lena', scope: { kind: 'wall', board: 'demo' }, expires: now() + 6 * 3600, created: now() - 3600, createdBy: 'robin', lastUsed: now() - 600 }]
+const files: Record<string, Any[]> = {
+  '/': [{ name: 'Dokumente', path: '/Dokumente', dir: true, size: 18e6, modified: now() - 86400 * 3, preview: false }, { name: 'Fotos', path: '/Fotos', dir: true, size: 2.1e9, modified: now() - 7200, preview: false },
+    { name: 'Rezepte.pdf', path: '/Rezepte.pdf', dir: false, size: 820e3, modified: now() - 86400 * 20, type: 'application/pdf', preview: false }, { name: 'Urlaub 2026.jpg', path: '/Urlaub 2026.jpg', dir: false, size: 3.4e6, modified: now() - 86400 * 40, type: 'image/jpeg', preview: false }],
+  '/Dokumente': [{ name: 'Mietvertrag.pdf', path: '/Dokumente/Mietvertrag.pdf', dir: false, size: 1.2e6, modified: now() - 86400 * 200, type: 'application/pdf', preview: false }],
+  '/Fotos': [],
+}
+function boardRoute(method: string, p: string, qs: URLSearchParams, body: Any): unknown {
+  const is = (meth: string, re: RegExp) => method === meth && re.test(p)
+  if (is('GET', /^\/notify$/)) return notifyCfg
+  if (is('PUT', /^\/notify$/)) return (notifyCfg = body)
+  if (is('POST', /^\/notify\/test\//)) return { ok: true }
+  if (is('GET', /^\/automations$/)) return { rules, runs: { r1: { at: now() - 3 * 3600, result: 'ok' } } }
+  if (is('PUT', /^\/automations$/)) { rules = body as unknown as Any[]; return { rules, runs: {} } }
+  if (is('POST', /^\/automations\/[^/]+\/run$/)) return { ok: true }
+  if (is('GET', /^\/backup$/)) return { config: backupCfg, state: { lastRun: now() - 9 * 3600, lastOk: now() - 9 * 3600, lastError: '', lastAdded: 184e6, lastTotal: 41e9, lastCheck: now() - 3 * 86400, checkOk: true, checkError: '' }, installed: true, managed: true }
+  if (is('PUT', /^\/backup$/)) return (backupCfg = body)
+  if (is('POST', /^\/backup\/key$/)) return { key: 'demo-Schluessel-nur-in-der-Vorschau-0123456789' }
+  if (is('GET', /^\/backup\/snapshots$/)) return { snapshots: [0, 1, 2].map((i) => ({ id: `ab${i}cdef0123456789`, short_id: `ab${i}cdef0`, time: dDay(-i, 3), apps: ['immich', 'nextcloud'] })) }
+  if (is('POST', /^\/backup\/(run|check|restore)$/)) return runJob(p.endsWith('run') ? 'backup' : p.endsWith('check') ? 'backup-check' : 'backup-restore', 'backup', {}, () => {})
+  if (is('GET', /^\/calendar\/sources$/)) return { sources: calSources }
+  if (is('PUT', /^\/calendar\/sources$/)) return { sources: body }
+  if (is('GET', /^\/calendar\/events$/)) {
+    const ev: Any[] = [
+      { source: 'Familie', title: 'Elternabend', start: dDay(0, 19), end: dDay(0, 20, 30), allDay: false, color: '#4e9bd6' },
+      { source: 'Familie', title: 'Zahnarzt Mia', start: dDay(1, 10, 15), end: dDay(1, 11), allDay: false, color: '#4e9bd6' },
+      { source: 'Familie', title: 'Oma kommt', start: dDay(3), end: dDay(4), allDay: true, color: '#b5a9eb' },
+      { source: 'Abfallkalender', title: 'Biotonne', start: dDay(1), end: dDay(2), allDay: true, waste: 'bio' },
+      { source: 'Abfallkalender', title: 'Gelber Sack', start: dDay(4), end: dDay(5), allDay: true, waste: 'gelb' },
+      { source: 'Abfallkalender', title: 'Restmüll', start: dDay(8), end: dDay(9), allDay: true, waste: 'rest' },
+      { source: 'Abfallkalender', title: 'Altpapier', start: dDay(11), end: dDay(12), allDay: true, waste: 'papier' },
+    ]
+    const kind = qs.get('kind')
+    return { events: ev.filter((e) => !kind || (kind === 'waste') === !!e.waste), problems: [], sources: 2 }
+  }
+  if (is('GET', /^\/lists$/)) return { lists }
+  const lm = p.match(/^\/lists\/([^/]+)(?:\/(items|clear))?(?:\/([^/]+))?$/)
+  if (lm) {
+    const l = lists.find((x) => x.id === lm[1])
+    if (!l) throw new DemoError('Liste nicht gefunden')
+    if (method === 'POST' && lm[2] === 'items') l.items.push({ id: Math.random().toString(36).slice(2), text: body.text, done: false, by: 'Robin' })
+    if (method === 'PATCH' && lm[2] === 'items') l.items = l.items.map((i: Any) => (i.id === lm[3] ? { ...i, ...body } : i))
+    if (method === 'DELETE' && lm[2] === 'items') l.items = l.items.filter((i: Any) => i.id !== lm[3])
+    if (method === 'POST' && lm[2] === 'clear') l.items = l.items.filter((i: Any) => !i.done)
+    if (method === 'PATCH' && !lm[2]) Object.assign(l, body)
+    window.dispatchEvent(new CustomEvent('aspectra-lists', { detail: { list: { ...l }, deleted: false } }))
+    return l
+  }
+  if (is('POST', /^\/lists$/)) { const l = { id: Math.random().toString(36).slice(2), name: body.name, kind: body.kind, items: [], note: '' }; lists = [...lists, l]; return l }
+  if (is('GET', /^\/uptime\/monitors$/)) return { monitors }
+  if (is('PUT', /^\/uptime\/monitors$/)) return { monitors: (monitors = body as unknown as Any[]) }
+  if (is('GET', /^\/uptime$/)) return { monitors: monitors.map((x, i) => ({ id: x.id, name: x.name, checked: true, up: i !== 2, latency: 12 + i * 9, uptime: i === 2 ? 97.4 : 100, error: i === 2 ? 'keine Verbindung' : '', bars: Array.from({ length: 48 }, (_, k) => (i === 2 && k > 44 ? 0 : 1)) })) }
+  if (is('GET', /^\/home\/energy$/)) return { series: qs.getAll('entity').map((e, j) => ({ entity: e, name: ['Fernseher', 'Schreibtisch'][j] ?? e, days: Array.from({ length: 31 }, (_, k) => ({ date: dDay(k - 30).slice(0, 10), kwh: +(0.6 + j * 0.4 + 0.5 * Math.abs(Math.sin(k * 1.7 + j))).toFixed(2) })) })) }
+  if (is('GET', /^\/files\/status$/)) return { connected: true, config: { kind: 'nextcloud', url: 'https://cloud.example.de', user: 'demo' }, quota: { used: 23.4e9, free: 976e9 } }
+  if (is('GET', /^\/files\/list$/)) return { entries: files[qs.get('path') || '/'] ?? [] }
+  if (is('POST', /^\/files\/share$/)) return { url: 'https://cloud.example.de/s/Demo123' }
+  if (p.startsWith('/files/')) return { ok: true }
+  if (is('GET', /^\/auth\/security$/)) return { totp: false, recoveryLeft: 0, passkeys: [{ id: 'pk1', name: 'iPhone', created: now() - 86400 * 9, lastUsed: now() - 3600 }] }
+  if (is('POST', /^\/auth\/totp\/setup$/)) throw new DemoError('In der Vorschau nicht verfügbar')
+  if (is('GET', /^\/guests$/)) return { guests }
+  if (is('POST', /^\/guests$/)) { const g = { id: 'g' + Math.random().toString(36).slice(2, 6), name: body.name, scope: { kind: body.kind, board: body.board, devices: body.devices }, expires: now() + body.hours * 3600, created: now(), createdBy: 'robin', lastUsed: 0 }; guests = [g, ...guests]; return { guest: g, link: `https://aspectra.local/guest/demo-token-0123456789abcdef`, qr: '' } }
+  if (is('DELETE', /^\/guests\//)) { guests = guests.filter((g) => !p.endsWith(g.id)); return {} }
+  return undefined
+}
+
 function route(method: string, path: string, body: Any): unknown {
+  {
+    const [bp, bq = ''] = path.split('?')
+    const r = boardRoute(method, bp, new URLSearchParams(bq), body)
+    if (r !== undefined) return r
+  }
   if (path.startsWith('/home/')) { const r = homeRoute(method, path, body); if (r !== undefined) return r }
   {
     const sm = path.match(/^\/desktop\/servers\/([a-z0-9]+)\/stats$/)
@@ -437,7 +521,7 @@ function route(method: string, path: string, body: Any): unknown {
   if (is('PUT', /^\/profile\/home$/)) return (homeBoard = body)
   if (is('GET', /^\/profile\/wall$/)) return wallBoards
   if (is('PUT', /^\/profile\/wall$/)) return (wallBoards = body as unknown as Any[])
-  if (is('GET', /^\/access\/me$/)) return { apps: { photos: true, printing: true, smarthome: true }, photosMode: accessRules.photosMode }
+  if (is('GET', /^\/access\/me$/)) return { apps: { photos: true, printing: true, smarthome: true, files: true }, photosMode: accessRules.photosMode }
   if (is('GET', /^\/access$/)) return accessRules
   if (is('PUT', /^\/access$/)) return (accessRules = body)
   if (is('GET', /^\/remote$/)) return remoteState

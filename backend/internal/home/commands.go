@@ -205,3 +205,55 @@ func (s *Service) Camera(w http.ResponseWriter, r *http.Request, entityID string
 		}
 	}
 }
+
+// SnapshotFor returns a camera picture from the same added device as a sensor (motion notification), or nil.
+func (s *Service) SnapshotFor(ctx context.Context, sensor string) []byte {
+	s.mu.Lock()
+	d, _, ok := s.addedEntity(sensor)
+	s.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	cam := ""
+	for _, e := range d.Entities {
+		if e.Domain == "camera" {
+			cam = e.ID
+		}
+	}
+	if cam == "" {
+		return nil
+	}
+	c := s.config()
+	req, err := http.NewRequestWithContext(ctx, "GET", c.URL+"/api/camera_proxy/"+url.PathEscape(cam), nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := s.hc.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "image/") {
+		return nil
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return b
+}
+
+// DeviceName of the added device an entity belongs to ("" when none).
+func (s *Service) DeviceName(entity string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d, _, ok := s.addedEntity(entity); ok {
+		return d.Name
+	}
+	return ""
+}
+
+// StateOf returns an entity's current state ("" when unknown).
+func (s *Service) StateOf(entity string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.states[entity].State
+}

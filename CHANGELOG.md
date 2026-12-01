@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.10.0 – 2026-12-01
+
+### Deutsch
+- **Benachrichtigungen aufs Handy:** ntfy, Gotify, E-Mail oder Webhook (signiert). Meldet fehlgeschlagene Updates, abgestürzte Container, vollen Speicher (über 90 %), fertige Drucke, nicht erreichbare Docker-Hosts und Dienste, Backups – und Bewegung an gewählten Meldern mit Kamerabild. Ruhezeit, in der nur Fehler durchkommen; gleiche Meldungen höchstens alle 10 Minuten.
+- **Automationen „Wenn … dann …“:** Auslöser Uhrzeit, Ereignis oder Gerätezustand; Bedingungen; Aktionen Gerät schalten, Benachrichtigung, Container starten/stoppen, Wandtablets abdunkeln/wecken, warten. Vorlagen, z. B. „Drucker ausschalten, wenn der Druck fertig und abgekühlt ist“. Läuft auf dem Server, jede Ausführung im Audit-Log.
+- **Sicherungen mit einem Klick (restic):** Datenbank, Einstellungen und App-Daten verschlüsselt und dedupliziert auf USB-Platte/NAS, WebDAV/Nextcloud, S3 oder einen restic-REST-Server. Zeitplan, Aufbewahrung, wöchentlicher Wiederherstellungstest, einzelne App aus einem Snapshot zurückholen.
+- **Wandtablet:** neue Widgets
+  - **Kalender** (iCal von Nextcloud, Google und anderen, mit Wiederholungen),
+  - **Müllabfuhr** („Morgen: Bio“ mit Tonnenfarbe),
+  - **Einkaufsliste und Notizen**, geteilt und live auf allen Geräten,
+  - **Energie** pro Tag und Monat mit Kosten,
+  - **Erreichbarkeit** deiner Dienste mit 24-Stunden-Verlauf,
+  - **Nova** mit Begrüßung, Müll- und Terminhinweis; Nova auch in leeren Ansichten.
+  - Automationen können alle Wandtablets abdunkeln und wecken.
+- **Dateien-App mit Nextcloud:** jeder Benutzer verbindet seine eigene Nextcloud (Anmeldung über Nextcloud, ohne Passwort abzutippen) oder einen WebDAV-Speicher. Durchsuchen, Vorschau, Hoch- und Herunterladen, Ordner, Umbenennen, Löschen in den Papierkorb, Links teilen.
+- **Sicherheit und Zugang:**
+  - **Bestätigung in zwei Schritten** mit Authenticator-App und Wiederherstellungscodes; Admins können sie für andere zurücksetzen.
+  - **Passkeys:** Anmeldung mit Face ID, Fingerabdruck oder Sicherheitsschlüssel (über HTTPS).
+  - **Gastzugang:** Link mit QR-Code für Babysitter und Besuch, nur Wandtablet-Ansicht oder ausgewählte Geräte, mit Ablaufzeit, jederzeit beendbar.
+  - **Let's Encrypt über DNS-01** (Cloudflare, Hetzner, deSEC, DuckDNS): gültige Zertifikate ohne Portfreigabe, auch Wildcard.
+- restic und rclone sind im System enthalten; ältere Installationen bekommen sie mit einem Klick unter *Sicherungen*.
+
+### English
+- **Notifications to your phone:** ntfy, Gotify, e-mail or a (signed) webhook. Reports failed updates, crashed containers, a full disk (over 90 %), finished prints, unreachable Docker hosts and services, backups – and motion at chosen sensors with the camera picture. Quiet hours let only errors through; the same message at most every 10 minutes.
+- **"If … then …" automations:** triggers time, event or device state; conditions; actions switch a device, notify, start/stop containers, dim/wake wall tablets, wait. Templates such as "switch the printer off when the print is done and cooled down". Runs on the server, every run in the audit log.
+- **One-click backups (restic):** database, settings and app data encrypted and deduplicated to a USB disk/NAS, WebDAV/Nextcloud, S3 or a restic REST server. Schedule, retention, weekly restore test, restore a single app from a snapshot.
+- **Wall tablet:** new widgets
+  - **calendar** (iCal from Nextcloud, Google and others, with recurrences),
+  - **waste collection** ("Tomorrow: organic" with the bin colour),
+  - **shopping list and notes**, shared and live on every device,
+  - **energy** per day and month with cost,
+  - **uptime** of your services with a 24-hour history,
+  - **Nova** with a greeting and bin and appointment hints; Nova also in empty views.
+  - Automations can dim and wake all wall tablets.
+- **Files app with Nextcloud:** every user connects their own Nextcloud (sign-in through Nextcloud, no password to type) or a WebDAV storage. Browse, preview, upload and download, folders, rename, delete to the trash bin, share links.
+- **Security and access:**
+  - **Two-step verification** with an authenticator app and recovery codes; admins can reset it for others.
+  - **Passkeys:** sign in with Face ID, fingerprint or a security key (over HTTPS).
+  - **Guest access:** a link with QR code for babysitters and visitors, only a wall tablet view or chosen devices, with expiry, can be ended any time.
+  - **Let's Encrypt over DNS-01** (Cloudflare, Hetzner, deSEC, DuckDNS): valid certificates without port forwarding, also wildcard.
+- restic and rclone are part of the system; older installations get them with one click under *Backups*.
+
 ## 0.9.0 – 2026-11-30
 
 ### Deutsch

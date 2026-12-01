@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -39,6 +40,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ *auth.Session) 
 		return err
 	}
 	u, err := s.Auth.Login(w, r, in.Username, in.Password)
+	var need *auth.NeedSecondFactor
+	if errors.As(err, &need) {
+		return ok(w, map[string]string{"need": "totp", "token": need.Token})
+	}
 	if err != nil {
 		s.Audit.Record(in.Username, "auth.login", r.RemoteAddr, err, "")
 		code := http.StatusUnauthorized
@@ -52,12 +57,19 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ *auth.Session) 
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	if sess.Guest != nil {
+		s.Auth.GuestLogout(w, sess)
+		return ok(w, map[string]bool{"ok": true})
+	}
 	s.Auth.Logout(w, sess)
 	s.Audit.Record(user(sess), "auth.logout", "", nil, "")
 	return ok(w, map[string]bool{"ok": true})
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	if sess.Guest != nil {
+		return ok(w, map[string]any{"id": 0, "username": sess.User.Username, "displayName": sess.User.DisplayName, "role": "guest", "guest": sess.Guest})
+	}
 	return ok(w, sess.User)
 }
 

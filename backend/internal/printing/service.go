@@ -31,6 +31,10 @@ type Service struct {
 	cloud    *cloudClient
 	start    starter
 	found    *discovery
+	events   *printEvents
+
+	// OnEvent receives print events (finished, failed, cooled) for notifications and automations.
+	OnEvent EventFunc
 
 	mu       sync.Mutex
 	pubAt    map[int64]time.Time
@@ -95,6 +99,8 @@ func New(o Options) (*Service, error) {
 	s.Printers.OnReport(s.recordErrors)
 	s.Printers.OnReport(s.autoOff.observe)
 	s.Printers.OnReport(func(_ int64, sn Snapshot) { s.spools.followTrays(sn.Trays) })
+	s.events = &printEvents{s: s, last: map[int64]string{}, cooling: map[int64]bool{}}
+	s.Printers.OnReport(s.events.observe)
 	s.Printers.OnReport(s.publish)
 	return s, nil
 }

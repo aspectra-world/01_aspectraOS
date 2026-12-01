@@ -10,6 +10,7 @@ import { ServerCard, ServerStats } from '../../components/ServerStats'
 import { PrinterWidget } from './PrinterWidget'
 import { WeatherWidget } from './WeatherWidget'
 import { MusicWidget } from './MusicWidget'
+import { CalendarWidget, EnergyWidget, ListWidget, NovaWidget, UptimeWidget, WasteWidget } from './BoardWidgets'
 import { HomeBoard } from '../../components/HomeBoard'
 import { cx, Spinner, StatusDot } from '../../components/ui'
 import { useLive } from '../../lib/live'
@@ -17,13 +18,19 @@ import { call, cameraSrc, type Device, type Overview, useHomePins } from '../hom
 import { DeviceSheet, DeviceTile } from '../home/Tiles'
 
 export type Widget = { id: string; type: WidgetType; w: number; h: number; cfg: Record<string, string> }
-export type WidgetType = 'weather' | 'music' | 'clock' | 'greeting' | 'device' | 'room' | 'scene' | 'camera' | 'server' | 'servers' | 'pinned' | 'containers' | 'apps' | 'printing' | 'text'
+export type WidgetType = 'weather' | 'music' | 'calendar' | 'waste' | 'list' | 'energy' | 'uptime' | 'nova' | 'clock' | 'greeting' | 'device' | 'room' | 'scene' | 'camera' | 'server' | 'servers' | 'pinned' | 'containers' | 'apps' | 'printing' | 'text'
 export type Board = { id: string; name: string; dim: number; format?: string; widgets: Widget[] }
 
 export const WIDGETS: { type: WidgetType; label: string; hint: string; w: number; h: number; admin?: boolean }[] = [
   { type: 'clock', label: 'Uhr', hint: 'Uhrzeit und Datum', w: 2, h: 1 },
   { type: 'weather', label: 'Wetter', hint: 'Jetzt, die nächsten Stunden und Tage (Open-Meteo)', w: 2, h: 1 },
   { type: 'music', label: 'Musik', hint: 'Navidrome hier abspielen oder Spotify steuern', w: 2, h: 1 },
+  { type: 'calendar', label: 'Kalender', hint: 'Termine der nächsten Tage (Nextcloud, Google, iCal)', w: 2, h: 2 },
+  { type: 'waste', label: 'Müllabfuhr', hint: 'Welche Tonne als Nächstes abgeholt wird', w: 2, h: 1 },
+  { type: 'list', label: 'Einkaufsliste / Notiz', hint: 'Geteilte Liste oder Notiz für alle', w: 2, h: 2 },
+  { type: 'energy', label: 'Energie', hint: 'Verbrauch pro Tag und Monat mit Kosten', w: 2, h: 1 },
+  { type: 'uptime', label: 'Erreichbarkeit', hint: 'Sind alle Dienste erreichbar? Letzte 24 Stunden', w: 2, h: 1 },
+  { type: 'nova', label: 'Nova', hint: 'Begrüßung, Hinweise zu Müll und Terminen, Tipps', w: 2, h: 1 },
   { type: 'greeting', label: 'Begrüßung', hint: 'Guten Morgen … mit Namen', w: 2, h: 1 },
   { type: 'device', label: 'Gerät', hint: 'Lampe, Steckdose, Thermostat … aus aspectra Home', w: 1, h: 1 },
   { type: 'room', label: 'Raum', hint: 'Alle Geräte eines Raums', w: 2, h: 2 },
@@ -47,6 +54,12 @@ export const bare = (w: Widget) => (w.cfg.bg ? w.cfg.bg === 'none' : BARE.has(w.
 export function WidgetBody({ w, ctx }: { w: Widget; ctx: Ctx }) {
   switch (w.type) {
     case 'weather': return <WeatherWidget lat={w.cfg.lat} lon={w.cfg.lon} place={w.cfg.place} wide={w.w >= 2} tall={w.h >= 2} />
+    case 'calendar': return <CalendarWidget days={Number(w.cfg.days) || 7} compact={w.h < 2} />
+    case 'waste': return <WasteWidget wide={w.w >= 3 || (w.w >= 2 && w.h < 2)} />
+    case 'list': return <ListWidget id={w.cfg.list} editing={ctx.editing} />
+    case 'energy': return <EnergyWidget entities={w.cfg.entities} price={w.cfg.price} tall={w.h >= 2} />
+    case 'uptime': return <UptimeWidget bars={w.cfg.bars !== '0'} />
+    case 'nova': return <NovaWidget name={ctx.user.displayName.split(' ')[0]} wide={w.w >= 2} />
     case 'music': return <MusicWidget source={w.cfg.source} big={w.w >= 2 && w.h >= 2} />
     case 'clock': return <ClockW big={w.h > 1 || w.w > 2} greet={w.cfg.greeting === '1' ? ctx.user.displayName.split(' ')[0] : ''} />
     case 'greeting': return <div className="flex h-full flex-col justify-center px-5"><div className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting()}, {ctx.user.displayName.split(' ')[0]}</div><div className="mt-1 text-sm text-muted">{new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
@@ -87,7 +100,7 @@ function DeviceW({ id, ctx }: { id?: string; ctx: Ctx }) {
   const d = deviceOf(ctx, id)
   if (!ctx.home) return <div className="grid h-full place-items-center"><Spinner /></div>
   if (!d) return <Missing text={id ? 'Gerät nicht (mehr) in aspectra Home' : 'Gerät wählen'} />
-  return <div className="h-full [&>div]:h-full [&>div]:min-h-0"><DeviceTile d={d} admin={ctx.user.role === 'admin' && !ctx.editing} compact onOpen={() => !ctx.editing && ctx.openDevice(d.id)} /></div>
+  return <div className="h-full [&>div]:h-full [&>div]:min-h-0"><DeviceTile d={d} admin={ctx.user.role !== 'user' && !ctx.editing} compact onOpen={() => !ctx.editing && ctx.openDevice(d.id)} /></div>
 }
 
 function RoomW({ area, ctx }: { area?: string; ctx: Ctx }) {
@@ -99,7 +112,7 @@ function RoomW({ area, ctx }: { area?: string; ctx: Ctx }) {
     <div className="flex h-full flex-col p-3">
       <div className="mb-2 px-1 text-sm font-semibold">{name ?? 'Ohne Raum'}</div>
       <div className="scroll-thin grid min-h-0 flex-1 auto-rows-[104px] grid-cols-2 gap-2 overflow-y-auto">
-        {ds.map((d) => <DeviceTile key={d.id} d={d} admin={ctx.user.role === 'admin' && !ctx.editing} compact onOpen={() => !ctx.editing && ctx.openDevice(d.id)} />)}
+        {ds.map((d) => <DeviceTile key={d.id} d={d} admin={ctx.user.role !== 'user' && !ctx.editing} compact onOpen={() => !ctx.editing && ctx.openDevice(d.id)} />)}
       </div>
     </div>
   )
@@ -111,7 +124,7 @@ function SceneW({ id, ctx, label }: { id?: string; ctx: Ctx; label?: string }) {
   if (!ctx.home) return <div className="grid h-full place-items-center"><Spinner /></div>
   if (!d) return <Missing text="Szene oder Skript wählen" />
   const e = d.entities[0]
-  const can = ctx.user.role === 'admin' && !ctx.editing
+  const can = ctx.user.role !== 'user' && !ctx.editing // admins and guests (only their devices reach them)
   return (
     <button disabled={!can} onClick={async () => { if (await call(e, 'turn_on', undefined, d)) { setDone(true); setTimeout(() => setDone(false), 1500) } }}
       className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-[inherit] transition active:scale-[0.97] disabled:cursor-default">

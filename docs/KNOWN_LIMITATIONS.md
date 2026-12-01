@@ -82,3 +82,13 @@
 **Sonstiges**
 - Backups: Es gibt Konfigurations-/Datensicherungen im Rahmen von App-Updates, aber noch keine zeitgesteuerten Backups auf externe Ziele.
 - Benutzerrollen: Administrator und Benutzer; keine feineren Rechte pro App.
+
+**0.10: Benachrichtigungen, Sicherungen, Dateien, Sicherheit**
+- Sicherungen: eine Ziel-Konfiguration; keine Sicherung einzelner Docker-Volumes außerhalb der App-Ordner (z. B. Container ohne App-Store-App). Die Wiederherstellung des ganzen Systems geht über die Konsole (docs/BACKUP.md).
+- Wiederherstellungstest prüft 5 % der Daten und die Datenbank, nicht jede App einzeln.
+- Uptime-Verlauf liegt nur im Speicher (nach Neustart leer).
+- Kalender: Wiederholungen mit BYSETPOS, BYWEEKNO, BYYEARDAY und stündliche Regeln werden nicht aufgelöst (nur der erste Termin). Kalender sind nicht pro Benutzer, sondern für alle.
+- Energie-Widget: Daten aus dem Home-Assistant-Verlauf (Standard 10 Tage Aufbewahrung im Recorder) – ältere Tage zeigen 0.
+- Gäste bekommen keine Live-Verbindung; Gerätezustände werden alle 5 Sekunden neu geladen.
+- Passkeys brauchen HTTPS mit einem Namen; ein Wechsel des Namens (z. B. von `aspectra.local` auf die eigene Domain) erfordert neue Passkeys.
+- DNS-01: nur Cloudflare, Hetzner DNS, deSEC und DuckDNS.

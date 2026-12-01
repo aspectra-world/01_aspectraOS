@@ -7,6 +7,8 @@ import { Button, cx, ErrorNote, Input, Modal } from '../../components/ui'
 import { useMedia } from '../../components/Dock'
 import { WeatherSettings } from './WeatherWidget'
 import { MusicSettings } from './MusicWidget'
+import { EnergyPick, ListPick } from './BoardWidgets'
+import { navigate } from '../../lib/router'
 import { bare, type Ctx, type Widget, type WidgetType, WIDGETS } from './Widgets'
 
 export const rid = () => Math.random().toString(36).slice(2, 10)
@@ -100,6 +102,14 @@ export function WidgetSettingsForm({ w, ctx, onChange }: { w: Widget; ctx: Ctx; 
         {w.type === 'clock' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.greeting === '1'} onChange={(e) => set('greeting', e.target.checked ? '1' : '')} />Begrüßung darunter („Guten Abend, …“)</label>}
         {w.type === 'printing' && <PrinterSettings w={w} set={set} />}
         {w.type === 'weather' && <WeatherSettings place={w.cfg.place} onPick={(p) => onChange({ ...w.cfg, place: p.name, lat: String(p.lat), lon: String(p.lon) })} />}
+        {w.type === 'calendar' && <label className="block"><span className="mb-1.5 block text-[13px] font-medium text-muted">Zeitraum</span>
+          <select value={w.cfg.days ?? '7'} onChange={(e) => set('days', e.target.value)} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]">
+            {[['1', 'Heute'], ['3', '3 Tage'], ['7', 'Eine Woche'], ['14', 'Zwei Wochen'], ['31', 'Einen Monat']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select></label>}
+        {(w.type === 'calendar' || w.type === 'waste' || w.type === 'uptime') && ctx.user.role === 'admin' && <p className="text-sm text-muted">{w.type === 'uptime' ? 'Dienste' : 'Kalender'} verwaltest du unter <button onClick={() => navigate('/settings/board')} className="text-[var(--color-accent)]">Einstellungen → Kalender & Dienste</button>.</p>}
+        {w.type === 'uptime' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.bars !== '0'} onChange={(e) => set('bars', e.target.checked ? '' : '0')} />Verlauf der letzten 24 Stunden</label>}
+        {w.type === 'list' && <ListPick value={w.cfg.list} onChange={(v) => set('list', v)} />}
+        {w.type === 'energy' && <EnergyPick entities={w.cfg.entities} price={w.cfg.price} onChange={set} />}
         {w.type === 'music' && <MusicSettings source={w.cfg.source} onSource={(v) => set('source', v)} />}
         {w.type === 'apps' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.big === '1'} onChange={(e) => set('big', e.target.checked ? '1' : '')} />Große Symbole</label>}
         {['servers', 'pinned', 'containers'].includes(w.type) && <p className="text-sm text-muted">Was hier erscheint, wählst du im Bearbeiten-Modus direkt im Widget („Server wählen“, „Hinzufügen“) oder in aspectra Home mit „Auf den Homescreen“.</p>}

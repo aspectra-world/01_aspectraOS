@@ -5,9 +5,9 @@ import { get, put } from '../lib/api'
 import { toast } from '../lib/live'
 import { Badge, Button, ErrorNote, Field, Input, Section, Spinner, Tabs, Toggle } from '../components/ui'
 
-type Mode = 'off' | 'local' | 'acme' | 'custom'
+type Mode = 'off' | 'local' | 'acme' | 'dns' | 'custom'
 type Status = {
-  mode: Mode; domain?: string; email?: string; names?: string[]; redirect: boolean; httpsPort: number; listening: boolean; error?: string
+  mode: Mode; domain?: string; email?: string; names?: string[]; provider?: string; dnsToken?: string; wildcard?: boolean; obtaining?: boolean; redirect: boolean; httpsPort: number; listening: boolean; error?: string
   cert?: { subject: string; issuer: string; names: string[]; notAfter: string }
 }
 
@@ -17,12 +17,16 @@ export function HttpsSettings() {
   const [domain, setDomain] = useState('')
   const [email, setEmail] = useState('')
   const [names, setNames] = useState('')
+  const [provider, setProvider] = useState('cloudflare')
+  const [dnsToken, setDnsToken] = useState('')
+  const [wildcard, setWildcard] = useState(true)
   const [cert, setCert] = useState('')
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const load = () => get<Status>('/tls').then((s) => { setSt(s); setMode(s.mode); setDomain(s.domain ?? ''); setEmail(s.email ?? ''); setNames((s.names ?? []).join(', ')) }).catch((e) => setErr(e.message))
+  const load = () => get<Status>('/tls').then((s) => { setSt(s); setMode(s.mode); setDomain(s.domain ?? ''); setEmail(s.email ?? ''); setNames((s.names ?? []).join(', ')); if (s.provider) setProvider(s.provider); setDnsToken(s.dnsToken ?? ''); setWildcard(s.mode === 'dns' ? !!s.wildcard : true) }).catch((e) => setErr(e.message))
   useEffect(() => { load() }, [])
+  useEffect(() => { if (!st?.obtaining) return; const t = setTimeout(load, 5000); return () => clearTimeout(t) }, [st]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!st) return err ? <ErrorNote>{err}</ErrorNote> : <Spinner />
   const port = st.httpsPort === 443 ? '' : `:${st.httpsPort}`
   const httpsURL = `https://${location.hostname}${port}/`
@@ -30,7 +34,7 @@ export function HttpsSettings() {
     setBusy(true); setErr('')
     try {
       if (mode === 'custom' && cert && key) await put('/tls/custom', { cert, key })
-      const s = await put<Status>('/tls', { mode, domain, email, redirect, names: names.split(/[\s,]+/).filter(Boolean) })
+      const s = await put<Status>('/tls', { mode, domain, email, redirect, names: names.split(/[\s,]+/).filter(Boolean), provider, dnsToken, wildcard })
       setSt(s); setCert(''); setKey('')
       toast('success', 'HTTPS', mode === 'off' ? 'Ausgeschaltet' : 'Zertifikat ist eingerichtet')
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
@@ -44,7 +48,7 @@ export function HttpsSettings() {
           {location.protocol === 'https:' ? <span className="text-muted">Du bist gerade über HTTPS verbunden.</span>
             : active && <a className="font-medium text-[var(--color-accent)] underline" href={httpsURL}>Jetzt sicher öffnen: {httpsURL}</a>}
         </div>
-        <Tabs value={mode} onChange={setMode} items={[{ id: 'off', label: 'Aus' }, { id: 'local', label: 'Eigenes Zertifikat (Heimnetz)' }, { id: 'acme', label: "Let's Encrypt" }, { id: 'custom', label: 'Hochladen' }]} />
+        <Tabs value={mode} onChange={setMode} items={[{ id: 'off', label: 'Aus' }, { id: 'local', label: 'Eigenes Zertifikat (Heimnetz)' }, { id: 'acme', label: "Let's Encrypt" }, { id: 'dns', label: "Let's Encrypt über DNS" }, { id: 'custom', label: 'Hochladen' }]} />
         {mode === 'local' && (
           <div className="space-y-2 text-sm text-muted">
             <p>aspectraOS erstellt eine eigene kleine Zertifizierungsstelle und damit ein Zertifikat für den Servernamen, „.local“ und alle IP-Adressen. Es wird automatisch erneuert und bei neuer IP neu ausgestellt.</p>
@@ -74,6 +78,21 @@ export function HttpsSettings() {
             <Input label="E-Mail für Ablauf-Hinweise (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
         )}
+        {mode === 'dns' && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">Gültiges Zertifikat ohne Portfreigabe: aspectraOS beweist über einen DNS-Eintrag, dass dir die Domain gehört. Auch als Wildcard für alle Unteradressen (*.home.example.de). Der API-Token bleibt auf dem Server.</p>
+            <label className="block"><span className="mb-1.5 block text-[13px] font-medium text-muted">DNS-Anbieter</span>
+              <select value={provider} onChange={(e) => setProvider(e.target.value)} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]">
+                <option value="cloudflare">Cloudflare</option><option value="hetzner">Hetzner DNS</option><option value="desec">deSEC</option><option value="duckdns">DuckDNS</option>
+              </select></label>
+            <Input label="Domain" placeholder={provider === 'duckdns' ? 'meinhaus.duckdns.org' : 'home.example.de'} value={domain} onChange={(e) => setDomain(e.target.value)} spellCheck={false} autoComplete="off" />
+            <Input label="API-Token" type="password" value={dnsToken} onChange={(e) => setDnsToken(e.target.value)} autoComplete="new-password"
+              hint={{ cloudflare: 'Cloudflare → Profil → API-Token → „Zone DNS bearbeiten“ für diese Zone', hetzner: 'dns.hetzner.com → API-Tokens', desec: 'desec.io → Token Management', duckdns: 'Der Token oben auf duckdns.org' }[provider]} />
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={wildcard} onChange={(e) => setWildcard(e.target.checked)} />Auch für alle Unteradressen (*.{domain || 'home.example.de'})</label>
+            <Input label="E-Mail für Ablauf-Hinweise (optional)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            {st.obtaining && <p className="flex items-center gap-2 text-sm text-muted"><Spinner className="size-4" />Zertifikat wird geholt – das dauert ein paar Minuten, bis der DNS-Eintrag überall sichtbar ist.</p>}
+          </div>
+        )}
         {mode === 'custom' && (
           <div className="space-y-3">
             <p className="text-sm text-muted">Zertifikat (mit Zwischenzertifikaten) und privaten Schlüssel im PEM-Format einfügen. Der Schlüssel wird nur auf diesem Server gespeichert.</p>
@@ -90,7 +109,7 @@ export function HttpsSettings() {
           </div>
         )}
         <ErrorNote>{err || st.error}</ErrorNote>
-        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={mode === st.mode && mode !== 'acme' && !(mode === 'custom' && cert && key) && !(mode === 'local' && names !== (st.names ?? []).join(', '))} onClick={() => apply()}><Lock className="size-4" />Übernehmen</Button></div>
+        <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={mode === st.mode && mode !== 'acme' && mode !== 'dns' && !(mode === 'custom' && cert && key) && !(mode === 'local' && names !== (st.names ?? []).join(', '))} onClick={() => apply()}><Lock className="size-4" />Übernehmen</Button></div>
         {st.cert && (
           <div className="divide-y divide-[var(--line)] rounded-xl bg-[var(--glass)] px-3">
             <Field label="Zertifikat für">{st.cert.subject}</Field>

@@ -18,6 +18,7 @@ import (
 	"aspectra.local/aspectrad/internal/agent"
 	"aspectra.local/aspectrad/internal/apps"
 	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/events"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/remotes"
@@ -88,6 +89,7 @@ type Service struct {
 	Host    *system.Host
 	Self    *selfupdate.Service
 	Remotes *remotes.Registry
+	Bus     *events.Bus
 	checkMu sync.Mutex
 }
 
@@ -365,8 +367,10 @@ func (s *Service) JobFinished(in jobs.Info) {
 	switch in.Status {
 	case "succeeded":
 		s.notify("success", "Update erfolgreich", fmt.Sprintf("%s wurde aktualisiert.", in.Target))
+		s.Bus.Publish(events.Event{Kind: events.UpdateSucceeded, Level: "success", Key: in.Target, Title: "Update erfolgreich: " + in.Target, Body: fmt.Sprintf("%s wurde aktualisiert.", in.Target)})
 	case "failed", "rolled_back", "interrupted":
 		s.notify("error", "Update fehlgeschlagen", fmt.Sprintf("%s: %s", in.Target, in.Error))
+		s.Bus.Publish(events.Event{Kind: events.UpdateFailed, Level: "error", Key: in.Target, Title: "Update fehlgeschlagen: " + in.Target, Body: in.Error})
 	}
 }
 

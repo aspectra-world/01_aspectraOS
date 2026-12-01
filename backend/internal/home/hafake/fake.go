@@ -13,6 +13,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -215,6 +216,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		changed := s.applyService(parts[0], parts[1], data)
 		writeJSON(w, changed)
+	case strings.HasPrefix(p, "/api/history/period/") && r.Method == "GET":
+		s.history(w, r, strings.TrimPrefix(p, "/api/history/period/"))
 	case strings.HasPrefix(p, "/api/camera_proxy_stream/"):
 		s.mjpeg(w, r, strings.TrimPrefix(p, "/api/camera_proxy_stream/"))
 	case strings.HasPrefix(p, "/api/camera_proxy/"):
@@ -428,4 +431,52 @@ func (s *Server) websocket(w http.ResponseWriter, r *http.Request) {
 			write(map[string]any{"id": int(id), "type": "result", "success": false, "error": map[string]string{"code": "unknown_command", "message": "Unknown command."}})
 		}
 	}
+}
+
+// history answers /api/history/period with hourly readings of energy meters
+// that end at the meter's current value: more in the evening, less at night.
+func (s *Server) history(w http.ResponseWriter, r *http.Request, from string) {
+	start, err1 := time.Parse(time.RFC3339, from)
+	end, err2 := time.Parse(time.RFC3339, r.URL.Query().Get("end_time"))
+	if err1 != nil || err2 != nil || end.Before(start) {
+		http.Error(w, "bad time", http.StatusBadRequest)
+		return
+	}
+	out := [][]map[string]any{}
+	for _, id := range strings.Split(r.URL.Query().Get("filter_entity_id"), ",") {
+		st, ok := s.stateOK(id)
+		if !ok {
+			continue
+		}
+		v, err := strconv.ParseFloat(st.State, 64)
+		if err != nil {
+			continue
+		}
+		h := 0
+		for _, c := range id {
+			h += int(c)
+		}
+		base := 0.02 + float64(h%7)*0.012 // kWh per hour
+		var pts []map[string]any
+		for t := end.Truncate(time.Hour); !t.Before(start); t = t.Add(-time.Hour) {
+			pts = append(pts, map[string]any{"state": strconv.FormatFloat(v, 'f', 3, 64), "last_changed": t.UTC().Format(time.RFC3339)})
+			hr := t.Local().Hour()
+			f := 0.3
+			if hr >= 17 && hr <= 22 {
+				f = 1.6
+			} else if hr >= 7 && hr < 17 {
+				f = 0.8
+			}
+			f *= 1 + 0.25*float64((t.YearDay()*h)%5)/4
+			v -= base * f
+		}
+		for i, j := 0, len(pts)-1; i < j; i, j = i+1, j-1 {
+			pts[i], pts[j] = pts[j], pts[i]
+		}
+		if len(pts) > 0 {
+			pts[0]["entity_id"] = id
+			out = append(out, pts)
+		}
+	}
+	writeJSON(w, out)
 }

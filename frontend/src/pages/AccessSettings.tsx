@@ -1,6 +1,6 @@
 // Settings → Apps & Freigaben: who sees Photos, Printing and aspectra Home,
 // and whether Photos uses one shared Immich or everyone's own account.
-import { Check, HousePlug, Image, Printer } from 'lucide-react'
+import { FolderOpen, Check, HousePlug, Image, Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { get, put, type User } from '../lib/api'
 import { loadAccess } from '../lib/access'
@@ -15,6 +15,7 @@ const APPS = [
   { id: 'photos', label: 'aspectra Photos', icon: Image, tint: 'from-amber-400 to-rose-500' },
   { id: 'printing', label: 'aspectra Printing', icon: Printer, tint: 'from-orange-400 to-orange-600' },
   { id: 'smarthome', label: 'aspectra Home', icon: HousePlug, tint: 'from-teal-400 to-teal-700' },
+  { id: 'files', label: 'Dateien', icon: FolderOpen, tint: 'from-sky-400 to-blue-600' },
 ]
 
 export function AccessSettings() {

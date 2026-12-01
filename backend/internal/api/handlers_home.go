@@ -75,6 +75,9 @@ func (s *Server) homeDisconnect(w http.ResponseWriter, r *http.Request, sess *au
 }
 
 func (s *Server) homeDevices(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	if sess.Guest != nil {
+		return ok(w, s.guestOverview(sess.Guest))
+	}
 	return ok(w, s.Home.Overview(sess.User.IsAdmin()))
 }
 
@@ -110,6 +113,9 @@ func (s *Server) homeCall(w http.ResponseWriter, r *http.Request, sess *auth.Ses
 	if !entityIDRe.MatchString(id) {
 		return bad("ungültige Entität")
 	}
+	if sess.Guest != nil && !s.guestEntity(sess.Guest, id) {
+		return &HTTPError{http.StatusForbidden, "Dieses Gerät ist für den Gastzugang nicht freigegeben"}
+	}
 	var in home.Command
 	if err := decode(r, &in); err != nil {
 		return err
@@ -126,10 +132,13 @@ func (s *Server) homeCall(w http.ResponseWriter, r *http.Request, sess *auth.Ses
 	return ok(w, map[string]bool{"ok": true})
 }
 
-func (s *Server) homeCamera(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+func (s *Server) homeCamera(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
 	id := r.PathValue("entity")
 	if !entityIDRe.MatchString(id) {
 		return bad("ungültige Entität")
+	}
+	if sess.Guest != nil && !s.guestEntity(sess.Guest, id) {
+		return &HTTPError{http.StatusForbidden, "Diese Kamera ist für den Gastzugang nicht freigegeben"}
 	}
 	mode := r.PathValue("mode")
 	if mode != "snapshot" && mode != "stream" {

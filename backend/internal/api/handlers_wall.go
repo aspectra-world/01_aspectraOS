@@ -34,7 +34,7 @@ var (
 	wallIDRe    = regexp.MustCompile(`^[a-z0-9]{1,24}$`)
 	wallCfgKey  = regexp.MustCompile(`^[a-zA-Z]{1,20}$`)
 	wallFormat  = regexp.MustCompile(`^([a-z0-9-]{1,32}|[0-9]{3,4}x[0-9]{3,4})(:portrait)?$`)
-	wallTypes   = map[string]bool{"clock": true, "greeting": true, "device": true, "room": true, "camera": true, "server": true, "containers": true, "apps": true, "printing": true, "text": true, "scene": true, "servers": true, "pinned": true, "weather": true, "music": true}
+	wallTypes   = map[string]bool{"clock": true, "greeting": true, "device": true, "room": true, "camera": true, "server": true, "containers": true, "apps": true, "printing": true, "text": true, "scene": true, "servers": true, "pinned": true, "weather": true, "music": true, "calendar": true, "waste": true, "list": true, "energy": true, "uptime": true, "nova": true}
 	maxWallSize = 64 << 10
 )
 

@@ -205,6 +205,9 @@ func validatePrefs(p uiPrefs) error {
 }
 
 func (s *Server) getPrefs(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	if g := sess.Guest; g != nil {
+		return ok(w, s.loadPrefs(g.Scope.Owner)) // a wall guest sees the owner's look; 0 = defaults
+	}
 	return ok(w, s.loadPrefs(sess.User.ID))
 }
 

@@ -7,7 +7,8 @@ export class ApiError extends Error {
 }
 
 export function csrf(): string {
-  const m = document.cookie.match(/(?:^|; )aspectra_csrf=([^;]+)/)
+  // guest links have their own cookies, so they never touch a family member's session
+  const m = location.pathname.startsWith('/guest') ? document.cookie.match(/(?:^|; )aspectra_gcsrf=([^;]+)/) : document.cookie.match(/(?:^|; )aspectra_csrf=([^;]+)/)
   return m ? decodeURIComponent(m[1]) : ''
 }
 
@@ -20,6 +21,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   const method = opts.method ?? 'GET'
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (method !== 'GET') headers['X-CSRF-Token'] = csrf()
+  if (location.pathname.startsWith('/guest')) headers['X-Aspectra-Guest'] = '1'
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   let res: Response
   try {
@@ -52,11 +54,12 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 export const get = <T,>(p: string, signal?: AbortSignal) => api<T>(p, { signal })
 export const post = <T,>(p: string, body?: unknown) => api<T>(p, { method: 'POST', body })
 export const put = <T,>(p: string, body?: unknown) => api<T>(p, { method: 'PUT', body })
+export const patch = <T,>(p: string, body?: unknown) => api<T>(p, { method: 'PATCH', body })
 export const del = <T,>(p: string, body?: unknown) => api<T>(p, { method: 'DELETE', body })
 
 // ---- types mirrored from the backend ----
 
-export type User = { id: number; username: string; displayName: string; role: 'admin' | 'user'; createdAt: number; avatar: number }
+export type User = { id: number; username: string; displayName: string; role: 'admin' | 'user' | 'guest'; createdAt: number; avatar: number }
 
 export type Stats = {
   ts: number; cpu: number; load: [number, number, number]; memTotal: number; memUsed: number

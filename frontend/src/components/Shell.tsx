@@ -18,6 +18,7 @@ const AppStore = lazy(() => import('../pages/AppStore'))
 const DockerPage = lazy(() => import('../pages/Docker'))
 const UpdatesPage = lazy(() => import('../pages/Updates'))
 const PhotosPage = lazy(() => import('../pages/photos'))
+const FilesPage = lazy(() => import('../pages/files'))
 const PrintingPage = lazy(() => import('../pages/printing'))
 const SmartHomePage = lazy(() => import('../pages/home'))
 const WallPage = lazy(() => import('../pages/wall'))
@@ -38,6 +39,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
     case '/docker': page = user.role === 'admin' ? <DockerPage /> : null; title = 'Docker'; break
     case '/updates': page = user.role === 'admin' ? <UpdatesPage /> : null; title = 'Updates'; break
     case '/photos': page = <PhotosPage {...ctx} />; title = 'aspectra Photos'; break
+    case '/files': page = <FilesPage {...ctx} />; title = 'Dateien'; break
     case '/printing': page = <PrintingPage {...ctx} />; title = 'aspectra Printing'; break
     case '/smarthome': page = <SmartHomePage {...ctx} />; title = 'aspectra Home'; break
     case '/settings': page = <SettingsPage {...ctx} />; title = 'Einstellungen'; break
@@ -111,7 +113,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
                 </div>
               </div>
               {/* full-bleed apps (Photos) manage their own layout and scrolling */}
-              <div className={cx('min-h-0 flex-1', section === '/photos' || section === '/printing' || section === '/smarthome' ? 'flex flex-col pt-3' : 'scroll-thin overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8')}>
+              <div className={cx('min-h-0 flex-1', section === '/photos' || section === '/files' || section === '/printing' || section === '/smarthome' ? 'flex flex-col pt-3' : 'scroll-thin overflow-y-auto px-5 pb-24 pt-4 sm:px-7 sm:pb-8')}>
                 <ErrorBoundary key={section} onClose={() => navigate('/')}>
                   <Suspense fallback={<div className="grid h-40 place-items-center"><Spinner /></div>}>{page}</Suspense>
                 </ErrorBoundary>

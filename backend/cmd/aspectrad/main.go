@@ -12,7 +12,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,11 +22,18 @@ import (
 	"aspectra.local/aspectrad/internal/apps"
 	"aspectra.local/aspectrad/internal/audit"
 	"aspectra.local/aspectrad/internal/auth"
+	"aspectra.local/aspectrad/internal/automation"
+	"aspectra.local/aspectrad/internal/backup"
+	"aspectra.local/aspectrad/internal/calendar"
 	"aspectra.local/aspectrad/internal/docker"
+	"aspectra.local/aspectrad/internal/events"
+	"aspectra.local/aspectrad/internal/files"
 	"aspectra.local/aspectrad/internal/home"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
+	"aspectra.local/aspectrad/internal/lists"
 	"aspectra.local/aspectrad/internal/music"
+	"aspectra.local/aspectrad/internal/notify"
 	"aspectra.local/aspectrad/internal/photos"
 	"aspectra.local/aspectrad/internal/printing"
 	"aspectra.local/aspectrad/internal/remotes"
@@ -33,6 +42,8 @@ import (
 	"aspectra.local/aspectrad/internal/system"
 	"aspectra.local/aspectrad/internal/tlsmgr"
 	"aspectra.local/aspectrad/internal/updates"
+	"aspectra.local/aspectrad/internal/uptime"
+	"aspectra.local/aspectrad/internal/watch"
 	"aspectra.local/aspectrad/internal/weather"
 	"aspectra.local/aspectrad/internal/web"
 )
@@ -100,7 +111,8 @@ func main() {
 		APIBase: env("ASPECTRA_GITHUB_API", "https://api.github.com"), HTTP: &http.Client{Timeout: 10 * time.Minute},
 		Launch: selfupdate.SystemdLaunch}
 	rem := &remotes.Registry{Store: st}
-	up := &updates.Service{Store: st, Apps: am, Docker: dc, Jobs: jm, Hub: h, Host: host, Self: self, Remotes: rem}
+	bus := events.New()
+	up := &updates.Service{Store: st, Apps: am, Docker: dc, Jobs: jm, Hub: h, Host: host, Self: self, Remotes: rem, Bus: bus}
 	jm.OnFinish = up.JobFinished
 	ph := photos.New(st, func() string {
 		if _, ok := am.InstalledApps()["immich"]; ok {
@@ -115,16 +127,64 @@ func main() {
 		os.Exit(1)
 	}
 	hm := home.New(home.Options{Store: st, Hub: h, Log: slog.Default()})
+	nt := notify.New(st, slog.Default())
+	nt.Snapshot = hm.SnapshotFor
+	bus.Subscribe(nt.Handle)
+	// smart home changes: every one for automations, motion of added devices as its own event
+	hm.OnState = func(entity, from, to string, attrs map[string]any, added bool) {
+		bus.Publish(events.Event{Kind: events.HomeState, Key: entity, Data: map[string]string{"from": from, "to": to}})
+		dc, _ := attrs["device_class"].(string)
+		if added && to == "on" && strings.HasPrefix(entity, "binary_sensor.") && (dc == "motion" || dc == "occupancy" || dc == "presence") {
+			name := hm.DeviceName(entity)
+			bus.Publish(events.Event{Kind: events.Motion, Level: "warning", Key: entity, Title: "Bewegung: " + name, Body: name + " hat eine Bewegung erkannt."})
+		}
+	}
+	au := audit.New(st.DB)
+	auto := automation.New(st, slog.Default(), automation.Deps{
+		Home:   hm,
+		Notify: nt.Send,
+		Container: func(ctx context.Context, name, op string) error {
+			return dc.ContainerAction(ctx, name, op)
+		},
+		Wall: func(action string) { h.Publish("wall", map[string]string{"action": action}) },
+		Audit: func(action, target string, err error, detail string) {
+			au.Record("automation", action, target, err, detail)
+		},
+	})
+	bus.Subscribe(auto.Handle)
+	pr.OnEvent = func(kind, level, title, body, key string) {
+		bus.Publish(events.Event{Kind: kind, Level: level, Title: title, Body: body, Key: key})
+	}
+	bk := backup.New(st, slog.Default(), backup.Deps{DB: st.DB, Jobs: jm, Bus: bus, DataDir: dataDir,
+		Apps: func() []string {
+			ids := make([]string, 0)
+			for id := range am.InstalledApps() {
+				ids = append(ids, id)
+			}
+			sort.Strings(ids)
+			return ids
+		},
+		AppDir: am.AppDir, Compose: am.Compose})
+	cal := calendar.New(st)
+	ls := lists.New(st)
+	ls.OnChange = func(l lists.List, deleted bool) { h.Publish("lists", map[string]any{"list": l, "deleted": deleted}) }
+	ut := uptime.New(st, bus)
 	tlsAddr := env("ASPECTRA_TLS_LISTEN", ":443")
 	tm := &tlsmgr.Manager{Store: st, Dir: filepath.Join(dataDir, "tls"), HTTPSPort: portOf(tlsAddr, 443), Hosts: tlsmgr.DefaultHosts, Log: slog.Default()}
 	tm.Init()
-	srv := &api.Server{Printing: pr, Home: hm, TLS: tm, Weather: weather.New(), Music: music.New(st), HTTPPort: portOf(addr, 80), Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: audit.New(st.DB),
+	srv := &api.Server{Printing: pr, Home: hm, TLS: tm, Weather: weather.New(), Music: music.New(st), HTTPPort: portOf(addr, 80), Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: au,
 		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS(),
-		Sources: sources, DataDir: dataDir}
+		Sources: sources, DataDir: dataDir, Notify: nt, Automation: auto, Backup: bk, Calendar: cal, Lists: ls, Uptime: ut, Files: files.New(st)}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	go sampler.Run(2*time.Second, func(s system.Stats) { h.Publish("stats", s) })
+	disk := &watch.Disk{Bus: bus}
+	go sampler.Run(2*time.Second, func(s system.Stats) { h.Publish("stats", s); disk.Sample(s) })
+	go watch.Containers(ctx, dc, bus)
+	auto.Start(ctx)
+	bk.Start(ctx)
+	ut.Start(ctx)
+	go watch.Hosts(ctx, rem, bus)
 	go up.RunScheduler(ctx)
 	go self.Resume(ctx)
 	pr.Start(ctx)

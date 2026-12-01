@@ -18,6 +18,6 @@ export function useAccess(): Access | null {
 }
 
 /** Dock paths of the apps with access rules. */
-export const APP_OF_PATH: Record<string, string> = { '/photos': 'photos', '/printing': 'printing', '/smarthome': 'smarthome' }
+export const APP_OF_PATH: Record<string, string> = { '/photos': 'photos', '/files': 'files', '/printing': 'printing', '/smarthome': 'smarthome' }
 
 export const canOpen = (a: Access | null, path: string) => !APP_OF_PATH[path] || !a || a.apps[APP_OF_PATH[path]] !== false

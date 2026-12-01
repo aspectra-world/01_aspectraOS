@@ -18,8 +18,8 @@ export const openSpotlight = () => set(true)
 type Item = { id: string; group: string; label: string; sub?: string; icon: React.ReactNode; run: () => void; keywords?: string }
 
 const SETTINGS = [
-  ['account', 'Konto & Profilbild', 'passwort profilbild'], ['personalization', 'Personalisierung', 'hintergrund farbe taskleiste dock'],
-  ['users', 'Benutzer', 'konto rolle'], ['access', 'Apps & Freigaben', 'rechte sichtbar familie immich'], ['network', 'Netzwerk', 'ip dhcp hostname'], ['remote', 'Fernzugriff', 'vpn wireguard qr unterwegs'], ['storage', 'Speicher', 'festplatte disk'],
+  ['account', 'Konto & Sicherheit', 'passwort profilbild 2fa totp passkey zwei schritte authenticator'], ['personalization', 'Personalisierung', 'hintergrund farbe taskleiste dock'],
+  ['users', 'Benutzer', 'konto rolle'], ['access', 'Apps & Freigaben', 'rechte sichtbar familie immich'], ['network', 'Netzwerk', 'ip dhcp hostname'], ['remote', 'Fernzugriff', 'vpn wireguard qr unterwegs'], ['notify', 'Benachrichtigungen', 'ntfy gotify mail push handy'], ['automations', 'Automationen', 'regeln wenn dann'], ['guests', 'Gastzugang', 'babysitter gast link besuch'], ['board', 'Kalender & Dienste', 'ical müll abfuhr uptime erreichbarkeit google nextcloud'], ['storage', 'Speicher', 'festplatte disk'],
   ['backups', 'Sicherungen', 'backup'], ['system', 'System', 'neustart https ssl zertifikat'], ['logs', 'Logs & Audit', 'protokoll'],
 ]
 

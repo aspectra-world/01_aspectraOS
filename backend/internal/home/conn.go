@@ -310,7 +310,7 @@ func (s *Service) stateChanged(raw json.RawMessage) {
 		return
 	}
 	s.mu.Lock()
-	_, known := s.states[d.EntityID]
+	old, known := s.states[d.EntityID]
 	if d.NewState == nil {
 		delete(s.states, d.EntityID)
 	} else {
@@ -339,6 +339,9 @@ func (s *Service) stateChanged(raw json.RawMessage) {
 		}
 	}
 	s.mu.Unlock()
+	if s.OnState != nil && d.NewState != nil && old.State != d.NewState.State {
+		go s.OnState(d.EntityID, old.State, d.NewState.State, d.NewState.Attributes, watched)
+	}
 	switch {
 	case watched && d.NewState != nil:
 		s.publish(map[string]any{"kind": "state", "entity": view})

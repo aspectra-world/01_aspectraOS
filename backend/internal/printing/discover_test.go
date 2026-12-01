@@ -19,7 +19,7 @@ func TestParseNotify(t *testing.T) {
 	for _, bad := range []string{
 		"M-SEARCH * HTTP/1.1\r\nST: ssdp:all\r\n\r\n",
 		"NOTIFY * HTTP/1.1\r\nLocation: http://192.168.1.2/desc.xml\r\nNT: upnp:rootdevice\r\nUSN: uuid:x\r\n\r\n", // another device
-		"NOTIFY * HTTP/1.1\r\nLocation: evil.example\r\nNT: urn:bambulab-com:device:3dprinter:1\r\nUSN: X\r\n\r\n",    // not an IP
+		"NOTIFY * HTTP/1.1\r\nLocation: evil.example\r\nNT: urn:bambulab-com:device:3dprinter:1\r\nUSN: X\r\n\r\n", // not an IP
 	} {
 		if _, ok := parseNotify([]byte(bad)); ok {
 			t.Fatalf("accepted %q", bad)

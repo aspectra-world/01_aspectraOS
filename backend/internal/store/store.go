@@ -76,6 +76,38 @@ var migrations = []string{
 	);`,
 	// 0.5: profile picture version (unix nanos of the last upload, 0 = none)
 	`ALTER TABLE users ADD COLUMN avatar INTEGER NOT NULL DEFAULT 0;`,
+	// 0.10: two-factor (TOTP + recovery codes), passkeys, guest links
+	`ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE recovery_codes (
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		code_hash TEXT NOT NULL,
+		PRIMARY KEY (user_id, code_hash)
+	);
+	CREATE TABLE passkeys (
+		id TEXT PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		data TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		last_used INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE guests (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		token_hash TEXT NOT NULL UNIQUE,
+		scope TEXT NOT NULL,
+		expires_at INTEGER NOT NULL,
+		created_by TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		last_used INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE guest_sessions (
+		token_hash TEXT PRIMARY KEY,
+		guest_id TEXT NOT NULL REFERENCES guests(id) ON DELETE CASCADE,
+		csrf TEXT NOT NULL,
+		expires_at INTEGER NOT NULL
+	);`,
 }
 
 func Open(dataDir string) (*Store, error) {

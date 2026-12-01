@@ -1,7 +1,7 @@
 // The task bar: apps as raised (3D), glass or flat buttons, at the bottom or a
 // side, optionally hiding itself. Which apps it shows is up to each user.
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, Home, HousePlug, Image, LayoutGrid, Printer, RefreshCw, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
+import { Boxes, FolderOpen, Home, HousePlug, Image, LayoutGrid, Printer, RefreshCw, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '../lib/api'
 import { usePrefs, type Prefs } from '../lib/prefs'
@@ -15,6 +15,7 @@ export type DockApp = { path: string; label: string; icon: typeof Home; admin: b
 export const DOCK_APPS: DockApp[] = [
   { path: '/', label: 'Home', icon: Home, admin: false, tint: ['#7c8597', '#454c5b'], fixed: true },
   { path: '/store', label: 'App Store', icon: LayoutGrid, admin: false, tint: ['#5aa2ff', '#2f5fe0'] },
+  { path: '/files', label: 'Dateien', icon: FolderOpen, admin: false, tint: ['#6cb6ff', '#3b6fd8'] },
   { path: '/photos', label: 'Fotos', icon: Image, admin: false, tint: ['#ffb057', '#f0566e'] },
   { path: '/printing', label: 'Printing', icon: Printer, admin: false, tint: ['#ff9d4d', '#e0571f'] },
   { path: '/smarthome', label: 'aspectra Home', icon: HousePlug, admin: false, tint: ['#3fd6b4', '#13897d'] },

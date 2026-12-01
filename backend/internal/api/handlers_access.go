@@ -12,7 +12,7 @@ import (
 // always do. The rule is checked on every request of the app (and filters
 // its live events), not only in the task bar.
 
-var accessApps = []string{"photos", "printing", "smarthome"}
+var accessApps = []string{"photos", "printing", "smarthome", "files"}
 
 type appRule struct {
 	Who   string  `json:"who"`   // all | admins | users
@@ -41,6 +41,9 @@ func (s *Server) allowed(sess *auth.Session, app string) bool {
 	}
 	if sess.User.IsAdmin() {
 		return true
+	}
+	if sess.Guest != nil {
+		return app == "smarthome" // and only their own devices, checked by the handlers
 	}
 	r := s.rules()[app]
 	switch r.Who {

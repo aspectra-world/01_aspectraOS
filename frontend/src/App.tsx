@@ -9,6 +9,8 @@ import { Wallpaper } from './components/wallpaper/Wallpaper'
 import { loadPrefs } from './lib/prefs'
 import { AskHost } from './components/Ask'
 import { loadAccess } from './lib/access'
+import { passkeyLogin, passkeysSupported } from './lib/webauthn'
+import { KeyRound } from 'lucide-react'
 
 type Phase = { kind: 'loading' } | { kind: 'setup'; hostname: string } | { kind: 'login' } | { kind: 'ready'; user: User } | { kind: 'offline' }
 
@@ -86,18 +88,42 @@ function AuthCard({ title, subtitle, children }: { title: string; subtitle: stri
 function Login({ onDone }: { onDone: (u: User) => void }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [challenge, setChallenge] = useState('')
+  const [code, setCode] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  if (challenge) return (
+    <AuthCard title="Bestätigungscode" subtitle="Gib den 6-stelligen Code aus deiner Authenticator-App ein – oder einen deiner Wiederherstellungscodes.">
+      <form className="space-y-3" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true); setErr('')
+        try { onDone(await post<User>('/auth/totp', { token: challenge, code })) } catch (e) { setErr((e as Error).message); if ((e as Error).message.includes('abgelaufen')) setChallenge('') } finally { setBusy(false) }
+      }}>
+        <Input placeholder="123 456" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} autoFocus className="text-center text-xl tracking-[0.3em]" />
+        <ErrorNote>{err}</ErrorNote>
+        <Button variant="primary" className="mt-2 h-11 w-full" loading={busy} disabled={code.replace(/\s/g, '').length < 6}>Bestätigen</Button>
+        <button type="button" className="w-full text-center text-xs text-muted" onClick={() => { setChallenge(''); setCode(''); setErr('') }}>Zurück</button>
+      </form>
+    </AuthCard>
+  )
   return (
     <AuthCard title="Willkommen zurück" subtitle="Melde dich bei aspectraOS an">
       <form className="space-y-3" onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setErr('')
-        try { onDone(await post<User>('/auth/login', { username, password })) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+        try {
+          const r = await post<User | { need: 'totp'; token: string }>('/auth/login', { username, password })
+          if ('need' in r) { setChallenge(r.token); setCode('') } else onDone(r)
+        } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
       }}>
-        <Input placeholder="Benutzername" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+        <Input placeholder="Benutzername" autoComplete="username webauthn" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
         <Input placeholder="Passwort" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         <ErrorNote>{err}</ErrorNote>
         <Button variant="primary" className="mt-2 h-11 w-full" loading={busy} disabled={!username || !password}>Anmelden</Button>
+        {passkeysSupported() && (
+          <Button type="button" variant="ghost" className="h-11 w-full" onClick={async () => {
+            setErr('')
+            try { onDone(await passkeyLogin()) } catch (e) { setErr((e as Error).message) }
+          }}><KeyRound className="size-4" />Mit Passkey anmelden</Button>
+        )}
       </form>
     </AuthCard>
   )

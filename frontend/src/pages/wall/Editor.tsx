@@ -3,7 +3,7 @@
 // to resize it; zoom the work area on its own (buttons, Ctrl/⌘ + wheel, pinch).
 import {
   Activity, AppWindow, ArrowLeft, ArrowRight, Camera, Check, Clock, Cloud, Copy, HousePlug, Lightbulb, Maximize, Minus, Music2, Plus,
-  Printer, RectangleHorizontal, Redo2, Server, Sparkles, SunMedium, Text as TextIcon, Trash2, Undo2, Box, LayoutGrid,
+  Printer, RectangleHorizontal, CalendarDays, Trash, ListChecks, Zap, HeartPulse, Rocket, Redo2, Server, Sparkles, SunMedium, Text as TextIcon, Trash2, Undo2, Box, LayoutGrid,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { put, type User } from '../../lib/api'
@@ -17,6 +17,7 @@ import { type Board, type Ctx, type Widget, type WidgetType, WIDGETS, WidgetBody
 const ICON: Record<WidgetType, typeof Clock> = {
   clock: Clock, greeting: SunMedium, weather: Cloud, music: Music2, device: Lightbulb, room: HousePlug, scene: Sparkles, camera: Camera,
   server: Server, servers: Activity, pinned: LayoutGrid, containers: Box, apps: AppWindow, printing: Printer, text: TextIcon,
+  calendar: CalendarDays, waste: Trash, list: ListChecks, energy: Zap, uptime: HeartPulse, nova: Rocket,
 }
 
 const SIZES: { w: number; h: number }[] = [{ w: 1, h: 1 }, { w: 2, h: 1 }, { w: 1, h: 2 }, { w: 2, h: 2 }, { w: 3, h: 2 }, { w: 4, h: 1 }, { w: 4, h: 2 }, { w: 4, h: 3 }]

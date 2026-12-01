@@ -47,3 +47,40 @@ erneuert; Cover kommen über aspectraOS (nur von Spotifys Bildserver).
 Daten aus aspectra Printing, live über den Hub: Fortschritt, Restzeit und Fertigzeit, Datei und
 Schicht, Temperaturen, AMS-Farben; optional Kamerabild (ab mittlerer Breite) und Statistik der
 letzten 30 Tage.
+
+## Kalender und Müllabfuhr
+
+Quellen trägt ein Administrator unter *Einstellungen → Kalender & Dienste* ein: iCal-/webcal-Adressen
+von Nextcloud (Abo-Link oder `…/remote.php/dav/calendars/BENUTZER/KALENDER?export` mit App-Passwort),
+Google („Privatadresse im iCal-Format“) oder dem Entsorger. aspectrad lädt sie (15 Minuten
+Zwischenspeicher, bei Ausfall der letzte gute Stand), löst Wiederholungen auf (täglich, wöchentlich mit
+Tagen, monatlich mit „2. Dienstag“/„letzter Freitag“/Monatstag, jährlich; Intervall, Anzahl, Ende,
+Ausnahmen, verschobene Einzeltermine) und gibt dem Browser nur die Termine.
+
+- **Kalender-Widget:** Heute, Morgen, Wochentage; Zeitraum 1 Tag bis 1 Monat.
+- **Müllabfuhr-Widget:** „Morgen: Bio“ groß mit Tonnenfarbe, darunter die nächsten Abholungen. Erkannt
+  werden Bio, Rest, Papier, Gelb, Glas, Sperrmüll, Schadstoffe am Titel.
+
+## Einkaufsliste und Notizen
+
+Geteilte Listen für alle Benutzer (und Gäste mit Wandtablet-Zugang): abhaken, „Erledigte entfernen“,
+doppelte Einträge werden wieder geöffnet statt verdoppelt. Notizen sind ein Freitext. Änderungen
+erscheinen sofort auf allen Geräten.
+
+## Energie
+
+Wähle Energiezähler (Steckdosen mit kWh-Messung) aus aspectra Home und den Strompreis. Das Widget zeigt
+heute und diesen Monat mit Kosten und Balken pro Tag (14 oder 31 Tage); Daten aus dem Verlauf von Home
+Assistant, Zählerrücksetzungen werden übersprungen.
+
+## Erreichbarkeit
+
+Dienste unter *Einstellungen → Kalender & Dienste*: `https://…` (Status unter 500 = erreichbar, auch
+Anmeldeseiten) oder `tcp://host:port`. Prüfung jede Minute, 24 Stunden Verlauf als Balken,
+Ausfall nach zwei Fehlern hintereinander (Meldung über die Benachrichtigungen).
+
+## Nova
+
+Die aspectra-Astronautin begrüßt je nach Tageszeit, erinnert an die Müllabfuhr am nächsten Tag und
+den nächsten Termin, sonst ein Tipp. Nova erscheint auch in leeren Ansichten (Dateien, Listen,
+Automationen …).

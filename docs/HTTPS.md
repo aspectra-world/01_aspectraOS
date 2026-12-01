@@ -26,3 +26,22 @@ Optional leitet aspectraOS `http://` auf `https://` um. Ausnahmen: der CA-Downlo
 
 Der Wandtablet-Modus hält den Bildschirm wach (Screen Wake Lock). Browser erlauben das nur über
 HTTPS – auf einem Wandtablet also am besten die CA installieren und die `https://`-Adresse öffnen.
+
+## Let's Encrypt über DNS-01
+
+Modus „Let's Encrypt über DNS“: gültiges Zertifikat **ohne Portfreigabe**, auf Wunsch als
+**Wildcard** (`home.example.de` und `*.home.example.de`). aspectraOS legt über die API des
+DNS-Anbieters einen TXT-Eintrag `_acme-challenge…` an, wartet bis er bei 1.1.1.1 und 8.8.8.8
+sichtbar ist (bis 6 Minuten), lässt Let's Encrypt prüfen und entfernt ihn wieder.
+
+| Anbieter | Token |
+|---|---|
+| Cloudflare | API-Token mit „Zone → DNS → Bearbeiten“ für die Zone |
+| Hetzner DNS | API-Token aus dns.hetzner.com |
+| deSEC | Token aus „Token Management“ (TTL mind. 3600 s, Prüfung dauert etwas länger) |
+| DuckDNS | Token von duckdns.org; Domain `name.duckdns.org` |
+
+Der Token bleibt auf dem Server (Oberfläche zeigt „••••“). Erneuert wird automatisch 30 Tage vor
+Ablauf (Prüfung alle 12 Stunden). Damit Geräte im Heimnetz den Namen finden, braucht der Router einen
+DNS-Eintrag (z. B. Fritz!Box: „DNS-Rebind-Schutz“-Ausnahme und lokaler Eintrag) oder die Domain zeigt
+öffentlich auf die interne IP.

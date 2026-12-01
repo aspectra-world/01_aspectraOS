@@ -1,4 +1,4 @@
-import { Archive, FileDown, Globe, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
+import { Archive, Bell, CalendarDays, DoorOpen, FileDown, Globe, Workflow, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, del, get, post, put, type SystemInfo, type User } from '../lib/api'
 import { bytes, dateTime, duration, pct } from '../lib/format'
@@ -11,6 +11,12 @@ import { WallpaperThumb } from '../components/wallpaper/Wallpaper'
 import { DOCK_APPS } from '../components/Dock'
 import { HttpsSettings } from './HttpsSettings'
 import { AccessSettings } from './AccessSettings'
+import { NotifySettings } from './NotifySettings'
+import { ResticBackups } from './BackupSettings'
+import { BoardSettings } from './BoardSettings'
+import { AccountSecurity, GuestSettings } from './SecuritySettings'
+import { ask } from '../components/Ask'
+import { AutomationSettings } from './AutomationSettings'
 import { RemoteSettings } from './RemoteSettings'
 import { accentColor, accents, removeWallpaper, updatePrefs, uploadWallpaper, usePrefs, wallpapers, type Prefs } from '../lib/prefs'
 
@@ -19,6 +25,10 @@ const sections = [
   { id: 'personalization', label: 'Personalisierung', icon: Palette, admin: false },
   { id: 'users', label: 'Benutzer', icon: Users, admin: true },
   { id: 'access', label: 'Apps & Freigaben', icon: Shield, admin: true },
+  { id: 'guests', label: 'Gastzugang', icon: DoorOpen, admin: true },
+  { id: 'notify', label: 'Benachrichtigungen', icon: Bell, admin: true },
+  { id: 'automations', label: 'Automationen', icon: Workflow, admin: true },
+  { id: 'board', label: 'Kalender & Dienste', icon: CalendarDays, admin: true },
   { id: 'network', label: 'Netzwerk', icon: Network, admin: true },
   { id: 'remote', label: 'Fernzugriff', icon: Globe, admin: true },
   { id: 'storage', label: 'Speicher', icon: HardDrive, admin: true },
@@ -45,6 +55,10 @@ export default function SettingsPage({ user, onUserChange }: ShellCtx) {
         {current.id === 'account' && <Account user={user} onUserChange={onUserChange} />}
         {current.id === 'personalization' && <Personalization admin={user.role === 'admin'} />}
         {current.id === 'access' && <AccessSettings />}
+        {current.id === 'guests' && <GuestSettings />}
+        {current.id === 'notify' && <NotifySettings />}
+        {current.id === 'automations' && <AutomationSettings />}
+        {current.id === 'board' && <BoardSettings />}
         {current.id === 'remote' && <RemoteSettings />}
         {current.id === 'users' && <UsersSection me={user} />}
         {current.id === 'network' && <NetworkSection />}
@@ -78,6 +92,7 @@ function Account({ user, onUserChange }: ShellCtx) {
           <Button variant="primary" loading={busy} disabled={!cur || n1.length < 10 || n1 !== n2}>Passwort ändern</Button>
         </form>
       </Section>
+      <AccountSecurity />
     </div>
   )
 }
@@ -101,6 +116,9 @@ function UsersSection({ me }: { me: User }) {
             <select value={u.role} disabled={u.id === me.id} onChange={async (e) => { try { await put(`/users/${u.id}/role`, { role: e.target.value }); load() } catch (er) { toast('error', 'Rolle', (er as Error).message) } }}
               className="h-9 rounded-lg border border-line bg-chip px-2 text-sm"><option value="admin">Administrator</option><option value="user">Benutzer</option></select>
             <Button size="sm" variant="ghost" onClick={() => setReset(u)}>Passwort</Button>
+            {u.id !== me.id && <Button size="sm" variant="ghost" title="Bestätigung in zwei Schritten zurücksetzen, z. B. wenn das Handy weg ist" onClick={async () => {
+              if (await ask({ title: `2FA von ${u.displayName} zurücksetzen?`, body: 'Danach reicht für dieses Konto wieder das Passwort, bis die Bestätigung neu eingerichtet ist.', action: 'Zurücksetzen' })) { try { await del(`/users/${u.id}/totp`); toast('success', '2FA zurückgesetzt', u.displayName) } catch (er) { toast('error', '2FA', (er as Error).message) } }
+            }}>2FA</Button>}
             {u.id !== me.id && <Button size="sm" variant="ghost" onClick={() => setRm(u)}><Trash2 className="size-4" /></Button>}
           </div>
         ))}
@@ -321,7 +339,10 @@ function Backups() {
   const total = data.backups.reduce((a, b) => a + b.size, 0)
   return (
     <div className="space-y-6">
-      <p className="max-w-2xl text-sm text-muted">Vor jedem App-Update sichert aspectraOS Compose-Konfiguration, Umgebung und Image-Digests. Bei kritischen Apps kann zusätzlich der Datenordner kopiert werden. Pro App bleiben die letzten 5 Sicherungen erhalten. Zeitgesteuerte Sicherungen auf externe Ziele sind noch nicht verfügbar.</p>
+      <p className="max-w-2xl text-sm text-muted">Verschlüsselte, platzsparende Sicherungen von aspectraOS und den App-Daten auf USB-Platte, NAS, Nextcloud oder S3.</p>
+      <ResticBackups />
+      <h2 className="pt-4 font-display text-lg font-semibold">Sicherungen vor App-Updates</h2>
+      <p className="max-w-2xl text-sm text-muted">Vor jedem App-Update sichert aspectraOS zusätzlich Compose-Konfiguration, Umgebung und Image-Digests lokal. Pro App bleiben die letzten 5 erhalten.</p>
       <div className="grid grid-cols-2 gap-3 sm:max-w-md">
         <div className="rounded-2xl bg-chip p-4"><div className="text-xs text-muted">Sicherungen</div><div className="mt-1 text-xl font-semibold">{data.backups.length}</div></div>
         <div className="rounded-2xl bg-chip p-4"><div className="text-xs text-muted">Belegt</div><div className="mt-1 text-xl font-semibold">{bytes(total)}</div></div>

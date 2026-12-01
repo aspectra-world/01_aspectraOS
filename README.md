@@ -51,6 +51,17 @@ Home Assistant verbinden (Adresse und Token), gefundene Geräte mit einem Klick 
 Lampen, Steckdosen mit Verbrauch, Kameras, Sensoren, Rollläden, Klima und Szenen nach Räumen
 steuern, live aktualisiert. Details: [docs/HOME.md](docs/HOME.md).
 
+## Benachrichtigungen, Automationen, Sicherungen, Dateien, Sicherheit
+
+- **Benachrichtigungen** per ntfy, Gotify, E-Mail oder Webhook; **Automationen** „Wenn … dann …“
+  (z. B. Drucker nach dem Druck ausschalten).
+- **Sicherungen** mit restic auf USB/NAS, Nextcloud/WebDAV, S3 oder REST-Server, mit Zeitplan und
+  Wiederherstellungstest.
+- **Wandtablet-Widgets** für Kalender, Müllabfuhr, Einkaufsliste/Notizen, Energie, Erreichbarkeit und Nova.
+- **Dateien-App**: die eigene Nextcloud jedes Benutzers.
+- **Zwei-Schritt-Anmeldung**, **Passkeys**, **Gastzugang** mit Ablauf und **Let's Encrypt über DNS-01**
+  (auch Wildcard).
+
 ## Homescreen aus Widgets, Container-Updates
 
 - Widgets für **Wetter** (Open-Meteo), **Musik** (Navidrome abspielen, Spotify steuern) und den
@@ -146,7 +157,11 @@ Für Änderungen an der Oberfläche muss keine ISO gebaut werden:
 - [docs/HOME.md](docs/HOME.md) – aspectra Home (Home Assistant)
 - [docs/HTTPS.md](docs/HTTPS.md) – HTTPS-Zertifikate
 - [docs/REMOTE.md](docs/REMOTE.md) – Fernzugriff über WireGuard
-- [docs/WIDGETS.md](docs/WIDGETS.md) – Widgets, Wandtablet-Editor, Musik und Wetter
+- [docs/WIDGETS.md](docs/WIDGETS.md) – Widgets, Wandtablet-Editor, Musik, Wetter, Kalender, Listen, Energie
+- [docs/NOTIFY.md](docs/NOTIFY.md) – Benachrichtigungen und Automationen
+- [docs/BACKUP.md](docs/BACKUP.md) – Sicherungen mit restic
+- [docs/FILES.md](docs/FILES.md) – Dateien-App (Nextcloud/WebDAV)
+- [docs/SECURITY.md](docs/SECURITY.md) – Zwei-Schritt-Anmeldung, Passkeys, Gastzugang
 - [docs/AGENT.md](docs/AGENT.md) – aspectra-agent für weitere Docker-Hosts
 - [docs/APP_SOURCES.md](docs/APP_SOURCES.md) – eigene App-Store-Quellen (aspectraOS- und CasaOS-Format)
 - [CHANGELOG.md](CHANGELOG.md)

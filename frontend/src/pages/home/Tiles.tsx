@@ -286,9 +286,9 @@ function EntityRow({ e, admin, d }: { e: Entity; admin: boolean; d: Device }) {
   return <Row label={e.name}>{STATE[e.state] ?? e.state}</Row>
 }
 
-export function DeviceSheet({ d, admin: isAdmin, pinned, onPin, onClose }: { d: Device | null; admin: boolean; pinned: boolean; onPin: (on: boolean) => void; onClose: () => void }) {
+export function DeviceSheet({ d, admin: isAdmin, pinned, onPin, onClose, guest }: { d: Device | null; admin: boolean; pinned: boolean; onPin: (on: boolean) => void; onClose: () => void; guest?: boolean }) {
   if (!d) return <Modal open={false} onClose={onClose} title="">{null}</Modal>
-  const admin = isAdmin && !d.options?.readOnly
+  const admin = (isAdmin || !!guest) && !d.options?.readOnly // guests may switch the devices of their link
   const opt = (patch: Partial<Device['options']>) => setOptions(d.id, { ...{ readOnly: false, confirm: false }, ...d.options, ...patch }).catch((e) => toast('error', d.name, (e as Error).message))
   const { main, power, energy } = parts(d)
   const togglable = ['light', 'switch', 'input_boolean', 'fan'].includes(main.domain)
@@ -323,17 +323,17 @@ export function DeviceSheet({ d, admin: isAdmin, pinned, onPin, onClose }: { d: 
             {values.map((e) => <EntityRow key={e.id} e={e} admin={admin} d={d} />)}
           </div>
         )}
-        {!isAdmin && controllable.has(main.domain) && <p className="text-xs text-muted">Steuern können nur Administratoren.</p>}
+        {!isAdmin && !guest && controllable.has(main.domain) && <p className="text-xs text-muted">Steuern können nur Administratoren.</p>}
         {isAdmin && controllable.has(main.domain) && main.domain !== 'scene' && main.domain !== 'script' && (
           <div className="divide-y divide-[var(--line)] rounded-2xl bg-chip px-4 py-1">
             <OptionRow label="Nur Wert anzeigen" hint="Keine Schalter, nur Leistung und Werte – z. B. für eine Steckdose, die nur misst." checked={!!d.options?.readOnly} onChange={(v) => opt({ readOnly: v })} />
             <OptionRow label="Ausschalten bestätigen" hint="Fragt vor dem Ausschalten nach, damit nichts versehentlich ausgeht." checked={!!d.options?.confirm} onChange={(v) => opt({ confirm: v })} />
           </div>
         )}
-        <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-4">
+        {!guest && <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-4">
           <Button size="sm" variant="ghost" onClick={() => onPin(!pinned)}>{pinned ? <><PinOff className="size-4" />Vom Homescreen nehmen</> : <><Pin className="size-4" />Auf den Homescreen</>}</Button>
           {isAdmin && <Button size="sm" variant="ghost" onClick={async () => { await decide([d.id], 'ignored'); onClose() }}><EyeOff className="size-4" />Ausblenden</Button>}
-        </div>
+        </div>}
       </div>
     </Modal>
   )

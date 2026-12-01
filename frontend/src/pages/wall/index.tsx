@@ -81,6 +81,12 @@ function WallView({ user, board, onEdit }: { user: User; board: Board; onEdit: (
     return () => { clearTimeout(a); clearTimeout(b); evs.forEach((e) => window.removeEventListener(e, wake)) }
   }, [board.dim])
   useEffect(() => { const f = () => setFs(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
+  // automations can dim or wake every wall tablet
+  useEffect(() => {
+    const f = (e: Event) => setAsleep((e as CustomEvent).detail === 'dim')
+    window.addEventListener('aspectra-wall-cmd', f)
+    return () => window.removeEventListener('aspectra-wall-cmd', f)
+  }, [])
 
   const exit = () => { localStorage.removeItem(DEVICE_KEY); document.fullscreenElement && document.exitFullscreen().catch(() => {}); navigate('/') }
   const current = data?.devices.find((d) => d.id === open) ?? null

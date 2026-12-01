@@ -48,9 +48,10 @@ type User struct {
 func (u *User) IsAdmin() bool { return u != nil && u.Role == "admin" }
 
 type Session struct {
-	User *User
-	CSRF string
-	Hash string
+	User  *User
+	CSRF  string
+	Hash  string
+	Guest *Guest // set for guest-link sessions (User.Role "guest")
 }
 
 type Service struct {
@@ -58,10 +59,16 @@ type Service struct {
 	secure bool // set Secure flag on cookies (behind TLS)
 	mu     sync.Mutex
 	fails  map[string][]time.Time
+
+	totpPending map[int64]pendingTOTP     // secret shown, not yet confirmed
+	challenges  map[string]loginChallenge // password ok, second factor missing
+	waReg       map[int64]waSession       // passkey registration in progress
+	waLogin     map[string]waSession      // passkey login in progress
 }
 
 func New(db *sql.DB, secureCookies bool) *Service {
-	s := &Service{db: db, secure: secureCookies, fails: map[string][]time.Time{}}
+	s := &Service{db: db, secure: secureCookies, fails: map[string][]time.Time{},
+		totpPending: map[int64]pendingTOTP{}, challenges: map[string]loginChallenge{}, waReg: map[int64]waSession{}, waLogin: map[string]waSession{}}
 	go s.gc()
 	return s
 }
@@ -69,6 +76,8 @@ func New(db *sql.DB, secureCookies bool) *Service {
 func (s *Service) gc() {
 	for range time.Tick(time.Hour) {
 		s.db.Exec(`DELETE FROM sessions WHERE expires_at < ?`, time.Now().Unix())
+		s.db.Exec(`DELETE FROM guest_sessions WHERE expires_at < ?`, time.Now().Unix())
+		s.expirePending()
 	}
 }
 
@@ -261,6 +270,9 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request, username, passwo
 	if bcrypt.CompareHashAndPassword([]byte(h), []byte(password)) != nil {
 		s.fail(ip)
 		return nil, ErrInvalid
+	}
+	if s.TOTPEnabled(u.ID) {
+		return &u, s.newChallenge(u.ID)
 	}
 	return &u, s.StartSession(w, r, u.ID)
 }

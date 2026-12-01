@@ -41,6 +41,9 @@ type Service struct {
 	entities map[string]regEntity
 	states   map[string]State
 	watched  map[string]bool // entity ids of added devices: their changes go to the browsers
+
+	// OnState is told about every state change (automations, motion notifications); added: entity of an added device.
+	OnState func(entity, from, to string, attrs map[string]any, added bool)
 }
 
 type Options struct {
