@@ -9,6 +9,7 @@ Phases (each reported PASS/FAIL in /out/report.txt):
   6. Reboot via web UI; users/sessions/data persist; services come back
   7. Boot from disk via legacy BIOS
 """
+import socket
 import json, os, platform, shutil, subprocess, sys, time, urllib.request, http.cookiejar, secrets
 
 ISO = "/iso/aspectraOS.iso"
@@ -229,6 +230,12 @@ FX = "/out/fx"
 if c and os.path.exists(f"{FX}/versions"):
     n1, n2, n3 = open(f"{FX}/versions").read().split()
     gh = subprocess.Popen([sys.executable, "/tests/qemu/fake_github.py", FX, "8099"])
+    for _ in range(50):  # wait until the fake GitHub accepts connections
+        try:
+            socket.create_connection(("127.0.0.1", 8099), timeout=1).close()
+            break
+        except OSError:
+            time.sleep(0.2)
 
     def publish(v):
         open(f"{FX}/visible", "w").write(v)
