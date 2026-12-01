@@ -15,6 +15,7 @@ import json, os, platform, shutil, subprocess, sys, time, urllib.request, http.c
 ISO = "/iso/aspectraOS.iso"
 OUT = "/out"
 DISK = "/work/disk.qcow2"
+EXTRA = "/work/extra.qcow2"  # a second, empty disk to format from the UI
 os.makedirs("/work", exist_ok=True)
 NATIVE = platform.machine() in ("x86_64", "AMD64")
 ACCEL = ["-accel", "kvm"] if NATIVE and os.path.exists("/dev/kvm") else ["-accel", "tcg,thread=multi"]
@@ -83,6 +84,7 @@ stop(p)
 subprocess.run(["xorriso", "-osirrox", "on", "-indev", ISO, "-extract", "/live/vmlinuz", "/work/vmlinuz",
                 "-extract", "/live/initrd.img", "/work/initrd.img"], check=True, capture_output=True)
 subprocess.run(["qemu-img", "create", "-f", "qcow2", DISK, "24G"], check=True, capture_output=True)
+subprocess.run(["qemu-img", "create", "-f", "qcow2", EXTRA, "2G"], check=True, capture_output=True)
 append = "boot=live components aspectra.mode=install aspectra.install=auto aspectra.disk=/dev/vda aspectra.hostname=aspectra-test console=tty1 console=ttyS0,115200n8"
 p = qemu("install", ["-kernel", "/work/vmlinuz", "-initrd", "/work/initrd.img", "-append", append, "-cdrom", ISO,
                      "-drive", f"file={DISK},if=virtio,format=qcow2", "-nic", "user,model=virtio-net-pci"], f"{OUT}/3-install.log")
@@ -103,7 +105,7 @@ NET = ["-nic", "user,model=virtio-net-pci,hostfwd=tcp:0.0.0.0:18080-:80"]
 
 def boot_disk(name, uefi=True):
     fw = ovmf_vars() if uefi else []
-    return qemu(name, [*fw, "-drive", f"file={DISK},if=virtio,format=qcow2", *NET], f"{OUT}/{name}.log")
+    return qemu(name, [*fw, "-drive", f"file={DISK},if=virtio,format=qcow2", "-drive", f"file={EXTRA},if=virtio,format=qcow2", *NET], f"{OUT}/{name}.log")
 
 
 def wait_http(timeout):
@@ -200,6 +202,42 @@ s, imgs = c.req("GET", "/docker/images")
 result("Heruntergeladenes Image wird angezeigt", s == 200 and any("zot-minimal" in t for i in imgs for t in i["RepoTags"]), "")
 s, upd = c.req("POST", "/updates/check")
 result("Update-Prüfung auf echtem System (apt + Docker)", s == 200 and upd["docker"]["installed"] != "" and not upd["system"].get("error"), upd if s != 200 else {k: upd[k] for k in ("docker", "compose", "system")})
+
+def disk_mount(name):
+    s, ds = c.req("GET", "/system/disks")
+    for d in ds if s == 200 else []:
+        if d["name"] == name:
+            return [ch.get("mountpoint") for ch in d.get("children") or []], d
+    return [], None
+
+s, ds = c.req("GET", "/system/disks")
+sysd = [d for d in ds if any((ch.get("mountpoint") == "/") for ch in d.get("children") or [])] if s == 200 else []
+_, extra = disk_mount("vdb")
+result("Systemlaufwerk gesperrt, zweite Platte formatierbar", bool(sysd) and not sysd[0]["formattable"] and extra and extra["formattable"], ds if s != 200 else [(d["name"], d["formattable"], d.get("reason")) for d in ds])
+if c.req("POST", "/system/disks/vdb/format", {"confirm": "vda", "name": "daten"})[0] != 400:
+    result("Formatieren verlangt den richtigen Laufwerksnamen", False, "")
+s, j = c.req("POST", "/system/disks/vdb/format", {"confirm": "vdb", "name": "daten"})
+fjob = {"status": f"start {s}: {j}"}
+if s == 200:
+    for _ in range(int(60 * SLOW)):
+        time.sleep(3)
+        s2, b = c.req("GET", f"/jobs/{j['id']}")
+        if s2 == 200 and b["job"]["status"] not in ("running", "queued"):
+            fjob = dict(b["job"], log=b.get("log", "")[-800:])
+            break
+mps, _ = disk_mount("vdb")
+result("Zweite Festplatte formatiert und unter /mnt/aspectra/daten eingehängt", fjob.get("status") == "succeeded" and "/mnt/aspectra/daten" in mps, {"job": fjob, "mounts": mps})
+
+s, j = c.req("POST", "/updates/system", {"confirm": True})
+sysjob = {"status": f"start {s}: {j}"}
+if s == 200:
+    for _ in range(int(240 * SLOW)):
+        time.sleep(5)
+        s2, b = c.req("GET", f"/jobs/{j['id']}")
+        if s2 == 200 and b["job"]["status"] not in ("running", "queued"):
+            sysjob = dict(b["job"], log=b.get("log", "")[-600:])
+            break
+result("Systemupdate über die Oberfläche (apt außerhalb der Daemon-Sandbox)", sysjob.get("status") == "succeeded", sysjob)
 s, logs = c.req("GET", "/system/logs?unit=aspectrad&lines=50")
 result("Systemlogs abrufbar (journald)", s == 200 and "aspectrad" in logs["log"], str(logs)[:200])
 
@@ -222,6 +260,8 @@ if c:
     result("Weitere Benutzer persistent", s == 200 and any(u["username"] == "family" for u in users), users)
     s, imgs = c.req("GET", "/docker/images")
     result("Docker-Daten persistent", s == 200 and any("zot-minimal" in t for i in imgs for t in i["RepoTags"]), "")
+    mps, _ = disk_mount("vdb")
+    result("Formatierte Festplatte nach Neustart wieder eingehängt", "/mnt/aspectra/daten" in mps, mps)
     s, a = c.req("GET", "/system/audit")
     result("Audit-Log persistent", s == 200 and any(e["action"] == "system.power" for e in a), "")
 

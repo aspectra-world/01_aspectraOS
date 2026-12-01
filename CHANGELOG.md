@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.1 – 2026-12-01
+
+### Deutsch
+- **Systemupdates über die Oberfläche funktionieren wieder:** apt lief bisher innerhalb der abgesicherten Umgebung von aspectrad, die keine setuid-Dateien und keine Kernel-Module erlaubt – dpkg brach daher mit einem Berechtigungsfehler ab. Systemupdate, Docker-Update und Paket-Installationen (ffmpeg, restic) laufen jetzt in einer eigenen systemd-Einheit.
+- **Festplatten formatieren:** Unter *Einstellungen → Speicher* lässt sich jede zusätzliche Festplatte komplett für aspectraOS formatieren (ext4) und dauerhaft unter `/mnt/aspectra/<Name>` einhängen, z. B. als Sicherungsziel. Das Systemlaufwerk und anderweitig eingehängte Laufwerke werden nie angeboten; zur Bestätigung muss der Laufwerksname eingetippt werden.
+- **aspectra Printing nutzt die Home-Assistant-Verbindung von aspectra Home:** kein zweiter Token mehr nötig, und die Drucker-Steckdose wird aus den Geräten von aspectra Home ausgewählt (Energiezähler und Schalter werden ausgefüllt). Eine eigene Verbindung bleibt möglich.
+- **Taskleiste links oder rechts:** Im aspectra-Stil sitzt der Orbit-Bogen der geöffneten App wieder unter dem Symbol statt seitlich hineinzuschneiden.
+- **Schnellsuche (⌘/Strg + K):** der abgeschnittene blaue Rahmen um das Suchfeld ist weg.
+- Leere virtuelle Laufwerke (nbd, ram) werden in der Laufwerksliste nicht mehr angezeigt.
+
+### English
+- **System updates from the UI work again:** apt ran inside aspectrad's hardened sandbox, which forbids setuid files and kernel modules, so dpkg failed with a permission error. System update, Docker update and package installs (ffmpeg, restic) now run in a systemd unit of their own.
+- **Format disks:** under *Settings → Storage* any additional disk can be formatted completely for aspectraOS (ext4) and mounted for good under `/mnt/aspectra/<name>`, e.g. as a backup target. The system disk and disks mounted elsewhere are never offered; the disk's name must be typed to confirm.
+- **aspectra Printing uses aspectra Home's Home Assistant connection:** no second token, and the printer's plug is picked from aspectra Home's devices (energy meter and switch are filled in). An own connection is still possible.
+- **Task bar on the left or right:** in the aspectra style the orbit arc of the open app sits under the icon again instead of cutting into it from the side.
+- **Quick search (⌘/Ctrl + K):** the clipped blue frame around the search field is gone.
+- Empty virtual block devices (nbd, ram) no longer appear in the disk list.
+
 ## 0.10.0 – 2026-12-01
 
 ### Deutsch

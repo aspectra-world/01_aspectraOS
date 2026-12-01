@@ -62,7 +62,7 @@ export function jobLabel(kind: string) {
       install: 'Installation', uninstall: 'Deinstallation', start: 'Start', stop: 'Stopp', restart: 'Neustart',
       'app-update': 'App-Update', 'docker-update': 'Docker-Update', 'system-update': 'Systemupdate',
       'image-pull': 'Image-Download', 'compose-update': 'Compose-Update', 'compose-start': 'Compose-Start',
-      'compose-stop': 'Compose-Stopp', 'compose-restart': 'Compose-Neustart', 'aspectra-update': 'aspectraOS-Update', 'host-update': 'Container-Update', backup: 'Sicherung', 'backup-check': 'Wiederherstellungstest', 'backup-restore': 'Wiederherstellung', 'package-install': 'Paket-Installation', 'container-update': 'Container-Update',
+      'compose-stop': 'Compose-Stopp', 'compose-restart': 'Compose-Neustart', 'aspectra-update': 'aspectraOS-Update', 'host-update': 'Container-Update', backup: 'Sicherung', 'backup-check': 'Wiederherstellungstest', 'backup-restore': 'Wiederherstellung', 'package-install': 'Paket-Installation', 'disk-format': 'Formatieren', 'container-update': 'Container-Update',
     } as Record<string, string>
   )[kind] ?? kind
 }

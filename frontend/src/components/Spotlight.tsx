@@ -97,7 +97,7 @@ export function Spotlight({ user }: { user: User }) {
                   else if (e.key === 'Enter') results[sel]?.run()
                   else if (e.key === 'Escape') set(false)
                 }}
-                className="h-14 min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted focus-visible:outline-none" />
+                className="spotlight-input h-14 min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted focus-visible:outline-none" />
               <kbd className="hidden rounded-md bg-chip px-1.5 py-0.5 text-[11px] text-muted sm:block">esc</kbd>
             </div>
             <div className="scroll-thin overflow-y-auto p-2">

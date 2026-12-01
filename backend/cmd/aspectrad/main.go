@@ -127,6 +127,7 @@ func main() {
 		os.Exit(1)
 	}
 	hm := home.New(home.Options{Store: st, Hub: h, Log: slog.Default()})
+	pr.SharedHA = hm.Credentials // the printer's plug works with aspectra Home's connection too
 	nt := notify.New(st, slog.Default())
 	nt.Snapshot = hm.SnapshotFor
 	bus.Subscribe(nt.Handle)

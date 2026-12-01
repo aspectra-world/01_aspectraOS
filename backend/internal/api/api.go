@@ -322,6 +322,7 @@ func (s *Server) Handler() http.Handler {
 	usr("GET /api/system/info", s.systemInfo)
 	usr("GET /api/system/stats", s.systemStats)
 	adm("GET /api/system/disks", s.disks)
+	adm("POST /api/system/disks/{disk}/format", s.formatDisk)
 	adm("GET /api/system/network", s.getNetwork)
 	adm("PUT /api/system/network", s.putNetwork)
 	adm("PUT /api/system/hostname", s.putHostname)

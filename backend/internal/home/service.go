@@ -74,6 +74,13 @@ func (s *Service) config() config {
 	return config{URL: s.store.Setting("home.url", ""), Token: s.store.Setting("home.token", "")}
 }
 
+// Credentials of the Home Assistant connection, for other parts of aspectrad
+// (aspectra Printing). Empty while not configured. Never sent to a browser.
+func (s *Service) Credentials() (url, token string) {
+	c := s.config()
+	return c.URL, c.Token
+}
+
 // Status of the connection. Problem: unreachable, auth, protocol ("" when fine).
 type Status struct {
 	Configured bool   `json:"configured"`

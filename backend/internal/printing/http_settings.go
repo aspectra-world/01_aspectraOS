@@ -61,9 +61,9 @@ func (s *Service) settingsRoutes(h route, ok okFn) {
 	haView := func() map[string]any {
 		c := s.ha.config()
 		if c == nil {
-			return map[string]any{"connected": false, "url": nil}
+			return map[string]any{"connected": false, "url": nil, "source": ""}
 		}
-		return map[string]any{"connected": true, "url": c.URL}
+		return map[string]any{"connected": true, "url": c.URL, "source": s.ha.source()}
 	}
 	h("GET /settings/homeassistant", false, func(w http.ResponseWriter, r *http.Request) error { return ok(w, haView()) })
 	h("PUT /settings/homeassistant", true, func(w http.ResponseWriter, r *http.Request) error {
@@ -77,7 +77,7 @@ func (s *Service) settingsRoutes(h route, ok okFn) {
 			return fail(400, "Adresse wie http://homeassistant.local:8123")
 		}
 		if in.Token == "" { // keep the stored token when only the address changes
-			if c := s.ha.config(); c != nil {
+			if c := s.ha.own(); c != nil {
 				in.Token = c.Token
 			}
 		}

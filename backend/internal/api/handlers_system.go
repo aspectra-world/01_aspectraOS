@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -25,6 +26,56 @@ func (s *Server) disks(w http.ResponseWriter, r *http.Request, _ *auth.Session) 
 		return err
 	}
 	return ok(w, d)
+}
+
+var diskNameRe = regexp.MustCompile(`^[a-z][a-z0-9]{1,15}$`)
+
+// formatDisk erases an additional disk and mounts it under /mnt/aspectra/<name>.
+// The disk's name must be typed again as confirmation.
+func (s *Server) formatDisk(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	if !s.Host.Managed {
+		return bad("Nur auf einem installierten aspectraOS möglich")
+	}
+	var in struct{ Confirm, Name string }
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	dev := r.PathValue("disk")
+	if !diskNameRe.MatchString(dev) || in.Confirm != dev {
+		return bad("Zur Bestätigung den Namen des Laufwerks eintippen")
+	}
+	disks, err := s.Host.Disks(r.Context())
+	if err != nil {
+		return err
+	}
+	var d *system.Disk
+	for i := range disks {
+		if disks[i].Name == dev {
+			d = &disks[i]
+		}
+	}
+	if d == nil {
+		return notFound("Laufwerk nicht gefunden")
+	}
+	if !d.Formattable {
+		return bad(d.Reason)
+	}
+	disk := *d
+	job, err := s.Jobs.Start("disk-format", "disk:"+dev, "manual", user(sess), func(j *jobs.Job) error {
+		j.Step("Laufwerk "+dev+" formatieren", 10)
+		f := &system.Formatter{Run: system.RunHost, Fstab: "/etc/fstab", Log: j.Logf}
+		path, err := f.Format(context.Background(), disk, in.Name)
+		if err != nil {
+			return err
+		}
+		j.Step("Eingehängt unter "+path, 100)
+		return nil
+	})
+	s.Audit.Record(user(sess), "disk.format", dev, err, in.Name)
+	if err != nil {
+		return err
+	}
+	return ok(w, job)
 }
 
 func (s *Server) getNetwork(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
@@ -152,12 +203,12 @@ func (s *Server) installFFmpeg(w http.ResponseWriter, r *http.Request, sess *aut
 	job, err := s.Jobs.Start("package-install", "ffmpeg", "manual", user(sess), func(j *jobs.Job) error {
 		ctx := context.Background()
 		j.Step("Paketquellen aktualisieren", 20)
-		if out, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+		if out, err := system.RunHost(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
 			j.Logf("%s", out)
 			return err
 		}
 		j.Step("ffmpeg installieren", 50)
-		out, err := system.Run(ctx, 15*time.Minute, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-install-recommends", "ffmpeg")
+		out, err := system.RunHost(ctx, 15*time.Minute, "apt-get", "install", "-y", "--no-install-recommends", "ffmpeg")
 		j.Logf("%s", out)
 		return err
 	})

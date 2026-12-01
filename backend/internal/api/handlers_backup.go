@@ -83,12 +83,12 @@ func (s *Server) installRestic(w http.ResponseWriter, r *http.Request, sess *aut
 	job, err := s.Jobs.Start("package-install", "restic", "manual", user(sess), func(j *jobs.Job) error {
 		ctx := context.Background()
 		j.Step("Paketquellen aktualisieren", 20)
-		if out, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+		if out, err := system.RunHost(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
 			j.Logf("%s", out)
 			return err
 		}
 		j.Step("restic und rclone installieren", 50)
-		out, err := system.Run(ctx, 15*time.Minute, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-install-recommends", "restic", "rclone")
+		out, err := system.RunHost(ctx, 15*time.Minute, "apt-get", "install", "-y", "--no-install-recommends", "restic", "rclone")
 		j.Logf("%s", out)
 		return err
 	})

@@ -1,8 +1,8 @@
 import { Archive, Bell, CalendarDays, DoorOpen, FileDown, Globe, Workflow, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { apiSrc, del, get, post, put, type SystemInfo, type User } from '../lib/api'
+import { apiSrc, del, get, post, put, type Job, type SystemInfo, type User } from '../lib/api'
 import { bytes, dateTime, duration, pct } from '../lib/format'
-import { toast, useLive } from '../lib/live'
+import { toast, trackJob, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
 import type { ShellCtx } from '../components/Shell'
 import { Badge, Button, Confirm, cx, ErrorNote, Field, Input, Modal, Progress, Section, Spinner, Tabs, Toggle } from '../components/ui'
@@ -220,13 +220,16 @@ function NetworkSection() {
   )
 }
 
-type Disk = { name: string; model: string; size: number; type: string; mountpoint: string; fstype: string; fsUsed: number; fsSize: number; children?: Disk[] }
+type Disk = { name: string; model: string; size: number; type: string; mountpoint: string; fstype: string; fsUsed: number; fsSize: number; children?: Disk[]; formattable?: boolean; reason?: string }
 
 function Storage() {
   const [disks, setDisks] = useState<Disk[] | null>(null)
   const [err, setErr] = useState('')
+  const [fmt, setFmt] = useState<Disk | null>(null)
+  const [label, setLabel] = useState('daten')
   const s = useLive((x) => x.stats)
-  useEffect(() => { get<Disk[]>('/system/disks').then(setDisks).catch((e) => setErr(e.message)) }, [])
+  const jobVersion = useLive((x) => x.jobVersion)
+  useEffect(() => { get<Disk[]>('/system/disks').then(setDisks).catch((e) => setErr(e.message)) }, [jobVersion])
   const flat = (d: Disk, depth = 0): React.ReactNode[] => [
     <div key={d.name} className="flex items-center gap-3 border-b border-line px-4 py-3 text-sm last:border-0" style={{ paddingLeft: 16 + depth * 20 }}>
       <HardDrive className="size-4 shrink-0 text-muted" />
@@ -234,6 +237,9 @@ function Storage() {
         <div className="text-xs text-muted">{d.type} · {bytes(d.size)}{d.fstype && ` · ${d.fstype}`}{d.mountpoint && ` · ${d.mountpoint}`}</div>
         {d.fsSize > 0 && <div className="mt-2 max-w-xs"><Progress value={pct(d.fsUsed, d.fsSize)} /></div>}</div>
       {d.fsSize > 0 && <span className="text-xs text-muted">{bytes(d.fsUsed)} / {bytes(d.fsSize)}</span>}
+      {depth === 0 && d.type === 'disk' && (d.formattable
+        ? <Button size="sm" variant="ghost" onClick={() => { setLabel('daten'); setFmt(d) }}>Formatieren</Button>
+        : d.reason && <span className="hidden text-xs text-muted sm:inline" title={d.reason}>{d.reason === 'Auf diesem Laufwerk läuft aspectraOS' ? 'Systemlaufwerk' : 'in Benutzung'}</span>)}
     </div>,
     ...(d.children ?? []).flatMap((c) => flat(c, depth + 1)),
   ]
@@ -249,7 +255,13 @@ function Storage() {
       )}
       <Section title="Laufwerke">
         {err ? <ErrorNote>{err}</ErrorNote> : !disks ? <Spinner /> : <div className="overflow-hidden rounded-2xl border border-line">{disks.flatMap((d) => flat(d))}</div>}
+        <p className="text-xs text-muted">Weitere Festplatten lassen sich hier für aspectraOS formatieren. Sie werden dauerhaft unter /mnt/aspectra/&lt;Name&gt; eingehängt – z. B. als Ziel für Sicherungen oder für App-Daten.</p>
       </Section>
+      <Confirm open={!!fmt} onClose={() => setFmt(null)} title={`${fmt?.name ?? ''} formatieren?`} action="Formatieren" typeToConfirm={fmt?.name}
+        body={<>Alle Daten auf <b className="text-[var(--fg)]">{fmt?.name}{fmt?.model ? ` (${fmt.model}, ${bytes(fmt.size)})` : ''}</b> werden <b className="text-[var(--fg)]">endgültig gelöscht</b>. Danach hat das Laufwerk eine ext4-Partition und ist unter /mnt/aspectra/{label || '…'} nutzbar.</>}
+        onConfirm={async () => { trackJob(await post<Job>(`/system/disks/${fmt!.name}/format`, { confirm: fmt!.name, name: label })) }}>
+        <Input label="Name im System" value={label} maxLength={16} onChange={(e) => setLabel(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} hint="a–z, 0–9 und -; wird zu /mnt/aspectra/<Name>" />
+      </Confirm>
     </div>
   )
 }

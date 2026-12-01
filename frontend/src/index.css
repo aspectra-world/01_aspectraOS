@@ -97,6 +97,8 @@ h1, h2, .font-display { font-family: var(--font-display); font-weight: 500; lett
 .scroll-thin::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
 
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 10px; }
+/* the search field sits flush in its dialog: no focus frame (the caret and the dialog show focus) */
+.spotlight-input:focus-visible { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
@@ -196,4 +198,7 @@ h1, h2, .font-display { font-family: var(--font-display); font-weight: 500; lett
   border-bottom: 2px solid var(--color-accent); transform: scaleX(.5);
 }
 .dock[data-dock-style='tile'] .is-on .dock-dot { transform: scaleX(1); opacity: .9; }
+/* the orbit arc stays under the tile, also when the task bar sits left or right */
+:root[data-dock-pos] .dock[data-dock-style='tile'] .dock-dot { top: auto; bottom: -7px; left: auto; right: auto; }
+@media (min-width: 640px) { :root:is([data-dock-pos='left'], [data-dock-pos='right']) .dock[data-dock-style='tile'] .dock-shelf { gap: 13px; } }
 .dock-shelf { background: var(--panel); box-shadow: var(--panel-edge), var(--shadow); border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }

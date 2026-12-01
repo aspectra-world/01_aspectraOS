@@ -41,6 +41,28 @@ func Run(ctx context.Context, timeout time.Duration, name string, args ...string
 	return string(out), nil
 }
 
+// RunHost runs a package command (apt-get, apt-mark) outside aspectrad's systemd
+// sandbox. aspectrad.service forbids setuid files (RestrictSUIDSGID) and kernel
+// module paths (ProtectKernelModules); dpkg needs both when it upgrades packages
+// such as sudo or the kernel. systemd-run starts a transient unit without these
+// limits and passes the output back. Without systemd (development) it runs directly.
+func RunHost(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error) {
+	if _, err := exec.LookPath("systemd-run"); err != nil || !systemdRunning() {
+		return Run(ctx, timeout, name, args...)
+	}
+	full := []string{"--wait", "--pipe", "--collect", "--quiet", "--service-type=exec",
+		fmt.Sprintf("--unit=aspectra-pkg-%d", time.Now().UnixNano()),
+		fmt.Sprintf("--property=RuntimeMaxSec=%d", int(timeout.Seconds())),
+		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=LC_ALL=C",
+		"--", name}
+	return Run(ctx, timeout+time.Minute, "systemd-run", append(full, args...)...)
+}
+
+func systemdRunning() bool {
+	_, err := os.Stat("/run/systemd/system")
+	return err == nil
+}
+
 func lastLines(s string, n int) string {
 	l := strings.Split(strings.TrimSpace(s), "\n")
 	if len(l) > n {
@@ -183,6 +205,9 @@ type Disk struct {
 	FSUsed     uint64 `json:"fsUsed"`
 	FSSize     uint64 `json:"fsSize"`
 	Children   []Disk `json:"children,omitempty"`
+	// whole disks only: may it be formatted for aspectraOS, and why not
+	Formattable bool   `json:"formattable"`
+	Reason      string `json:"reason,omitempty"`
 }
 
 func (h *Host) Disks(ctx context.Context) ([]Disk, error) {
@@ -199,13 +224,17 @@ func (h *Host) Disks(ctx context.Context) ([]Disk, error) {
 	res := []Disk{}
 	for _, r := range raw.Blockdevices {
 		d := parseDisk(r)
-		if d.Type == "loop" || strings.HasPrefix(d.Name, "zram") {
+		// virtual block devices without media (nbd, ram, zram, loop) are no disks
+		if d.Type == "loop" || d.Size == 0 || virtualDisk.MatchString(d.Name) {
 			continue
 		}
+		d.Formattable, d.Reason = DiskUse(d)
 		res = append(res, d)
 	}
 	return res, nil
 }
+
+var virtualDisk = regexp.MustCompile(`^(nbd|ram|zram|loop)\d+$`)
 
 func parseDisk(r json.RawMessage) Disk {
 	var m map[string]any

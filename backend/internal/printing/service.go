@@ -16,6 +16,9 @@ import (
 type Publisher interface{ Publish(kind string, data any) }
 
 type Service struct {
+	// SharedHA returns aspectra Home's Home Assistant address and token ("" when not connected);
+	// Printing uses it when it has no connection of its own.
+	SharedHA func() (url, token string)
 	db       *sql.DB
 	log      *slog.Logger
 	hub      Publisher

@@ -117,7 +117,16 @@ function CloudSection({ onChanged }: { onChanged: () => void }) {
 }
 
 function HomeAssistantSection() {
-  const ha = useData<{ connected: boolean; url: string | null }>(`${P}/settings/homeassistant`)
+  const ha = useData<{ connected: boolean; url: string | null; source: '' | 'own' | 'home' }>(`${P}/settings/homeassistant`)
+  const [ownForm, setOwnForm] = useState(false)
+  const [plugs, setPlugs] = useState<{ id: string; name: string; energy?: string; sw?: string }[]>([])
+  useEffect(() => {
+    if (!ha.data?.connected) return
+    // plugs already added in aspectra Home: pick instead of typing entity IDs
+    get<{ devices: { id: string; name: string; status: string; energy?: string; entities: { id: string; domain: string }[] }[] }>('/home/devices')
+      .then((o) => setPlugs(o.devices.filter((d) => d.status === 'added').map((d) => ({ id: d.id, name: d.name, energy: d.energy, sw: d.entities.find((e) => e.domain === 'switch')?.id })).filter((d) => d.energy || d.sw)))
+      .catch(() => setPlugs([]))
+  }, [ha.data?.connected])
   const en = useData<{ entity: string | null; centsPerKWh: number | null; powerSwitch: string | null }>(`${P}/settings/energy`, [ha.data?.connected])
   const [url, setUrl] = useState('')
   const [token, setToken] = useState('')
@@ -133,20 +142,39 @@ function HomeAssistantSection() {
     <Section title="Home Assistant & Steckdose">
       <div className="space-y-4 rounded-2xl border border-line p-4">
         <p className="text-sm text-muted">Über die Steckdose des Druckers in Home Assistant: Stromverbrauch und -kosten je Druck, Ein/Aus auf der Druckerseite und automatisches Ausschalten nach dem Druck, sobald die Düse abgekühlt ist.</p>
-        <form className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]" onSubmit={async (e) => {
+        {ha.data.source === 'home' && !ownForm && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-chip px-3 py-2.5 text-sm">
+            <span>Verbunden über <b>aspectra Home</b> <span className="text-muted">({ha.data.url})</span> – kein eigener Token nötig.</span>
+            <button type="button" className="text-xs text-muted underline" onClick={() => setOwnForm(true)}>Andere Home-Assistant-Instanz verwenden</button>
+          </div>
+        )}
+        {(ha.data.source !== 'home' || ownForm) && <form className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]" onSubmit={async (e) => {
           e.preventDefault(); setBusy('ha'); setErr('')
           try { ha.setData(await put(`${P}/settings/homeassistant`, { url, token })); setToken(''); toast('success', 'Home Assistant verbunden', url) } catch (er) { setErr(problem(er)) } finally { setBusy('') }
         }}>
           <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://homeassistant.local:8123" />
           <Input value={token} onChange={(e) => setToken(e.target.value)} type="password" autoComplete="off" placeholder={ha.data.connected ? 'Token gespeichert' : 'Langlebiges Zugriffstoken'} />
-          <Button variant="primary" loading={busy === 'ha'}>{ha.data.connected ? 'Aktualisieren' : 'Verbinden'}</Button>
-        </form>
+          <Button variant="primary" loading={busy === 'ha'}>{ha.data.source === 'own' ? 'Aktualisieren' : 'Verbinden'}</Button>
+        </form>}
+        {!ha.data.connected && <p className="text-xs text-muted">Tipp: Ist Home Assistant schon in aspectra Home verbunden, nutzt Printing diese Verbindung automatisch.</p>}
         {ha.data.connected && (
           <form className="space-y-2" onSubmit={async (e) => {
             e.preventDefault(); setBusy('en'); setErr('')
             const cents = price.trim() ? parseFloat(price.replace(',', '.')) : null
             try { const r = await put<{ meter: number }>(`${P}/settings/energy`, { entity, centsPerKWh: cents, powerSwitch: sw }); toast('success', 'Steckdose gespeichert', `Zähler steht bei ${r.meter.toLocaleString('de-DE')} kWh`); en.reload() } catch (er) { setErr(problem(er)) } finally { setBusy('') }
           }}>
+            {plugs.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[13px] font-medium text-muted">Steckdose aus aspectra Home</div>
+                <div className="flex flex-wrap gap-2">
+                  {plugs.map((d) => { const on = (!!d.energy && d.energy === entity) || (!!d.sw && d.sw === sw); return (
+                    <button type="button" key={d.id} onClick={() => { setEntity(d.energy ?? ''); setSw(d.sw ?? '') }}
+                      className={'rounded-full border px-3 py-1.5 text-sm ' + (on ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10' : 'border-line')}>{d.name}</button>
+                  ) })}
+                </div>
+                <p className="text-xs text-muted">Füllt Energiezähler und Schalter aus. Oder unten von Hand eintragen.</p>
+              </div>
+            )}
             <div className="grid gap-2 sm:grid-cols-3">
               <Input value={entity} onChange={(e) => setEntity(e.target.value)} placeholder="sensor.drucker_energy" label="Energiezähler" />
               <Input value={sw} onChange={(e) => setSw(e.target.value)} placeholder="switch.drucker" label="Schalter (optional)" />
@@ -159,7 +187,7 @@ function HomeAssistantSection() {
           </form>
         )}
         <ErrorNote>{err}</ErrorNote>
-        {ha.data.connected && <button className="text-xs text-muted underline" onClick={async () => { await del(`${P}/settings/homeassistant`); ha.reload() }}>Verbindung zu Home Assistant trennen</button>}
+        {ha.data.source === 'own' && <button className="text-xs text-muted underline" onClick={async () => { await del(`${P}/settings/homeassistant`); setOwnForm(false); ha.reload() }}>Eigene Verbindung zu Home Assistant trennen</button>}
       </div>
     </Section>
   )

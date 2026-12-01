@@ -92,3 +92,4 @@
 - Gäste bekommen keine Live-Verbindung; Gerätezustände werden alle 5 Sekunden neu geladen.
 - Passkeys brauchen HTTPS mit einem Namen; ein Wechsel des Namens (z. B. von `aspectra.local` auf die eigene Domain) erfordert neue Passkeys.
 - DNS-01: nur Cloudflare, Hetzner DNS, deSEC und DuckDNS.
+- Festplatten formatieren: immer das ganze Laufwerk mit einer ext4-Partition; kein RAID, LVM, Btrfs/ZFS oder NTFS/exFAT. Aushängen oder Entfernen eines formatierten Laufwerks geht derzeit nur über die Konsole (`/etc/fstab`, Einträge unter `/mnt/aspectra`).

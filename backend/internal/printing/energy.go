@@ -40,12 +40,36 @@ type homeAssistant struct {
 	hc *http.Client
 }
 
+// config: Printing's own connection, else the one aspectra Home already has.
 func (h *homeAssistant) config() *HAConfig {
+	if c := h.own(); c != nil {
+		return c
+	}
+	if h.s.SharedHA != nil {
+		if url, token := h.s.SharedHA(); url != "" && token != "" {
+			return &HAConfig{URL: url, Token: token}
+		}
+	}
+	return nil
+}
+
+func (h *homeAssistant) own() *HAConfig {
 	var c HAConfig
 	if !getSetting(h.s.db, "ha", &c) || c.URL == "" || c.Token == "" {
 		return nil
 	}
 	return &c
+}
+
+// source: "own", "home" (aspectra Home's connection) or "".
+func (h *homeAssistant) source() string {
+	if h.own() != nil {
+		return "own"
+	}
+	if h.config() != nil {
+		return "home"
+	}
+	return ""
 }
 
 func (h *homeAssistant) call(cfg *HAConfig, method, path string, body any) (map[string]any, error) {

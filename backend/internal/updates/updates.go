@@ -167,7 +167,7 @@ func (s *Service) Check(ctx context.Context) (Result, error) {
 		r.Compose.Error = "Docker Compose nicht gefunden"
 	}
 	if s.Host.Managed {
-		if _, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+		if _, err := system.RunHost(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
 			r.System.Error = "Paketquellen konnten nicht aktualisiert werden: " + err.Error()
 		}
 		r.Docker.Available = aptCandidate(ctx, "docker-ce", r.Docker.Installed)
@@ -276,14 +276,14 @@ func (s *Service) UpdateDocker(trigger, user string) (jobs.Info, error) {
 		j.SetVersions(before.Version, "")
 		j.Logf("Hinweis: Während des Updates werden laufende Container kurz unterbrochen (live-restore ist aktiv, wo möglich).")
 		j.Step("Paketquellen aktualisieren", 10)
-		if _, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+		if _, err := system.RunHost(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
 			return err
 		}
 		j.Step("Docker-Pakete aktualisieren", 30)
-		system.Run(ctx, time.Minute, "apt-mark", append([]string{"unhold"}, dockerPkgs...)...)
-		defer system.Run(context.Background(), time.Minute, "apt-mark", append([]string{"hold"}, dockerPkgs...)...)
+		system.RunHost(ctx, time.Minute, "apt-mark", append([]string{"unhold"}, dockerPkgs...)...)
+		defer system.RunHost(context.Background(), time.Minute, "apt-mark", append([]string{"hold"}, dockerPkgs...)...)
 		args := append([]string{"install", "-y", "-q", "--only-upgrade", "-o", "Dpkg::Options::=--force-confold"}, dockerPkgs...)
-		if out, err := system.Run(ctx, 30*time.Minute, "apt-get", args...); err != nil {
+		if out, err := system.RunHost(ctx, 30*time.Minute, "apt-get", args...); err != nil {
 			j.Logf("%s", out)
 			return err
 		}
@@ -319,11 +319,11 @@ func (s *Service) UpdateSystem(trigger, user string) (jobs.Info, error) {
 	return s.Jobs.Start("system-update", "system", trigger, user, func(j *jobs.Job) error {
 		ctx := context.Background()
 		j.Step("Paketquellen aktualisieren", 10)
-		if _, err := system.Run(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
+		if _, err := system.RunHost(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
 			return err
 		}
 		j.Step("Systempakete aktualisieren", 30)
-		out, err := system.Run(ctx, 60*time.Minute, "apt-get", "upgrade", "-y", "-q", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-confdef")
+		out, err := system.RunHost(ctx, 60*time.Minute, "apt-get", "upgrade", "-y", "-q", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-confdef")
 		for _, l := range strings.Split(out, "\n") {
 			if strings.HasPrefix(l, "Setting up") || strings.HasPrefix(l, "Unpacking") {
 				j.Logf("%s", l)

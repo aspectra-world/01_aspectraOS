@@ -426,3 +426,32 @@ func TestHTTPRolesAndValidation(t *testing.T) {
 		t.Fatal("access code sent to the browser")
 	}
 }
+
+func TestPlugThroughAspectraHomeConnection(t *testing.T) {
+	w := newWorld(t)
+	if w.s.ha.config() != nil || w.s.ha.source() != "" {
+		t.Fatal("connected without any configuration")
+	}
+	w.s.SharedHA = func() (string, string) { return w.ha.URL, "good-token" }
+	if w.s.ha.source() != "home" {
+		t.Fatalf("source %q", w.s.ha.source())
+	}
+	w.meter = 12.5
+	if v, err := w.s.ha.readMeter("sensor.plug_energy"); err != nil || v != 12.5 {
+		t.Fatalf("meter via aspectra Home: %v %v", v, err)
+	}
+	if err := w.s.ha.setSwitch("switch.plug", false); err != nil || w.plug() != "off" {
+		t.Fatalf("switch via aspectra Home: %v %s", err, w.plug())
+	}
+	// an own connection takes precedence
+	setSetting(w.s.db, "ha", HAConfig{URL: w.ha.URL, Token: "good-token"})
+	if w.s.ha.source() != "own" {
+		t.Error("own connection ignored")
+	}
+	// aspectra Home disconnected: nothing left
+	setSetting(w.s.db, "ha", nil)
+	w.s.SharedHA = func() (string, string) { return "", "" }
+	if w.s.ha.config() != nil {
+		t.Error("still connected")
+	}
+}
