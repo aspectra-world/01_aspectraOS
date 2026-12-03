@@ -149,13 +149,26 @@ function CameraBox({ printer, online, admin, cameraMode }: { printer: Printer; o
   const [on, setOn] = useState(true)
   const [failed, setFailed] = useState(false)
   const [nonce, setNonce] = useState(() => Date.now())
-  const cam = useData<{ mode: string; ffmpeg: boolean }>(`${P}/printers/${printer.id}/camera`, [cameraMode])
+  const cam = useData<{ mode: string; ffmpeg: boolean; error?: string; frameAge?: number }>(`${P}/printers/${printer.id}/camera`, [cameraMode])
+  const [stuck, setStuck] = useState('') // why the camera sends nothing; kept until "try again"
+  // while the stream is open: ask why no picture arrives (the stream itself stays silent)
+  useEffect(() => {
+    if (!on || !online || failed || stuck) return
+    const t = setInterval(() => cam.reload(), 3000)
+    return () => clearInterval(t)
+  }, [on, online, failed, stuck]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const d = cam.data
+    if (d?.error && (d.frameAge === undefined || d.frameAge < 0 || d.frameAge > 10)) setStuck(d.error)
+  }, [cam.data])
+  const stalled = !!stuck
   const [installing, setInstalling] = useState(false)
   if (!printer.host) return <div className="grid aspect-video place-items-center rounded-3xl bg-black/80 text-sm text-white/60">Ohne Adresse im Heimnetz keine Kamera</div>
   const mode = cam.data?.mode ?? cameraMode
   const message = !online ? 'Drucker nicht verbunden'
     : mode === 'disabled' ? 'Kamera am Drucker aus: Einstellungen → Netzwerk → „LAN Only Liveview“ einschalten'
     : mode === 'rtsp' && cam.data && !cam.data.ffmpeg ? 'Für die Kamera dieses Druckers (RTSP) wird ffmpeg gebraucht'
+    : stalled && on ? stuck
     : failed ? (mode === 'rtsp' ? 'Kamera nicht erreichbar' : 'Kamera nicht erreichbar – am Drucker unter Einstellungen → Netzwerk „LAN Only Liveview“ einschalten (Port 6000 muss im Heimnetz erreichbar sein)')
     : !on ? 'Kamera aus' : ''
   const install = async () => {
@@ -176,7 +189,7 @@ function CameraBox({ printer, online, admin, cameraMode }: { printer: Printer; o
             <div className="space-y-3">
               <div>{message}</div>
               {mode === 'rtsp' && cam.data && !cam.data.ffmpeg && admin && <Button size="sm" loading={installing} onClick={install}>ffmpeg installieren</Button>}
-              {failed && <Button size="sm" onClick={() => { setFailed(false); setNonce(Date.now()) }}>Erneut versuchen</Button>}
+              {(failed || stalled) && <Button size="sm" onClick={() => { setFailed(false); setStuck(''); setNonce(Date.now()) }}>Erneut versuchen</Button>}
             </div>
           </div>}
       {mode === 'rtsp' && !message && <span className="absolute left-3 top-3 rounded-full bg-black/50 px-2 py-0.5 text-[11px] text-white/80 backdrop-blur">1080p · 5 fps</span>}

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.4 – 2026-12-03
+
+### Deutsch
+- **aspectra Printing, Kamera von A1/A1 mini/P1:**
+  - Die Verbindung zur Kamera (Port 6000) erlaubt jetzt auch TLS mit RSA-Schlüsselaustausch. Diesen bietet Go nicht mehr von selbst an, eingebettete Kamera-Server können aber unter Umständen nur ihn.
+  - Statt eines schwarzen Bildes zeigt die Oberfläche, warum keine Bilder kommen: Port geschlossen („LAN Only Liveview“ einschalten), Drucker antwortet nicht, Anmeldung abgelehnt (Zugangscode) oder verbunden, aber keine Bilder. Dazu gibt es „Erneut versuchen“.
+
+### English
+- **aspectra Printing, camera of the A1/A1 mini/P1:**
+  - The camera connection (port 6000) now also allows TLS with RSA key exchange. Go no longer offers it by default, but embedded camera servers may only speak it.
+  - Instead of a black picture the UI shows why no frames arrive: port closed (switch on "LAN Only Liveview"), printer not answering, login rejected (access code), or connected but no frames. "Try again" restarts it.
+
 ## 0.10.3 – 2026-12-03
 
 ### Deutsch

@@ -220,5 +220,12 @@ func (s *Service) cameraMode(id int64) string {
 func (s *Service) CameraStatus(id int64) map[string]any {
 	mode := s.cameraMode(id)
 	_, err := exec.LookPath("ffmpeg")
-	return map[string]any{"mode": mode, "ffmpeg": err == nil}
+	out := map[string]any{"mode": mode, "ffmpeg": err == nil, "error": "", "frameAge": -1}
+	if at, problem := s.cameras.State(id); !at.IsZero() || problem != "" {
+		out["error"] = problem
+		if !at.IsZero() {
+			out["frameAge"] = int(time.Since(at).Seconds())
+		}
+	}
+	return out
 }

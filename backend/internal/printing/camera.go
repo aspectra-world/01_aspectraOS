@@ -29,6 +29,8 @@ const (
 	maxFrame           = 4 << 20
 )
 
+var cameraReadTimeout = 15 * time.Second // tests shorten it
+
 func loginPacket(accessCode string) []byte {
 	p := make([]byte, 80)
 	binary.LittleEndian.PutUint32(p[0:], 0x40)
@@ -89,8 +91,45 @@ type Cameras struct {
 func newCameras(access func(int64) *Access, log *slog.Logger) *Cameras {
 	return &Cameras{feeds: map[int64]*feed{}, access: access, log: log, dial: func(a Access) (net.Conn, error) {
 		d := &net.Dialer{Timeout: 15 * time.Second}
-		return tls.DialWithDialer(d, "tcp", fmt.Sprintf("%s:%d", a.Host, a.cameraPort()), &tls.Config{InsecureSkipVerify: true}) //nolint:gosec
+		return tls.DialWithDialer(d, "tcp", fmt.Sprintf("%s:%d", a.Host, a.cameraPort()), cameraTLS())
 	}}
+}
+
+// cameraTLS: the printer's camera server is a small embedded TLS stack with a
+// self-signed certificate; besides Go's defaults it may only speak RSA key
+// exchange, which Go no longer offers unless asked for.
+func cameraTLS() *tls.Config {
+	suites := []uint16{}
+	for _, cs := range tls.CipherSuites() {
+		suites = append(suites, cs.ID)
+	}
+	suites = append(suites, tls.TLS_RSA_WITH_AES_128_GCM_SHA256, tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
+		tls.TLS_RSA_WITH_AES_128_CBC_SHA, tls.TLS_RSA_WITH_AES_256_CBC_SHA)
+	return &tls.Config{InsecureSkipVerify: true, CipherSuites: suites} //nolint:gosec // home network, self-signed printer certificate
+}
+
+// cameraError turns what went wrong on port 6000 into something a person can act on.
+func cameraError(err error, stage string) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	var ne net.Error
+	switch {
+	case errors.Is(err, net.ErrClosed):
+		return err
+	case strings.Contains(msg, "connection refused"):
+		return errors.New("Der Drucker nimmt auf Port 6000 keine Kamera-Verbindung an – am Drucker unter Einstellungen → Netzwerk „LAN Only Liveview“ einschalten")
+	case stage == "dial" && errors.As(err, &ne) && ne.Timeout(), strings.Contains(msg, "no route to host"), strings.Contains(msg, "host is down"):
+		return errors.New("Der Drucker antwortet nicht (Adresse im Heimnetz prüfen)")
+	case stage == "dial":
+		return fmt.Errorf("Verschlüsselte Verbindung zur Kamera fehlgeschlagen: %v", err)
+	case stage == "first" && errors.As(err, &ne) && ne.Timeout():
+		return errors.New("Mit der Kamera verbunden, aber sie sendet keine Bilder – „LAN Only Liveview“ am Drucker an? Ist die Kamera am Drucker eingeschaltet?")
+	case stage == "first" && (errors.Is(err, io.EOF) || strings.Contains(msg, "reset by peer") || strings.Contains(msg, "broken pipe")):
+		return errors.New("Die Kamera hat die Anmeldung abgelehnt – stimmt der Zugangscode (Einstellungen am Drucker → WLAN/Netzwerk)?")
+	}
+	return err
 }
 
 // subscribe adds a viewer (under the same lock that may create the feed, so a
@@ -265,7 +304,7 @@ func readMJPEG(r io.Reader, onFrame func([]byte)) error {
 func (c *Cameras) port6000(f *feed, a Access) error {
 	conn, err := c.dial(a)
 	if err != nil {
-		return err
+		return cameraError(err, "dial")
 	}
 	defer conn.Close()
 	f.mu.Lock()
@@ -275,11 +314,16 @@ func (c *Cameras) port6000(f *feed, a Access) error {
 	if closed {
 		return net.ErrClosed
 	}
-	conn.SetDeadline(time.Now().Add(15 * time.Second))
+	conn.SetDeadline(time.Now().Add(cameraReadTimeout))
 	if _, err = conn.Write(loginPacket(a.AccessCode)); err != nil {
-		return err
+		return cameraError(err, "first")
 	}
-	return readFrames(&deadlineReader{conn}, f.deliver)
+	got := false
+	err = readFrames(&deadlineReader{conn}, func(j []byte) { got = true; f.deliver(j) })
+	if !got {
+		return cameraError(err, "first")
+	}
+	return err
 }
 
 func (c *Cameras) release(id int64, f *feed) {
@@ -304,6 +348,19 @@ func (c *Cameras) release(id int64, f *feed) {
 		}
 		f.mu.Unlock()
 	})
+}
+
+// State: the age of the newest picture and why the camera fails ("" while fine or unknown).
+func (c *Cameras) State(id int64) (lastFrame time.Time, problem string) {
+	c.mu.Lock()
+	f := c.feeds[id]
+	c.mu.Unlock()
+	if f == nil {
+		return time.Time{}, ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastAt, f.err
 }
 
 // Watch delivers frames as they come; the returned func stops watching. nil for an unknown printer.
@@ -362,6 +419,6 @@ func (c *Cameras) Stop() {
 type deadlineReader struct{ c net.Conn }
 
 func (d *deadlineReader) Read(p []byte) (int, error) {
-	d.c.SetReadDeadline(time.Now().Add(15 * time.Second))
+	d.c.SetReadDeadline(time.Now().Add(cameraReadTimeout))
 	return d.c.Read(p)
 }
