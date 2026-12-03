@@ -30,6 +30,10 @@ Bereiche sind ausdrücklich markiert.
 - **Dev-Umgebung im Browser** (Desktop und 375 × 812): Benachrichtigungen, Automation aus Vorlage angelegt und ausgeführt (Steckdose im Simulator aus, fehlender Kanal sauber gemeldet), Sicherung über die Oberfläche (Warnung bei unlesbaren Dateien), Kalender und Müll aus einem lokalen ICS-Server mit Wiederholungen, Energie aus dem Simulator-Verlauf, Erreichbarkeit, Einkaufsliste, Nova, Gastlink (Token verschwindet aus der Adresse, Widgets gefiltert, fremdes Gerät 403, Docker 401), Dateien gegen `rclone serve webdav` (Hochladen mit Umlaut, Ordner, Liste), 2FA-Einrichtungsdialog mit QR.
 - Hinweis: Auf Docker Desktop für macOS kann restic Dateien im Bind-Mount `.dev-data` nicht lesen (Ein-/Ausgabefehler); die Sicherung meldet das als unvollständig. Auf einem installierten System (ext4) tritt das nicht auf.
 
+## aspectra-agent: Neustart-Regel und Selbst-Update (2026-12-03, 0.10.3)
+
+Von Hand mit echtem Docker und einer lokalen Registry: Agent ohne `--restart` gestartet → setzt sich beim Start selbst auf `unless-stopped` ✔. Neues Image unter demselben Tag → `POST /aspectra/v1/self-update` → Hilfscontainer tauscht den Agent aus (0.10.3-a → 0.10.3-b), Port, Volume, Neustart-Regel und Verbindungsschlüssel bleiben, Hilfs- und Altcontainer entfernt ✔.
+
 ## Nicht automatisiert getestet
 - 0.10: Sicherungen gegen ein echtes restic-Binary und echte Ziele (S3, Nextcloud); Let's Encrypt über DNS-01 gegen den echten Let's-Encrypt-Server (nur die DNS-Anbieter-Aufrufe sind gegen Nachbauten getestet); Passkeys mit echten Authentifikatoren (nur Server-Regeln getestet); Dateien-App gegen eine echte Nextcloud; E-Mail-Versand über einen echten SMTP-Server.
 - Installation auf echter Hardware, Proxmox und VMware (nur QEMU/KVM-kompatible virtuelle Hardware).

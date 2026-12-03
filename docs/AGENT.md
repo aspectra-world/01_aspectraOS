@@ -72,6 +72,37 @@ docker run -d --name aspectra-agent --restart unless-stopped \
 Schlüssel und Zertifikat liegen im Volume `aspectra-agent` und bleiben gleich – die Verbindung in
 aspectraOS muss nicht neu eingerichtet werden.
 
+## Nach einem Neustart des Hosts
+
+Der Agent läuft mit `--restart unless-stopped` und kommt mit Docker von selbst wieder hoch. Ist er
+nach einem Neustart aus:
+
+```bash
+docker start aspectra-agent                 # Agent jetzt starten
+docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' aspectra-agent   # sollte unless-stopped sein
+systemctl is-enabled docker                 # Docker selbst muss beim Booten starten
+sudo systemctl enable --now docker          # falls nicht
+```
+
+Ab Agent 0.10.3 prüft der Agent bei jedem Start seine Neustart-Regel und setzt sie auf
+`unless-stopped`, falls der Container ohne `--restart` angelegt wurde. Dass Docker selbst beim
+Booten startet, kann der Agent nicht einstellen.
+
+## Agent aktualisieren (ab Agent 0.10.3)
+
+*Updates → Docker-Hosts → Agent aktualisieren*: Der Agent lädt das neueste Image seines Tags
+(`ghcr.io/aspectra-world/aspectra-agent:latest`). Ist es neuer, startet er einen kurzlebigen
+Hilfscontainer aus dem neuen Image (`aspectra-agent replace <id>`, nur mit dem Docker-Socket, ohne
+Netzwerk, entfernt sich selbst). Der Helfer erstellt den Agent-Container mit denselben Einstellungen
+neu – Name, Port, Volume (Schlüssel und Zertifikat bleiben), Netzwerk, Neustart-Regel – und stellt
+den alten wieder her, wenn der neue nicht startet. Ältere Agents einmal von Hand aktualisieren:
+
+```bash
+docker pull ghcr.io/aspectra-world/aspectra-agent:latest && docker rm -f aspectra-agent && \
+docker run -d --name aspectra-agent --restart unless-stopped -p 7443:7443 \
+  -v /var/run/docker.sock:/var/run/docker.sock -v aspectra-agent:/data ghcr.io/aspectra-world/aspectra-agent:latest
+```
+
 ## Ressourcen auf dem Homescreen (ab Agent 0.6.0)
 
 Unter *Homescreen → Server wählen* lassen sich neben diesem Server auch eingebundene Docker-Hosts

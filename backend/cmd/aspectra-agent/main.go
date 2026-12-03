@@ -4,9 +4,11 @@
 //	aspectra-agent          run the agent
 //	aspectra-agent key      print the connection key
 //	aspectra-agent rotate   issue a new token (old connections stop working)
+//	aspectra-agent replace <container>   (helper) re-create the agent container with its new image
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"log/slog"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"aspectra.local/aspectrad/internal/agent"
+	"aspectra.local/aspectrad/internal/docker"
 	"aspectra.local/aspectrad/internal/system"
 )
 
@@ -55,9 +58,21 @@ func main() {
 	case "version":
 		fmt.Println(Version)
 		return
+	case "replace":
+		if len(os.Args) < 3 {
+			os.Exit(2)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		if err := agent.Replace(ctx, docker.New(env("DOCKER_SOCKET", "/var/run/docker.sock")), os.Args[2], log); err != nil {
+			log.Error("agent update failed", "err", err)
+			os.Exit(1)
+		}
+		log.Info("agent updated")
+		return
 	case "":
 	default:
-		fmt.Fprintln(os.Stderr, "usage: aspectra-agent [key|rotate|version]")
+		fmt.Fprintln(os.Stderr, "usage: aspectra-agent [key|rotate|version|replace <container>]")
 		os.Exit(2)
 	}
 
@@ -68,6 +83,12 @@ func main() {
 	}
 	tokenFile := filepath.Join(dir, "token")
 	self, _ := os.Hostname()
+	// come back after a reboot, also when the container was created without --restart
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		agent.EnsureRestart(ctx, docker.New(env("DOCKER_SOCKET", "/var/run/docker.sock")), self, log)
+	}()
 	srv := &agent.Server{Socket: env("DOCKER_SOCKET", "/var/run/docker.sock"), Log: log, Version: Version, Self: self,
 		Token: func() string {
 			b, err := os.ReadFile(tokenFile)

@@ -372,6 +372,7 @@ func (s *Server) Handler() http.Handler {
 	adm("POST /api/updates/system", s.updateSystem)
 	adm("POST /api/updates/compose/{name}", s.updateComposeProject)
 	adm("POST /api/updates/hosts/{host}/containers/{id}", s.updateHostContainer)
+	adm("POST /api/updates/hosts/{host}/agent", s.updateHostAgent)
 	adm("GET /api/updates/aspectra", s.selfStatus)
 	adm("PUT /api/updates/aspectra/config", s.selfConfig)
 	adm("POST /api/updates/aspectra", s.selfApply)

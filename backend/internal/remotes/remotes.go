@@ -198,7 +198,8 @@ type HostUpdates struct {
 	Name         string            `json:"name"`
 	Online       bool              `json:"online"`
 	AgentVersion string            `json:"agentVersion"`
-	CanUpdate    bool              `json:"canUpdate"` // agent supports updates
+	CanUpdate    bool              `json:"canUpdate"`     // agent supports updates
+	CanSelf      bool              `json:"canSelfUpdate"` // agent can replace itself (0.10.3+)
 	Error        string            `json:"error,omitempty"`
 	Containers   []ContainerUpdate `json:"containers"` // only those with an update or a check error
 	Checked      int               `json:"checked"`    // containers checked
@@ -250,6 +251,7 @@ func checkHost(ctx context.Context, h Host) HostUpdates {
 		return hu
 	}
 	hu.Online, hu.AgentVersion, hu.CanUpdate = true, info.Version, hasFeature(info.Features, "update")
+	hu.CanSelf = hasFeature(info.Features, "self-update")
 	cs, err := c.Containers(ctx)
 	if err != nil {
 		hu.Error = err.Error()
@@ -334,6 +336,20 @@ func (r *Registry) UpdateContainer(ctx context.Context, hostID, containerID stri
 	}
 	var res agent.UpdateResult
 	err := docker.NewRemote(h.URL, h.Token, h.Fingerprint).Raw(ctx, "POST", "/aspectra/v1/containers/"+containerID+"/update", nil, nil, &res)
+	return res, err
+}
+
+// UpdateAgent asks the host's agent to pull its newest image and replace itself.
+func (r *Registry) UpdateAgent(ctx context.Context, hostID string) (agent.SelfUpdateResult, error) {
+	h, ok := r.Get(hostID)
+	if !ok {
+		return agent.SelfUpdateResult{}, errors.New("unbekannter Docker-Host")
+	}
+	var res agent.SelfUpdateResult
+	err := docker.NewRemote(h.URL, h.Token, h.Fingerprint).Raw(ctx, "POST", "/aspectra/v1/self-update", nil, nil, &res)
+	if docker.IsNotFound(err) {
+		return res, errors.New("Dieser Agent kann sich noch nicht selbst aktualisieren – einmal von Hand auf dem Host neu starten")
+	}
 	return res, err
 }
 

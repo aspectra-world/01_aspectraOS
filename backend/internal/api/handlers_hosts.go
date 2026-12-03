@@ -78,3 +78,20 @@ func (s *Server) serverStats(w http.ResponseWriter, r *http.Request, _ *auth.Ses
 	}
 	return ok(w, map[string]any{"stats": st.Stats, "network": st.Network, "cores": st.Cores, "host": st.Host})
 }
+
+// updateHostAgent: the agent pulls its newest image and replaces itself through a helper container.
+func (s *Server) updateHostAgent(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	h, found := s.Remotes.Get(r.PathValue("host"))
+	if !found {
+		return bad("unbekannter Docker-Host")
+	}
+	res, err := s.Remotes.UpdateAgent(r.Context(), h.ID)
+	if err == nil && res.Error != "" {
+		err = errors.New(res.Error)
+	}
+	s.Audit.Record(user(sess), "dockerhost.agent.update", h.Name, err, res.Image)
+	if err != nil {
+		return &HTTPError{http.StatusBadGateway, err.Error()}
+	}
+	return ok(w, res)
+}

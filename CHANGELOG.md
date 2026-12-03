@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.3 – 2026-12-03
+
+### Deutsch
+- **aspectra-agent startet nach einem Neustart des Hosts zuverlässig:** Der Agent prüft beim Start seine eigene Neustart-Regel und setzt sie auf `unless-stopped`, falls der Container ohne `--restart` angelegt wurde.
+- **„Agent aktualisieren“ direkt in aspectraOS** (*Updates → Docker-Hosts*): Der Agent lädt sein neuestes Image und lässt sich von einem kurzlebigen Hilfscontainer austauschen – mit denselben Einstellungen, demselben Schlüssel und Rückkehr zum alten Container, falls der neue nicht startet. Einmalig muss ein älterer Agent noch von Hand aktualisiert werden.
+- Ist ein Docker-Host nicht erreichbar, zeigt die Updates-Seite die Befehle zum Starten des Agents (`docker start aspectra-agent`) und zum Einschalten von Docker beim Booten.
+
+### English
+- **aspectra-agent comes back reliably after a host reboot:** on start the agent checks its own restart policy and sets it to `unless-stopped` when the container was created without `--restart`.
+- **"Update agent" right in aspectraOS** (*Updates → Docker hosts*): the agent pulls its newest image and has a short-lived helper container replace it – same settings, same key, and back to the old container if the new one does not start. An older agent needs one manual update first.
+- When a Docker host cannot be reached, the Updates page shows the commands to start the agent (`docker start aspectra-agent`) and to enable Docker at boot.
+
 ## 0.10.2 – 2026-12-03
 
 ### Deutsch

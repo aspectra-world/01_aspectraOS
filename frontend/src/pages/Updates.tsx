@@ -8,7 +8,7 @@ import { Badge, Button, Confirm, cx, Empty, ErrorNote, Input, Modal, Progress, S
 type Component = { installed: string; available: string; update: boolean; error?: string }
 type AppUpdate = { id: string; name: string; installedVersion: string; availableVersion: string; catalogUpdate: boolean; imageUpdates: string[]; notice: string; critical: boolean; changelog: string; checkErrors: string[] }
 type HostContainer = { id: string; name: string; image: string; update: boolean; error?: string }
-type HostUpdates = { id: string; name: string; online: boolean; agentVersion: string; canUpdate: boolean; error?: string; containers: HostContainer[]; checked: number }
+type HostUpdates = { id: string; name: string; online: boolean; agentVersion: string; canUpdate: boolean; canSelfUpdate?: boolean; error?: string; containers: HostContainer[]; checked: number }
 type Result = { lastCheck: number; apps: AppUpdate[]; docker: Component; compose: Component; system: Component; systemPackages: string[]; aspectra: Component; rebootNeeded: boolean; count: number; hosts?: HostUpdates[] }
 type Settings = { autoCheck: boolean; checkHours: number; autoApps: 'off' | 'selected' | 'all'; windowStart: string; windowEnd: string; notifySuccess: boolean; notifyFailure: boolean; autoDocker: boolean; autoSystem: boolean; paused: boolean }
 
@@ -166,6 +166,15 @@ function HostsSection({ hosts, busy, server }: { hosts: HostUpdates[]; busy: (ta
   const [showCmd, setShowCmd] = useState(false)
   const old = hosts.filter((h) => h.online && (!h.agentVersion || olderThan(h.agentVersion, server)))
   const [confirm, setConfirm] = useState<{ host: HostUpdates; items: HostContainer[] } | null>(null)
+  const [agentBusy, setAgentBusy] = useState('')
+  const updateAgent = async (h: HostUpdates) => {
+    setAgentBusy(h.id)
+    try {
+      const r = await post<{ started: boolean; current: boolean }>(`/updates/hosts/${h.id}/agent`)
+      if (r.current) toast('success', h.name, 'Der aspectra-agent ist schon aktuell.')
+      else toast('success', h.name, 'Der aspectra-agent wird ausgetauscht und ist in einigen Sekunden wieder da.')
+    } catch (e) { toast('error', `Agent auf ${h.name}`, (e as Error).message) } finally { setAgentBusy('') }
+  }
   const start = async (host: HostUpdates, items: HostContainer[]) => {
     for (const c of items) {
       try { trackJob(await post<Job>(`/updates/hosts/${host.id}/containers/${c.id}`)) } catch (e) { toast('error', c.name, (e as Error).message) }
@@ -187,9 +196,17 @@ function HostsSection({ hosts, busy, server }: { hosts: HostUpdates[]; busy: (ta
                   : !h.error && <Badge tone="ok">{h.checked} Container aktuell</Badge>}
                 {h.agentVersion && <span className="text-xs text-muted">Agent {h.agentVersion}</span>}
                 {old.includes(h) && <Badge tone="warn">Agent veraltet</Badge>}
+                {h.online && h.canSelfUpdate && <Button size="sm" variant="ghost" loading={agentBusy === h.id} onClick={() => updateAgent(h)}>Agent aktualisieren</Button>}
                 {ups.length > 1 && h.canUpdate && <Button size="sm" variant="primary" className="ml-auto" onClick={() => setConfirm({ host: h, items: ups })}>Alle aktualisieren</Button>}
               </div>
               {h.error && <div className="px-4 py-3 text-sm text-muted">{h.error}</div>}
+              {!h.online && (
+                <div className="space-y-1.5 px-4 pb-3 text-xs text-muted">
+                  <p>Nach einem Neustart des Hosts den Agent dort starten:</p>
+                  <code className="block select-all rounded-lg bg-chip px-2.5 py-1.5 font-mono text-[var(--fg)]">docker start aspectra-agent</code>
+                  <p>Startet Docker selbst nicht beim Booten: <code className="select-all font-mono text-[var(--fg)]">sudo systemctl enable --now docker</code>. Ab Agent 0.10.3 sorgt der Agent selbst dafür, dass Docker ihn nach einem Neustart wieder startet.</p>
+                </div>
+              )}
               {ups.map((c) => (
                 <div key={c.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
                   <div className="min-w-0 flex-1"><div className="truncate font-medium">{c.name}</div><div className="truncate font-mono text-xs text-muted">{c.image} · neues Image verfügbar</div></div>
@@ -207,7 +224,7 @@ function HostsSection({ hosts, busy, server }: { hosts: HostUpdates[]; busy: (ta
       {old.length > 0 ? (
         <div className="mt-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4">
           <div className="mb-2 flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-amber-500" />aspectra-agent aktualisieren auf {old.map((h) => h.name).join(', ')}</div>
-          <AgentCommand intro={`Diese Hosts laufen mit einem älteren Agent als aspectraOS ${server}. Neue Funktionen (z. B. Ressourcen auf dem Homescreen) brauchen den aktuellen Agent. Auf dem Host ausführen:`} />
+          <AgentCommand intro={`Diese Hosts laufen mit einem älteren Agent als aspectraOS ${server}. Neue Funktionen brauchen den aktuellen Agent. Einmal auf dem Host ausführen – ab Agent 0.10.3 geht das danach mit „Agent aktualisieren“ direkt hier:`} />
         </div>
       ) : (
         <button onClick={() => setShowCmd((v) => !v)} className="mt-3 inline-flex items-center gap-1 text-xs text-muted hover:text-[var(--fg)]">

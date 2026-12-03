@@ -327,6 +327,15 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
 		res := Update(ctx, docker.New(s.Socket), cid, s.Self)
 		s.Log.Info("update done", "container", cid, "updated", res.Updated, "rolledBack", res.RolledBack, "error", res.Error)
 		json.NewEncoder(w).Encode(res)
+	case r.Method == http.MethodPost && r.URL.Path == "/aspectra/v1/self-update":
+		s.updMu.Lock()
+		defer s.updMu.Unlock()
+		s.Log.Info("self-update", "ip", ip)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		res := SelfUpdate(ctx, docker.New(s.Socket), s.Self)
+		s.Log.Info("self-update", "started", res.Started, "current", res.Current, "error", res.Error)
+		json.NewEncoder(w).Encode(res)
 	default:
 		writeErr(w, http.StatusNotFound, "unbekannte Agent-Funktion")
 	}
