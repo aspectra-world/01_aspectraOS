@@ -156,7 +156,8 @@ function CameraBox({ printer, online, admin, cameraMode }: { printer: Printer; o
   const message = !online ? 'Drucker nicht verbunden'
     : mode === 'disabled' ? 'Kamera am Drucker aus: Einstellungen → Netzwerk → „LAN Only Liveview“ einschalten'
     : mode === 'rtsp' && cam.data && !cam.data.ffmpeg ? 'Für die Kamera dieses Druckers (RTSP) wird ffmpeg gebraucht'
-    : failed ? 'Kamera nicht erreichbar' : !on ? 'Kamera aus' : ''
+    : failed ? (mode === 'rtsp' ? 'Kamera nicht erreichbar' : 'Kamera nicht erreichbar – am Drucker unter Einstellungen → Netzwerk „LAN Only Liveview“ einschalten (Port 6000 muss im Heimnetz erreichbar sein)')
+    : !on ? 'Kamera aus' : ''
   const install = async () => {
     setInstalling(true)
     try {

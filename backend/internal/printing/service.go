@@ -194,16 +194,24 @@ func (s *Service) Card() Card {
 	return c
 }
 
-// cameraMode: what the printer itself says about its camera, else what its model has.
+// cameraMode: A1 and P1 always stream JPEGs on port 6000 – they have no RTSP
+// and report ipcam.rtsp_url "disable", which must not switch their camera off.
+// Other printers: what they report, else what their model has.
 func (s *Service) cameraMode(id int64) string {
+	model := ""
+	if p := s.Printers.Get(id); p != nil {
+		model = Model(p.Serial)
+	}
+	switch model {
+	case "A1", "A1 mini", "P1":
+		return ""
+	}
 	if sn := s.Printers.Snapshot(id); sn != nil && sn.Status != nil && sn.Status.Camera != "" {
 		return sn.Status.Camera
 	}
-	if p := s.Printers.Get(id); p != nil {
-		switch Model(p.Serial) {
-		case "P2S", "H2", "X1":
-			return "rtsp"
-		}
+	switch model {
+	case "P2S", "H2", "X1":
+		return "rtsp"
 	}
 	return ""
 }

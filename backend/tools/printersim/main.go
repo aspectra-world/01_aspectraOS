@@ -94,6 +94,9 @@ func (p *printer) report(full bool) map[string]any {
 		"spd_lvl": p.speed, "cooling_fan_speed": "15", "wifi_signal": "-48dBm", "hms": append([]any{}, p.hms...), "print_error": p.printErr,
 		"lights_report": []any{map[string]any{"node": "chamber_light", "mode": map[bool]string{true: "on", false: "off"}[p.light]}},
 	}
+	if model != "P2S" { // like a real A1/P1: no RTSP, camera on port 6000
+		r["ipcam"] = map[string]any{"ipcam_dev": "1", "rtsp_url": "disable"}
+	}
 	if model == "P2S" {
 		r["ipcam"] = map[string]any{"rtsp_url": "rtsps://" + serial + "/streaming/live/1"}
 		r["device"] = map[string]any{"ctc": map[string]any{"info": map[string]any{"temp": 29}}, "bed": map[string]any{"info": map[string]any{"temp": 3604535}}}

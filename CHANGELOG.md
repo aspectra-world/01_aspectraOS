@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.2 – 2026-12-03
+
+### Deutsch
+- **aspectra Printing: Kamera von A1, A1 mini und P1 wird wieder angezeigt.** Diese Drucker melden im Statusbericht `rtsp_url: "disable"`, weil sie kein RTSP haben – aspectraOS hat das als „Kamera am Drucker ausgeschaltet“ gedeutet und nie verbunden. Für diese Modelle wird jetzt immer der Kamera-Stream auf Port 6000 genutzt. Ist er trotzdem nicht erreichbar, nennt die Oberfläche die Einstellung am Drucker („LAN Only Liveview“).
+
+### English
+- **aspectra Printing: the camera of the A1, A1 mini and P1 shows again.** These printers report `rtsp_url: "disable"` because they have no RTSP – aspectraOS took that as "camera switched off on the printer" and never connected. For these models the camera stream on port 6000 is now always used. If it still cannot be reached, the UI names the printer setting ("LAN Only Liveview").
+
 ## 0.10.1 – 2026-12-01
 
 ### Deutsch

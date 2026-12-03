@@ -455,3 +455,28 @@ func TestPlugThroughAspectraHomeConnection(t *testing.T) {
 		t.Error("still connected")
 	}
 }
+
+// A real A1 reports ipcam.rtsp_url "disable" (it has no RTSP); its camera on
+// port 6000 must still be used.
+func TestA1CameraIgnoresRTSPDisable(t *testing.T) {
+	w := newWorld(t)
+	id := w.s.Printers.List()[0].ID
+	var p map[string]any
+	json.Unmarshal([]byte(`{"gcode_state":"IDLE","ipcam":{"ipcam_dev":"1","rtsp_url":"disable"}}`), &p)
+	st := parseStatus(p)
+	if st.Camera != "disabled" {
+		t.Fatalf("report parsing changed: %q", st.Camera)
+	}
+	w.conn.mu.Lock()
+	w.conn.snap.Status = &st
+	w.conn.mu.Unlock()
+	if sn := w.s.Printers.Snapshot(id); sn == nil || sn.Status == nil || sn.Status.Camera != "disabled" {
+		t.Fatal("report with rtsp_url disable did not reach the service")
+	}
+	if m := w.s.cameraMode(id); m != "" {
+		t.Errorf("A1 camera mode %q, want port 6000", m)
+	}
+	if m := w.s.CameraStatus(id)["mode"]; m != "" {
+		t.Errorf("camera status for the UI: %v", m)
+	}
+}
