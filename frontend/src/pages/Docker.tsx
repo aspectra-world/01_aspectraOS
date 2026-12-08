@@ -1,5 +1,5 @@
 import { ChevronRight, CloudDownload, Copy, Download, FileDown, Pin as PinIcon, PinOff, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { del, get, post, type Job } from '../lib/api'
 import { ago, bytes, copyText, dateTime } from '../lib/format'
 import { toast, trackJob, useLive } from '../lib/live'
@@ -9,7 +9,8 @@ import { ask } from '../components/Ask'
 import { samePin, savePins, usePins } from '../lib/pins'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Field, Input, Modal, Section, Spinner, StatusDot, Tabs } from '../components/ui'
 
-type Tab = 'containers' | 'images' | 'volumes' | 'networks' | 'compose'
+type Tab = 'containers' | 'images' | 'volumes' | 'networks' | 'compose' | 'vms'
+const VMsPage = lazy(() => import('./vms'))
 
 type Container = {
   id: string; name: string; image: string; state: string; status: string; health: string; created: number
@@ -39,7 +40,7 @@ export default function DockerPage() {
   const [host, setHost] = useState(() => localStorage.getItem('aspectra-docker-host') ?? '')
   const [manage, setManage] = useState(false)
   const hosts = useData<HostStatus[]>('/docker/hosts')
-  const pick = (h: string) => { setHost(h); localStorage.setItem('aspectra-docker-host', h); if (h && tab === 'compose') setTab('containers') }
+  const pick = (h: string) => { setHost(h); localStorage.setItem('aspectra-docker-host', h); if (h && (tab === 'compose' || tab === 'vms')) setTab('containers') }
   // a stored host that was removed in the meantime falls back to this server
   useEffect(() => { if (host && hosts.data && !hosts.data.some((h) => h.id === host)) pick('') }, [hosts.data]) // eslint-disable-line
   const info = useData<{ engine: { Version: string; ApiVersion: string; Os: string; Arch: string }; compose: string }>(withHost('/docker/info', host))
@@ -56,7 +57,7 @@ export default function DockerPage() {
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <Tabs value={tab} onChange={setTab} items={[
           { id: 'containers', label: 'Container' }, { id: 'images', label: 'Images' }, { id: 'volumes', label: 'Volumes' },
-          { id: 'networks', label: 'Netzwerke' }, ...(host ? [] : [{ id: 'compose' as const, label: 'Compose' }]),
+          { id: 'networks', label: 'Netzwerke' }, ...(host ? [] : [{ id: 'compose' as const, label: 'Compose' }, { id: 'vms' as const, label: 'VMs' }]),
         ]} />
         {info.data && <div className="text-xs text-muted">Docker Engine {info.data.engine.Version}{!host && ` · Compose ${info.data.compose || '–'}`} · {info.data.engine.Arch}</div>}
       </div>
@@ -67,6 +68,7 @@ export default function DockerPage() {
       {tab === 'volumes' && <Volumes key={host} host={host} />}
       {tab === 'networks' && <Networks key={host} host={host} />}
       {tab === 'compose' && !host && <Compose />}
+      {tab === 'vms' && !host && <Suspense fallback={<Spinner />}><VMsPage /></Suspense>}
       <HostsDialog open={manage} onClose={() => setManage(false)} hosts={hosts.data ?? []} reload={hosts.reload} onAdded={(id) => { pick(id); setManage(false) }} />
     </div>
   )

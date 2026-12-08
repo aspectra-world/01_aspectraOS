@@ -5,6 +5,7 @@ import { cx, Empty, ErrorNote, Spinner } from '../../components/ui'
 import { get } from '../../lib/api'
 import { navigate } from '../../lib/router'
 import { type Album, localDate, media, type Person } from './lib'
+import { LOC } from '../../lib/i18n'
 
 function useLoad<T>(path: string) {
   const [data, setData] = useState<T | null>(null)
@@ -42,7 +43,7 @@ export function AlbumHeader({ id }: { id: string }) {
   const { data } = useLoad<Album>(`/photos/albums/${id}`)
   if (!data) return <div className="h-14" />
   const range = data.startDate && data.endDate
-    ? [data.startDate, data.endDate].map((d) => localDate(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' }))
+    ? [data.startDate, data.endDate].map((d) => localDate(d).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' }))
     : []
   return (
     <div className="mb-5">

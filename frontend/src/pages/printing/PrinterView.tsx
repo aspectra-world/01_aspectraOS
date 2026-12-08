@@ -6,6 +6,7 @@ import { toast, trackJob, useLive } from '../../lib/live'
 import type { Job } from '../../lib/api'
 import { Badge, Button, Confirm, cx, Empty, StatusDot, Tabs, Toggle } from '../../components/ui'
 import { type ErrorText, hm, type Live, media, modelOf, P, type Printer, problem, slotLabel, SPEED_LABEL, STATE_LABEL, Swatch, useData } from './lib'
+import { LOC } from '../../lib/i18n'
 
 type Power = { available: boolean; on: boolean | null; error: string | null; autoOff: { enabled: boolean; waiting: boolean; problem: string | null } | null }
 
@@ -50,7 +51,7 @@ export function PrinterView({ printer, admin, onReload }: { printer: Printer; ad
                 <div className="text-4xl font-semibold tabular-nums tracking-tight">{Math.round(st.progress ?? 0)}<span className="text-xl text-muted">%</span></div>
                 <div className="text-right text-sm text-muted tabular-nums">
                   <div>noch {hm(st.remainingMinutes)}</div>
-                  {st.remainingMinutes != null && <div>fertig ca. {new Date(Date.now() + st.remainingMinutes * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>}
+                  {st.remainingMinutes != null && <div>fertig ca. {new Date(Date.now() + st.remainingMinutes * 60000).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}</div>}
                 </div>
               </div>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--line)]"><div className="h-full rounded-full bg-gradient-to-r from-[#4e9bd6] to-[#b5a9eb] transition-all duration-700" style={{ width: `${st.progress ?? 0}%` }} /></div>
@@ -265,7 +266,7 @@ function ErrorHistory({ printerId }: { printerId: number }) {
       <ul className="mt-3 space-y-2">
         {data.map((e) => (
           <li key={e.id} className="flex gap-3">
-            <span className="w-28 shrink-0 text-xs text-muted tabular-nums">{new Date(e.firstSeen).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+            <span className="w-28 shrink-0 text-xs text-muted tabular-nums">{new Date(e.firstSeen).toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
             <span className="min-w-0 flex-1">{e.text ?? e.code}{e.job && <span className="text-muted"> · {e.job}</span>}{!e.clearedAt && <Badge tone="warn">aktiv</Badge>}</span>
           </li>
         ))}

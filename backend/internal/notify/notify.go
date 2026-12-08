@@ -62,16 +62,22 @@ var Defaults = map[string]bool{
 	events.UpdateFailed: true, events.UpdateSucceeded: false, events.ContainerDied: true, events.ContainerUnhealthy: true,
 	events.DiskFull: true, events.PrintFinished: true, events.PrintFailed: true, events.HostOffline: true, events.HostOnline: false,
 	events.BackupFailed: true, events.BackupSucceeded: false, events.MonitorDown: true, events.MonitorUp: true, events.Motion: true,
+	events.DiskHealth: true, events.UPSOnBattery: true, events.UPSLowBattery: true, events.UPSOnline: true, events.Doorbell: true,
+	events.PresenceArrived: false, events.PresenceLeft: false, events.PriceCheapest: false, events.CleanupDone: false,
+	events.TimerDone: true, events.AlarmRing: false, events.ParcelOut: true, events.ParcelDelivered: true,
 }
 
 // Snapshot returns a camera picture for a motion sensor's device (nil: none).
 type Snapshot func(ctx context.Context, sensor string) []byte
 
 type Service struct {
-	Store    *store.Store
-	Log      *slog.Logger
-	HTTP     *http.Client
-	Snapshot Snapshot
+	Store          *store.Store
+	Log            *slog.Logger
+	HTTP           *http.Client
+	Snapshot       Snapshot
+	CameraSnapshot func(ctx context.Context, camera string) []byte // doorbell: the configured camera
+	// Push sends to the devices that switched on push in aspectraOS (Web Push); returns how many got it.
+	Push func(e events.Event) int
 
 	mu   sync.Mutex
 	last map[string]time.Time // cooldown per kind+key
@@ -228,8 +234,11 @@ func (s *Service) Handle(e events.Event) {
 		return
 	}
 	cool := 10 * time.Minute
-	if kind == events.Motion {
+	switch kind {
+	case events.Motion:
 		cool = 2 * time.Minute
+	case events.Doorbell:
+		cool = 30 * time.Second
 	}
 	s.mu.Lock()
 	k := kind + "|" + e.Key
@@ -246,6 +255,11 @@ func (s *Service) Handle(e events.Event) {
 		pic = s.Snapshot(ctx, e.Key)
 		cancel()
 	}
+	if kind == events.Doorbell && e.Data["camera"] != "" && s.CameraSnapshot != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		pic = s.CameraSnapshot(ctx, e.Data["camera"])
+		cancel()
+	}
 	for _, ch := range c.Channels {
 		if !ch.Enabled {
 			continue
@@ -253,6 +267,9 @@ func (s *Service) Handle(e events.Event) {
 		if err := s.send(ch, e, pic); err != nil {
 			s.Log.Warn("notification not sent", "channel", ch.Name, "type", ch.Type, "err", err)
 		}
+	}
+	if s.Push != nil {
+		s.Push(e)
 	}
 }
 
@@ -269,6 +286,9 @@ func (s *Service) Send(level, title, body string) error {
 		} else {
 			sent++
 		}
+	}
+	if s.Push != nil {
+		sent += s.Push(events.Event{Kind: "automation", Level: level, Title: title, Body: body, At: time.Now()})
 	}
 	if sent == 0 && last == nil {
 		return errors.New("kein Benachrichtigungskanal eingerichtet")

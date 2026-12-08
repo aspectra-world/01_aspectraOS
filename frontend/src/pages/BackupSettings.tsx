@@ -7,6 +7,7 @@ import { toast, trackJob, useLive } from '../lib/live'
 import { bytes, dateTime } from '../lib/format'
 import { ask } from '../components/Ask'
 import { Badge, Button, cx, ErrorNote, Input, Modal, Section, Spinner, Toggle } from '../components/ui'
+import { LOC } from '../lib/i18n'
 
 type Target = { type: '' | 'local' | 's3' | 'rest' | 'webdav'; path: string; url: string; bucket: string; user: string; secret: string; vendor: string }
 type Config = {
@@ -95,7 +96,7 @@ export function ResticBackups() {
           {snaps.map((s) => (
             <div key={s.id} className="flex items-center gap-3 border-b border-line px-4 py-3 text-sm last:border-0">
               <span className="font-mono text-xs text-muted">{s.short_id}</span>
-              <div className="min-w-0 flex-1"><div>{new Date(s.time).toLocaleString('de-DE')}</div><div className="truncate text-xs text-muted">{s.apps?.join(', ') || 'nur aspectraOS'}</div></div>
+              <div className="min-w-0 flex-1"><div>{new Date(s.time).toLocaleString(LOC)}</div><div className="truncate text-xs text-muted">{s.apps?.join(', ') || 'nur aspectraOS'}</div></div>
               <Button size="sm" variant="ghost" disabled={!s.apps?.length} onClick={() => setRestore(s)}><RotateCcw className="size-4" />Wiederherstellen</Button>
             </div>
           ))}
@@ -180,10 +181,10 @@ export function ResticBackups() {
 
       <Modal open={!!restore} onClose={() => setRestore(null)} title="App wiederherstellen">
         {restore && <div className="space-y-4 text-sm">
-          <p className="text-muted">Stand vom {new Date(restore.time).toLocaleString('de-DE')}. Die App wird angehalten, ihre Daten werden ersetzt. Die bisherigen Daten bleiben daneben als Kopie liegen.</p>
+          <p className="text-muted">Stand vom {new Date(restore.time).toLocaleString(LOC)}. Die App wird angehalten, ihre Daten werden ersetzt. Die bisherigen Daten bleiben daneben als Kopie liegen.</p>
           <div className="flex flex-wrap gap-2">
             {restore.apps?.map((a) => <Button key={a} onClick={async () => {
-              if (!(await ask({ title: `${a} wiederherstellen?`, body: `Die aktuellen Daten von ${a} werden durch den Stand vom ${new Date(restore.time).toLocaleString('de-DE')} ersetzt.`, action: 'Wiederherstellen' }))) return
+              if (!(await ask({ title: `${a} wiederherstellen?`, body: `Die aktuellen Daten von ${a} werden durch den Stand vom ${new Date(restore.time).toLocaleString(LOC)} ersetzt.`, action: 'Wiederherstellen' }))) return
               setRestore(null)
               try { trackJob(await post<Job>('/backup/restore', { snapshot: restore.id, app: a })) } catch (e) { toast('error', a, (e as Error).message) }
             }}><Badge tone="accent">{a}</Badge></Button>)}

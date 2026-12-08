@@ -9,6 +9,8 @@ import { useHome } from '../home/lib'
 import { DeviceSheet, DeviceTile } from '../home/Tiles'
 import { type Board, type Ctx, WidgetBody } from '../wall/Widgets'
 import { Grid } from '../wall/grid'
+import { DoorbellPopup } from '../wall/HouseWidgets'
+import { ClockRinger } from '../wall/ClockWidgets'
 import { NovaEmpty } from '../../components/Nova'
 import { Spinner } from '../../components/ui'
 import { Wallpaper } from '../../components/wallpaper/Wallpaper'
@@ -69,6 +71,8 @@ function GuestView({ user, guest, board, onEnd }: { user: User; guest: Guest; bo
           : data.devices.length === 0 ? <NovaEmpty pose="think" title="Keine Geräte freigegeben" />
           : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{data.devices.map((d) => <DeviceTile key={d.id} d={d} admin onOpen={() => setOpen(d.id)} />)}</div>}
       </div>
+      <DoorbellPopup />
+      <ClockRinger />
       <DeviceSheet d={current} admin={false} guest pinned={false} onPin={() => {}} onClose={() => setOpen(null)} />
     </div>
   )

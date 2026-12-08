@@ -5,6 +5,7 @@ import { del, post, put, upload } from '../../lib/api'
 import { toast } from '../../lib/live'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Input, Modal, Spinner } from '../../components/ui'
 import { dateTime, euro, FAILURE_LABEL, grams, hm, media, P, type Print, problem, RESULT_LABEL, slotLabel, Swatch, useData } from './lib'
+import { LOC } from '../../lib/i18n'
 
 const resultTone = (r: Print['result']) => (r === 'finished' ? 'ok' : r === 'failed' ? 'bad' : r === 'stopped' ? 'warn' : 'neutral')
 
@@ -38,7 +39,7 @@ export function Archive({ admin, day, onDay }: { admin: boolean; day: string; on
         {(tags.data?.length ?? 0) > 0 && <Select value={tag} onChange={setTag} options={[['', 'Alle Schlagwörter'], ...tags.data!.map((t) => [t.tag, `${t.tag} (${t.count})`] as [string, string])]} />}
         <a href={media(csv.slice(P.length))}><Button size="sm" variant="ghost"><FileDown className="size-3.5" />CSV</Button></a>
       </div>
-      {day && <div className="flex items-center gap-2 text-sm">Tag: <b>{new Date(day).toLocaleDateString('de-DE', { dateStyle: 'full' })}</b><button onClick={() => onDay('')} className="text-muted hover:text-[var(--fg)]"><X className="size-4" /></button></div>}
+      {day && <div className="flex items-center gap-2 text-sm">Tag: <b>{new Date(day).toLocaleDateString(LOC, { dateStyle: 'full' })}</b><button onClick={() => onDay('')} className="text-muted hover:text-[var(--fg)]"><X className="size-4" /></button></div>}
       {list.err && <ErrorNote>{list.err}</ErrorNote>}
       {!list.data ? <div className="grid h-40 place-items-center"><Spinner /></div> : list.data.prints.length === 0 ? <Empty title="Keine Drucke">Drucke erscheinen hier automatisch, sobald der Drucker einen beginnt.</Empty> : (
         <>
@@ -109,7 +110,7 @@ function PrintDetail({ id, admin, onClose, onChanged }: { id: number | null; adm
               <Field k="Gestartet">{dateTime(p.startedAt)}</Field>
               <Field k="Dauer">{p.endedAt ? hm((p.endedAt - p.startedAt) / 60000) : '–'}{p.predictedSeconds ? <span className="text-muted"> (Slicer {hm(p.predictedSeconds / 60)})</span> : null}</Field>
               <Field k="Filament">{grams(p.grams)} · {euro(p.costCents)}</Field>
-              <Field k="Strom">{p.energyKwh != null ? `${p.energyKwh.toLocaleString('de-DE')} kWh · ${euro(p.energyCents)}` : '–'}</Field>
+              <Field k="Strom">{p.energyKwh != null ? `${p.energyKwh.toLocaleString(LOC)} kWh · ${euro(p.energyCents)}` : '–'}</Field>
               <Field k="Datei">{p.fileState === 'stored' ? '3MF gespeichert' : p.fileState === 'pending' ? 'wird geholt …' : 'nicht vom Drucker'}</Field>
             </div>
           </div>

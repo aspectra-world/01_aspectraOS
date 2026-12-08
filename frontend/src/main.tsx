@@ -7,6 +7,7 @@ import App from './App'
 const GuestApp = lazy(() => import('./pages/guest'))
 const guest = location.pathname.startsWith('/guest')
 import { ErrorBoundary } from './components/ui'
+import { startI18n } from './lib/i18n'
 
 const theme = localStorage.getItem('aspectra-theme')
 document.documentElement.classList.toggle('dark', theme !== 'light')
@@ -20,5 +21,6 @@ const render = () =>
     </StrictMode>,
   )
 
-if (import.meta.env.VITE_DEMO === '1') import('./demo/demo').then(render)
-else render()
+const ready = startI18n().catch(() => {})
+if (import.meta.env.VITE_DEMO === '1') Promise.all([import('./demo/demo'), ready]).then(render)
+else ready.then(render)

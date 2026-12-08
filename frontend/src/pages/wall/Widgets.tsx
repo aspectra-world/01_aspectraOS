@@ -1,7 +1,7 @@
 // Wall tablet widgets: what each element type shows.
 import { motion } from 'framer-motion'
 import { Camera, Download, Play, Sparkles } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { apiSrc, appURL, get, type App, type User } from '../../lib/api'
 import { greeting } from '../../lib/format'
 import { navigate } from '../../lib/router'
@@ -10,19 +10,28 @@ import { ServerCard, ServerStats } from '../../components/ServerStats'
 import { PrinterWidget } from './PrinterWidget'
 import { WeatherWidget } from './WeatherWidget'
 import { MusicWidget } from './MusicWidget'
+import { ChoresWidget, DeparturesWidget, MealsWidget, PeopleWidget, PowerPriceWidget } from './HouseWidgets'
 import { CalendarWidget, EnergyWidget, ListWidget, NovaWidget, UptimeWidget, WasteWidget } from './BoardWidgets'
 import { HomeBoard } from '../../components/HomeBoard'
 import { cx, Spinner, StatusDot } from '../../components/ui'
 import { useLive } from '../../lib/live'
 import { call, cameraSrc, type Device, type Overview, useHomePins } from '../home/lib'
 import { DeviceSheet, DeviceTile } from '../home/Tiles'
+import { LOC } from '../../lib/i18n'
+import { TimerWidget } from './ClockWidgets'
+import { ParcelsWidget } from './ParcelWidgets'
+
+const FloorplanWidget = lazy(() => import('../home/floorplan').then((m) => ({ default: m.FloorplanWidget })))
 
 export type Widget = { id: string; type: WidgetType; w: number; h: number; cfg: Record<string, string> }
-export type WidgetType = 'weather' | 'music' | 'calendar' | 'waste' | 'list' | 'energy' | 'uptime' | 'nova' | 'clock' | 'greeting' | 'device' | 'room' | 'scene' | 'camera' | 'server' | 'servers' | 'pinned' | 'containers' | 'apps' | 'printing' | 'text'
-export type Board = { id: string; name: string; dim: number; format?: string; widgets: Widget[] }
+export type WidgetType = 'weather' | 'music' | 'people' | 'chores' | 'meals' | 'departures' | 'power' | 'calendar' | 'waste' | 'list' | 'energy' | 'uptime' | 'nova' | 'clock' | 'greeting' | 'device' | 'room' | 'scene' | 'camera' | 'server' | 'servers' | 'pinned' | 'containers' | 'apps' | 'printing' | 'text' | 'timer' | 'parcels' | 'floorplan'
+export type Board = { id: string; name: string; dim: number; format?: string; widgets: Widget[]; saver?: '' | 'photos'; photoSource?: string; photoAlbum?: string; photoSeconds?: number }
 
 export const WIDGETS: { type: WidgetType; label: string; hint: string; w: number; h: number; admin?: boolean }[] = [
   { type: 'clock', label: 'Uhr', hint: 'Uhrzeit und Datum', w: 2, h: 1 },
+  { type: 'timer', label: 'Timer & Wecker', hint: 'Küchentimer starten, Wecker stellen – klingelt am Tablet', w: 2, h: 2 },
+  { type: 'floorplan', label: 'Grundriss 3D', hint: 'Die Wohnung in 3D, Geräte zum Antippen', w: 2, h: 2 },
+  { type: 'parcels', label: 'Pakete', hint: 'Sendungen verfolgen: Code aus der Versandmail einfügen', w: 2, h: 2 },
   { type: 'weather', label: 'Wetter', hint: 'Jetzt, die nächsten Stunden und Tage (Open-Meteo)', w: 2, h: 1 },
   { type: 'music', label: 'Musik', hint: 'Navidrome hier abspielen oder Spotify steuern', w: 2, h: 1 },
   { type: 'calendar', label: 'Kalender', hint: 'Termine der nächsten Tage (Nextcloud, Google, iCal)', w: 2, h: 2 },
@@ -30,6 +39,11 @@ export const WIDGETS: { type: WidgetType; label: string; hint: string; w: number
   { type: 'list', label: 'Einkaufsliste / Notiz', hint: 'Geteilte Liste oder Notiz für alle', w: 2, h: 2 },
   { type: 'energy', label: 'Energie', hint: 'Verbrauch pro Tag und Monat mit Kosten', w: 2, h: 1 },
   { type: 'uptime', label: 'Erreichbarkeit', hint: 'Sind alle Dienste erreichbar? Letzte 24 Stunden', w: 2, h: 1 },
+  { type: 'people', label: 'Wer ist zu Hause', hint: 'Personen aus Home Assistant', w: 2, h: 1 },
+  { type: 'chores', label: 'Putzplan', hint: 'Aufgaben im Haushalt zum Abhaken, mit Punkten', w: 2, h: 2 },
+  { type: 'meals', label: 'Essensplan', hint: 'Was es die nächsten Tage gibt', w: 2, h: 2 },
+  { type: 'departures', label: 'Abfahrten', hint: 'Bus und Bahn an deiner Haltestelle', w: 2, h: 2 },
+  { type: 'power', label: 'Strompreis', hint: 'Dynamischer Tarif: jetzt, heute und die günstigste Stunde', w: 2, h: 1 },
   { type: 'nova', label: 'Nova', hint: 'Begrüßung, Hinweise zu Müll und Terminen, Tipps', w: 2, h: 1 },
   { type: 'greeting', label: 'Begrüßung', hint: 'Guten Morgen … mit Namen', w: 2, h: 1 },
   { type: 'device', label: 'Gerät', hint: 'Lampe, Steckdose, Thermostat … aus aspectra Home', w: 1, h: 1 },
@@ -54,15 +68,20 @@ export const bare = (w: Widget) => (w.cfg.bg ? w.cfg.bg === 'none' : BARE.has(w.
 export function WidgetBody({ w, ctx }: { w: Widget; ctx: Ctx }) {
   switch (w.type) {
     case 'weather': return <WeatherWidget lat={w.cfg.lat} lon={w.cfg.lon} place={w.cfg.place} wide={w.w >= 2} tall={w.h >= 2} />
-    case 'calendar': return <CalendarWidget days={Number(w.cfg.days) || 7} compact={w.h < 2} />
+    case 'calendar': return <CalendarWidget days={Number(w.cfg.days) || 7} compact={w.h < 2} editing={ctx.editing} />
     case 'waste': return <WasteWidget wide={w.w >= 3 || (w.w >= 2 && w.h < 2)} />
     case 'list': return <ListWidget id={w.cfg.list} editing={ctx.editing} />
     case 'energy': return <EnergyWidget entities={w.cfg.entities} price={w.cfg.price} tall={w.h >= 2} />
     case 'uptime': return <UptimeWidget bars={w.cfg.bars !== '0'} />
+    case 'people': return <PeopleWidget />
+    case 'chores': return <ChoresWidget editing={ctx.editing} me={ctx.user.displayName.split(' ')[0]} />
+    case 'meals': return <MealsWidget editing={ctx.editing} days={w.h >= 2 ? 7 : 2} />
+    case 'departures': return <DeparturesWidget stop={w.cfg.stop} name={w.cfg.name} products={w.cfg.products} walk={w.cfg.walk} tall={w.h >= 2} />
+    case 'power': return <PowerPriceWidget tall={w.h >= 2} />
     case 'nova': return <NovaWidget name={ctx.user.displayName.split(' ')[0]} wide={w.w >= 2} />
     case 'music': return <MusicWidget source={w.cfg.source} big={w.w >= 2 && w.h >= 2} />
     case 'clock': return <ClockW big={w.h > 1 || w.w > 2} greet={w.cfg.greeting === '1' ? ctx.user.displayName.split(' ')[0] : ''} />
-    case 'greeting': return <div className="flex h-full flex-col justify-center px-5"><div className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting()}, {ctx.user.displayName.split(' ')[0]}</div><div className="mt-1 text-sm text-muted">{new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
+    case 'greeting': return <div className="flex h-full flex-col justify-center px-5"><div className="text-2xl font-semibold tracking-tight sm:text-3xl">{greeting()}, {ctx.user.displayName.split(' ')[0]}</div><div className="mt-1 text-sm text-muted">{new Date().toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
     case 'device': return <DeviceW id={w.cfg.id} ctx={ctx} />
     case 'room': return <RoomW area={w.cfg.area} ctx={ctx} />
     case 'scene': return <SceneW id={w.cfg.id} ctx={ctx} label={w.cfg.label} />
@@ -73,6 +92,9 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'containers': return <div className="scroll-thin h-full overflow-y-auto px-1 [&>section]:mt-0">{ctx.user.role === 'admin' ? <ContainerBoard /> : <Missing text="Nur für Administratoren" />}</div>
     case 'apps': return <AppsW big={w.cfg.big === '1'} />
     case 'printing': return <PrinterWidget id={w.cfg.id} stats={w.cfg.stats !== '0'} camera={w.cfg.camera === '1'} big={w.w >= 2 && w.h >= 2} />
+    case 'timer': return <TimerWidget tall={w.h >= 2} editing={ctx.editing} />
+    case 'parcels': return <ParcelsWidget tall={w.h >= 2} editing={ctx.editing} />
+    case 'floorplan': return <Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><FloorplanWidget level={Number(w.cfg.level) || 0} view={w.cfg.view === 'top' ? 'top' : '3d'} home={ctx.home} onDevice={ctx.openDevice} /></Suspense>
     case 'text': return <div className={cx('scroll-thin h-full overflow-y-auto whitespace-pre-wrap px-5 py-4', w.cfg.size === 'large' ? 'text-2xl font-semibold' : 'text-base')}>{w.cfg.text || <span className="text-muted">Text eingeben …</span>}</div>
   }
   return null
@@ -87,8 +109,8 @@ function ClockW({ big, greet }: { big: boolean; greet: string }) {
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t) }, [])
   return (
     <div className="flex h-full flex-col items-center justify-center py-3">
-      <div className={cx('font-display tabular-nums', big ? 'text-7xl sm:text-8xl' : 'text-5xl sm:text-6xl')}>{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>
-      <div className="mt-1 text-sm text-muted sm:text-base">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+      <div className={cx('font-display tabular-nums', big ? 'text-7xl sm:text-8xl' : 'text-5xl sm:text-6xl')}>{now.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}</div>
+      <div className="mt-1 text-sm text-muted sm:text-base">{now.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       {greet && <div className="font-display mt-2 text-xl sm:text-2xl">{greeting()}, {greet}</div>}
     </div>
   )

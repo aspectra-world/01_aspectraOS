@@ -313,6 +313,11 @@ func trim(s string, n int) string {
 	return s
 }
 
+// Random: up to 100 random photos (wall tablet photo frame).
+func (s *Service) Random(w http.ResponseWriter, r *http.Request) {
+	s.forward(w, r, http.MethodPost, "/api/search/random", map[string]any{"size": 100, "type": "IMAGE", "visibility": "timeline"})
+}
+
 func (s *Service) Albums(w http.ResponseWriter, r *http.Request) {
 	s.forward(w, r, http.MethodGet, "/api/albums", nil)
 }

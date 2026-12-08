@@ -1,0 +1,774 @@
+// Package vm runs virtual machines with QEMU/KVM next to the containers –
+// for example Home Assistant OS, a Windows or a Linux desktop. Every VM is a
+// transient systemd unit (aspectra-vm-<id>), so it keeps running while
+// aspectrad restarts or updates. aspectrad talks to QEMU through its QMP
+// socket (power button, reset), reads the guest's address through the QEMU
+// guest agent and passes the screen (VNC on a unix socket) to the browser.
+package vm
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"aspectra.local/aspectrad/internal/jobs"
+)
+
+type Port struct {
+	Host  int    `json:"host"`
+	Guest int    `json:"guest"`
+	Proto string `json:"proto"` // tcp | udp
+}
+
+type VM struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	OS        string `json:"os"` // haos | linux | windows | other
+	CPUs      int    `json:"cpus"`
+	MemoryMB  int    `json:"memoryMB"`
+	DiskGB    int    `json:"diskGB"`
+	Firmware  string `json:"firmware"` // uefi | bios
+	Net       string `json:"net"`      // bridge | nat | none
+	Ports     []Port `json:"ports"`    // nat only
+	ISO       string `json:"iso"`      // file in the ISO folder, "" = none
+	Autostart bool   `json:"autostart"`
+	MAC       string `json:"mac"`
+	Created   int64  `json:"created"`
+}
+
+type Status struct {
+	VM
+	State    string `json:"state"`    // running | stopped | creating | failed
+	IP       string `json:"ip"`       // from the guest agent, if the guest has one
+	DiskUsed int64  `json:"diskUsed"` // bytes on the host
+}
+
+type Info struct {
+	Available bool     `json:"available"` // QEMU installed
+	KVM       bool     `json:"kvm"`       // hardware virtualisation
+	Bridge    bool     `json:"bridge"`    // br0 is set up
+	Managed   bool     `json:"managed"`
+	ISOs      []ISO    `json:"isos"`
+	VMs       []Status `json:"vms"`
+	MemoryMB  int      `json:"memoryMB"` // host memory
+	CPUs      int      `json:"cpus"`
+}
+
+type ISO struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+type Publisher interface{ Publish(typ string, data any) }
+
+type Service struct {
+	Dir     string // <data>/vms
+	Jobs    *jobs.Manager
+	Hub     Publisher
+	Log     *slog.Logger
+	Managed bool
+	Bridge  func() bool
+	HTTP    *http.Client
+	// Exec runs a host command (systemd-run, systemctl, qemu-img, xz); tests replace it.
+	Exec     func(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error)
+	HostMem  func() (mb, cpus int)
+	creating sync.Map // id → true while the disk is created
+	mu       sync.Mutex
+}
+
+var (
+	idRe   = regexp.MustCompile(`^[0-9a-f]{8}$`)
+	isoRe  = regexp.MustCompile(`^[A-Za-z0-9._ -]{1,80}\.(iso|ISO|img|IMG)$`)
+	nameRe = regexp.MustCompile(`^[\p{L}\p{N} ._-]{1,40}$`)
+	macRe  = regexp.MustCompile(`^52:54:00(:[0-9a-f]{2}){3}$`)
+)
+
+// OVMF (UEFI firmware) from Debian's ovmf package.
+var (
+	OVMFCode = "/usr/share/OVMF/OVMF_CODE_4M.fd"
+	OVMFVars = "/usr/share/OVMF/OVMF_VARS_4M.fd"
+)
+
+func (s *Service) isoDir() string           { return filepath.Join(s.Dir, "isos") }
+func (s *Service) vmDir(id string) string   { return filepath.Join(s.Dir, id) }
+func unit(id string) string                 { return "aspectra-vm-" + id }
+func (s *Service) sock(id, n string) string { return filepath.Join(s.vmDir(id), n+".sock") }
+
+func (s *Service) publish() {
+	if s.Hub != nil {
+		s.Hub.Publish("vms", map[string]bool{"changed": true})
+	}
+}
+
+func Available() bool {
+	_, e1 := exec.LookPath("qemu-system-x86_64")
+	_, e2 := exec.LookPath("qemu-img")
+	return e1 == nil && e2 == nil
+}
+
+func KVM() bool {
+	f, err := os.OpenFile("/dev/kvm", os.O_RDWR, 0)
+	if err != nil {
+		return false
+	}
+	f.Close()
+	return true
+}
+
+func (s *Service) load(id string) (VM, error) {
+	if !idRe.MatchString(id) {
+		return VM{}, errors.New("VM nicht gefunden")
+	}
+	b, err := os.ReadFile(filepath.Join(s.vmDir(id), "vm.json"))
+	if err != nil {
+		return VM{}, errors.New("VM nicht gefunden")
+	}
+	var v VM
+	if err := json.Unmarshal(b, &v); err != nil {
+		return VM{}, err
+	}
+	return v, nil
+}
+
+func (s *Service) store(v VM) error {
+	b, _ := json.MarshalIndent(v, "", " ")
+	return os.WriteFile(filepath.Join(s.vmDir(v.ID), "vm.json"), b, 0o600)
+}
+
+func (s *Service) list() []VM {
+	out := []VM{}
+	ents, _ := os.ReadDir(s.Dir)
+	for _, e := range ents {
+		if e.IsDir() && idRe.MatchString(e.Name()) {
+			if v, err := s.load(e.Name()); err == nil {
+				out = append(out, v)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b VM) int { return int(a.Created - b.Created) })
+	return out
+}
+
+func (s *Service) state(ctx context.Context, id string) string {
+	if _, ok := s.creating.Load(id); ok {
+		return "creating"
+	}
+	if s.Exec == nil {
+		return "stopped"
+	}
+	out, _ := s.Exec(ctx, 5*time.Second, "systemctl", "is-active", unit(id))
+	switch strings.TrimSpace(out) {
+	case "active", "activating", "deactivating":
+		return "running"
+	case "failed":
+		return "failed"
+	}
+	return "stopped"
+}
+
+// Info lists VMs, ISO images and what the host can do.
+func (s *Service) Info(ctx context.Context) Info {
+	in := Info{Available: Available(), KVM: KVM(), Managed: s.Managed, ISOs: s.ISOs(), VMs: []Status{}}
+	if s.Bridge != nil {
+		in.Bridge = s.Bridge()
+	}
+	if s.HostMem != nil {
+		in.MemoryMB, in.CPUs = s.HostMem()
+	}
+	for _, v := range s.list() {
+		st := Status{VM: v, State: s.state(ctx, v.ID)}
+		if fi, err := os.Stat(filepath.Join(s.vmDir(v.ID), "disk.qcow2")); err == nil {
+			st.DiskUsed = diskUsage(fi)
+		}
+		if st.State == "running" {
+			st.IP = s.guestIP(v.ID)
+		}
+		in.VMs = append(in.VMs, st)
+	}
+	return in
+}
+
+func (s *Service) ISOs() []ISO {
+	out := []ISO{}
+	ents, _ := os.ReadDir(s.isoDir())
+	for _, e := range ents {
+		if fi, err := e.Info(); err == nil && !e.IsDir() && isoRe.MatchString(e.Name()) {
+			out = append(out, ISO{Name: e.Name(), Size: fi.Size()})
+		}
+	}
+	return out
+}
+
+func newID() string {
+	b := make([]byte, 4)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func newMAC() string {
+	b := make([]byte, 3)
+	rand.Read(b)
+	return fmt.Sprintf("52:54:00:%02x:%02x:%02x", b[0], b[1], b[2])
+}
+
+// validate checks a VM's settings (also when changing a stopped one).
+func (s *Service) validate(v *VM) error {
+	v.Name = strings.TrimSpace(v.Name)
+	if !nameRe.MatchString(v.Name) {
+		return errors.New("Name: 1–40 Zeichen (Buchstaben, Ziffern, Leerzeichen, . _ -)")
+	}
+	if !slices.Contains([]string{"haos", "linux", "windows", "other"}, v.OS) {
+		v.OS = "other"
+	}
+	mem, cpus := 0, 0
+	if s.HostMem != nil {
+		mem, cpus = s.HostMem()
+	}
+	if v.CPUs < 1 || (cpus > 0 && v.CPUs > cpus) || v.CPUs > 64 {
+		return fmt.Errorf("Prozessorkerne: 1–%d", max(cpus, 1))
+	}
+	if v.MemoryMB < 256 || (mem > 0 && v.MemoryMB > mem) {
+		return fmt.Errorf("Arbeitsspeicher: 256 MB bis %d MB", mem)
+	}
+	if v.DiskGB < 1 || v.DiskGB > 16384 {
+		return errors.New("Festplatte: 1 GB bis 16 TB")
+	}
+	if v.Firmware != "bios" {
+		v.Firmware = "uefi"
+	}
+	switch v.Net {
+	case "bridge", "nat", "none":
+	default:
+		v.Net = "nat"
+	}
+	if v.Net != "nat" {
+		v.Ports = nil
+	}
+	if len(v.Ports) > 20 {
+		return errors.New("Höchstens 20 Portweiterleitungen")
+	}
+	for i := range v.Ports {
+		p := &v.Ports[i]
+		if p.Proto != "udp" {
+			p.Proto = "tcp"
+		}
+		if p.Host < 1024 || p.Host > 65535 || p.Guest < 1 || p.Guest > 65535 {
+			return errors.New("Portweiterleitung: Port auf dem Server 1024–65535, in der VM 1–65535")
+		}
+	}
+	if v.ISO != "" {
+		if !isoRe.MatchString(v.ISO) {
+			return errors.New("Ungültiges ISO-Abbild")
+		}
+		if _, err := os.Stat(filepath.Join(s.isoDir(), v.ISO)); err != nil {
+			return errors.New("ISO-Abbild nicht gefunden")
+		}
+	}
+	if !macRe.MatchString(v.MAC) {
+		v.MAC = newMAC()
+	}
+	return nil
+}
+
+func (s *Service) need() error {
+	if !s.Managed || s.Exec == nil {
+		return errors.New("Virtuelle Maschinen gehen nur auf einem installierten aspectraOS")
+	}
+	if !Available() {
+		return errors.New("QEMU ist noch nicht installiert")
+	}
+	return nil
+}
+
+// Create sets up a new VM: an empty disk, or Home Assistant OS downloaded and resized.
+func (s *Service) Create(in VM, user string) (jobs.Info, error) {
+	if err := s.need(); err != nil {
+		return jobs.Info{}, err
+	}
+	in.ID, in.Created = newID(), time.Now().Unix()
+	if in.OS == "haos" {
+		in.Firmware, in.ISO = "uefi", ""
+		in.DiskGB = max(in.DiskGB, 32)
+		in.MemoryMB = max(in.MemoryMB, 2048)
+		in.CPUs = max(in.CPUs, 2)
+	}
+	if err := s.validate(&in); err != nil {
+		return jobs.Info{}, err
+	}
+	if len(s.list()) >= 20 {
+		return jobs.Info{}, errors.New("Höchstens 20 virtuelle Maschinen")
+	}
+	if err := os.MkdirAll(s.vmDir(in.ID), 0o700); err != nil {
+		return jobs.Info{}, err
+	}
+	if err := s.store(in); err != nil {
+		return jobs.Info{}, err
+	}
+	s.creating.Store(in.ID, true)
+	s.publish()
+	return s.Jobs.Start("vm-create", "vm:"+in.ID, "manual", user, func(j *jobs.Job) error {
+		defer func() { s.creating.Delete(in.ID); s.publish() }()
+		ctx := context.Background()
+		disk := filepath.Join(s.vmDir(in.ID), "disk.qcow2")
+		if in.OS == "haos" {
+			if err := s.fetchHAOS(ctx, j, disk); err != nil {
+				os.RemoveAll(s.vmDir(in.ID))
+				return err
+			}
+			j.Step("Festplatte vergrößern", 85)
+			if out, err := s.Exec(ctx, 5*time.Minute, "qemu-img", "resize", disk, fmt.Sprintf("%dG", in.DiskGB)); err != nil {
+				j.Logf("%s", out)
+				return err
+			}
+		} else {
+			j.Step("Festplatte anlegen", 40)
+			if out, err := s.Exec(ctx, 5*time.Minute, "qemu-img", "create", "-f", "qcow2", disk, fmt.Sprintf("%dG", in.DiskGB)); err != nil {
+				j.Logf("%s", out)
+				os.RemoveAll(s.vmDir(in.ID))
+				return err
+			}
+		}
+		if in.Firmware == "uefi" {
+			if err := copyFile(OVMFVars, filepath.Join(s.vmDir(in.ID), "efivars.fd")); err != nil {
+				return fmt.Errorf("UEFI-Firmware fehlt (Paket ovmf): %v", err)
+			}
+		}
+		j.Logf("VM %s angelegt", in.Name)
+		if in.Autostart || in.OS == "haos" {
+			j.Step("Starten", 95)
+			s.creating.Delete(in.ID)
+			return s.Start(ctx, in.ID)
+		}
+		return nil
+	})
+}
+
+// fetchHAOS downloads the newest Home Assistant OS image (qcow2.xz) from GitHub.
+func (s *Service) fetchHAOS(ctx context.Context, j *jobs.Job, disk string) error {
+	j.Step("Neueste Version von Home Assistant OS suchen", 5)
+	c := s.HTTP
+	if c == nil {
+		c = &http.Client{Timeout: 2 * time.Hour}
+	}
+	nc := *c
+	nc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://github.com/home-assistant/operating-system/releases/latest", nil)
+	resp, err := nc.Do(req)
+	if err != nil {
+		return errors.New("GitHub nicht erreichbar")
+	}
+	resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	ver := loc[strings.LastIndex(loc, "/")+1:]
+	if !regexp.MustCompile(`^\d+\.\d+(\.\d+)?$`).MatchString(ver) {
+		return errors.New("Version von Home Assistant OS nicht gefunden")
+	}
+	url := fmt.Sprintf("https://github.com/home-assistant/operating-system/releases/download/%s/haos_ova-%s.qcow2.xz", ver, ver)
+	j.Logf("Home Assistant OS %s", ver)
+	j.Step("Home Assistant OS "+ver+" herunterladen", 10)
+	xz := disk + ".xz"
+	if err := s.download(ctx, j, url, xz, 10, 70); err != nil {
+		return err
+	}
+	j.Step("Entpacken", 75)
+	if out, err := s.Exec(ctx, 20*time.Minute, "xz", "-d", "-f", xz); err != nil {
+		j.Logf("%s", out)
+		return err
+	}
+	return nil
+}
+
+func (s *Service) download(ctx context.Context, j *jobs.Job, url, dst string, from, to int) error {
+	c := s.HTTP
+	if c == nil {
+		c = &http.Client{Timeout: 6 * time.Hour}
+	}
+	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+	resp, err := c.Do(req)
+	if err != nil {
+		return errors.New("Download nicht erreichbar")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("Download: Antwort %d", resp.StatusCode)
+	}
+	f, err := os.Create(dst + ".part")
+	if err != nil {
+		return err
+	}
+	pr := &progress{r: resp.Body, total: resp.ContentLength, step: func(p int) {
+		j.Step(fmt.Sprintf("Herunterladen (%d %%)", p), from+(to-from)*p/100)
+	}}
+	_, err = io.Copy(f, pr)
+	f.Close()
+	if err != nil {
+		os.Remove(dst + ".part")
+		return errors.New("Download abgebrochen")
+	}
+	return os.Rename(dst+".part", dst)
+}
+
+type progress struct {
+	r     io.Reader
+	total int64
+	n     int64
+	last  int
+	step  func(int)
+}
+
+func (p *progress) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	p.n += int64(n)
+	if p.total > 0 {
+		if pc := int(p.n * 100 / p.total); pc != p.last {
+			p.last = pc
+			p.step(pc)
+		}
+	}
+	return n, err
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// Args builds the QEMU command line.
+func (s *Service) Args(v VM, kvm bool) []string {
+	dir := s.vmDir(v.ID)
+	a := []string{"qemu-system-x86_64", "-name", v.Name + ",debug-threads=off", "-nodefaults", "-no-user-config",
+		"-machine", "q35", "-smp", fmt.Sprint(v.CPUs), "-m", fmt.Sprint(v.MemoryMB)}
+	if kvm {
+		a = append(a, "-accel", "kvm", "-cpu", "host")
+	} else {
+		a = append(a, "-accel", "tcg", "-cpu", "max")
+	}
+	if v.Firmware == "uefi" {
+		a = append(a, "-drive", "if=pflash,format=raw,readonly=on,file="+OVMFCode,
+			"-drive", "if=pflash,format=raw,file="+filepath.Join(dir, "efivars.fd"))
+	}
+	win := v.OS == "windows"
+	a = append(a, "-drive", "file="+filepath.Join(dir, "disk.qcow2")+",if=none,id=hd0,format=qcow2,discard=unmap,cache=writeback")
+	if win { // Windows has no virtio driver out of the box
+		a = append(a, "-device", "ide-hd,drive=hd0,bootindex=2")
+	} else {
+		a = append(a, "-device", "virtio-blk-pci,drive=hd0,bootindex=2")
+	}
+	if v.ISO != "" {
+		a = append(a, "-drive", "file="+filepath.Join(s.isoDir(), v.ISO)+",if=none,id=cd0,media=cdrom,readonly=on",
+			"-device", "ide-cd,drive=cd0,bootindex=1")
+	}
+	nic := "virtio-net-pci"
+	if win {
+		nic = "e1000e"
+	}
+	switch v.Net {
+	case "bridge":
+		a = append(a, "-netdev", "bridge,id=n0,br=br0", "-device", nic+",netdev=n0,mac="+v.MAC)
+	case "nat":
+		nd := "user,id=n0"
+		for _, p := range v.Ports {
+			nd += fmt.Sprintf(",hostfwd=%s::%d-:%d", p.Proto, p.Host, p.Guest)
+		}
+		a = append(a, "-netdev", nd, "-device", nic+",netdev=n0,mac="+v.MAC)
+	}
+	a = append(a, "-device", "qemu-xhci", "-device", "usb-tablet", "-vga", "std",
+		"-vnc", "unix:"+s.sock(v.ID, "vnc"),
+		"-qmp", "unix:"+s.sock(v.ID, "qmp")+",server=on,wait=off",
+		"-chardev", "socket,path="+s.sock(v.ID, "qga")+",server=on,wait=off,id=qga0",
+		"-device", "virtio-serial", "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
+		"-device", "virtio-balloon", "-device", "virtio-rng-pci")
+	if win {
+		a = append(a, "-rtc", "base=localtime")
+	}
+	return a
+}
+
+// Start runs the VM as transient systemd unit.
+func (s *Service) Start(ctx context.Context, id string) error {
+	if err := s.need(); err != nil {
+		return err
+	}
+	v, err := s.load(id)
+	if err != nil {
+		return err
+	}
+	if _, ok := s.creating.Load(id); ok {
+		return errors.New("Die VM wird noch angelegt")
+	}
+	if s.state(ctx, id) == "running" {
+		return nil
+	}
+	if v.Net == "bridge" && (s.Bridge == nil || !s.Bridge()) {
+		return errors.New("Die Netzwerkbrücke ist aus – unter Einstellungen → VMs einschalten oder die VM auf NAT stellen")
+	}
+	s.Exec(ctx, 10*time.Second, "systemctl", "reset-failed", unit(id))
+	for _, n := range []string{"vnc", "qmp", "qga"} {
+		os.Remove(s.sock(id, n))
+	}
+	args := append([]string{"--unit=" + unit(id), "--collect", "--quiet", "--description=aspectraOS VM " + v.Name,
+		"--property=TimeoutStopSec=30", "--"}, s.Args(v, KVM())...)
+	if out, err := s.Exec(ctx, 30*time.Second, "systemd-run", args...); err != nil {
+		return fmt.Errorf("VM startet nicht: %s", strings.TrimSpace(out))
+	}
+	s.publish()
+	return nil
+}
+
+// Power: shutdown (ACPI power button), stop (pull the plug), reset.
+func (s *Service) Power(ctx context.Context, id, action string) error {
+	if _, err := s.load(id); err != nil {
+		return err
+	}
+	defer s.publish()
+	switch action {
+	case "shutdown":
+		_, err := qmp(s.sock(id, "qmp"), "system_powerdown")
+		return err
+	case "reset":
+		_, err := qmp(s.sock(id, "qmp"), "system_reset")
+		return err
+	case "stop":
+		_, err := s.Exec(ctx, 40*time.Second, "systemctl", "stop", unit(id))
+		return err
+	}
+	return errors.New("unbekannte Aktion")
+}
+
+// Update changes a VM's settings; disk only grows, hardware changes need it stopped.
+func (s *Service) Update(ctx context.Context, id string, in VM) (VM, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, err := s.load(id)
+	if err != nil {
+		return VM{}, err
+	}
+	running := s.state(ctx, id) == "running"
+	n := v
+	n.Name, n.Autostart = in.Name, in.Autostart
+	if !running {
+		n.CPUs, n.MemoryMB, n.Net, n.Ports, n.ISO, n.Firmware = in.CPUs, in.MemoryMB, in.Net, in.Ports, in.ISO, v.Firmware
+		if in.DiskGB > v.DiskGB {
+			n.DiskGB = in.DiskGB
+		}
+	}
+	if err := s.validate(&n); err != nil {
+		return VM{}, err
+	}
+	if n.DiskGB > v.DiskGB && s.Exec != nil {
+		if out, err := s.Exec(ctx, 5*time.Minute, "qemu-img", "resize", filepath.Join(s.vmDir(id), "disk.qcow2"), fmt.Sprintf("%dG", n.DiskGB)); err != nil {
+			return VM{}, fmt.Errorf("Festplatte nicht vergrößert: %s", strings.TrimSpace(out))
+		}
+	}
+	if err := s.store(n); err != nil {
+		return VM{}, err
+	}
+	s.publish()
+	return n, nil
+}
+
+// Delete stops the VM and removes its disk.
+func (s *Service) Delete(ctx context.Context, id, confirm string) error {
+	v, err := s.load(id)
+	if err != nil {
+		return err
+	}
+	if confirm != v.Name {
+		return errors.New("Zur Bestätigung den Namen der VM eintippen")
+	}
+	if s.Exec != nil {
+		s.Exec(ctx, 40*time.Second, "systemctl", "stop", unit(id))
+	}
+	err = os.RemoveAll(s.vmDir(id))
+	s.publish()
+	return err
+}
+
+// AddISOFromURL downloads an installation image (https only).
+func (s *Service) AddISOFromURL(rawURL, user string) (jobs.Info, error) {
+	if !strings.HasPrefix(rawURL, "https://") || strings.ContainsAny(rawURL, " \n") || len(rawURL) > 2000 {
+		return jobs.Info{}, errors.New("Bitte einen https-Link auf eine .iso-Datei angeben")
+	}
+	name := rawURL[strings.LastIndex(rawURL, "/")+1:]
+	if i := strings.IndexAny(name, "?#"); i >= 0 {
+		name = name[:i]
+	}
+	if !isoRe.MatchString(name) {
+		return jobs.Info{}, errors.New("Der Link muss auf eine .iso- oder .img-Datei zeigen")
+	}
+	os.MkdirAll(s.isoDir(), 0o755)
+	return s.Jobs.Start("vm-iso", "vm-iso:"+name, "manual", user, func(j *jobs.Job) error {
+		defer s.publish()
+		j.Step("Herunterladen", 1)
+		return s.download(context.Background(), j, rawURL, filepath.Join(s.isoDir(), name), 0, 100)
+	})
+}
+
+// SaveISO stores an uploaded installation image.
+func (s *Service) SaveISO(name string, r io.Reader) error {
+	if !isoRe.MatchString(name) {
+		return errors.New("Bitte eine .iso- oder .img-Datei")
+	}
+	os.MkdirAll(s.isoDir(), 0o755)
+	dst := filepath.Join(s.isoDir(), name)
+	f, err := os.Create(dst + ".part")
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, io.LimitReader(r, 32<<30))
+	f.Close()
+	if err != nil {
+		os.Remove(dst + ".part")
+		return errors.New("Hochladen abgebrochen")
+	}
+	defer s.publish()
+	return os.Rename(dst+".part", dst)
+}
+
+func (s *Service) DeleteISO(name string) error {
+	if !isoRe.MatchString(name) {
+		return errors.New("Ungültiges ISO-Abbild")
+	}
+	for _, v := range s.list() {
+		if v.ISO == name {
+			return fmt.Errorf("„%s“ nutzt dieses Abbild noch", v.Name)
+		}
+	}
+	defer s.publish()
+	return os.Remove(filepath.Join(s.isoDir(), name))
+}
+
+// StartAll starts the VMs marked for autostart (after boot).
+func (s *Service) StartAll(ctx context.Context) {
+	if s.need() != nil {
+		return
+	}
+	for _, v := range s.list() {
+		if v.Autostart && s.state(ctx, v.ID) != "running" {
+			if err := s.Start(ctx, v.ID); err != nil && s.Log != nil {
+				s.Log.Warn("vm autostart", "vm", v.Name, "err", err)
+			}
+		}
+	}
+}
+
+// VNC connects to the VM's screen (for the browser console).
+func (s *Service) VNC(id string) (net.Conn, error) {
+	if !idRe.MatchString(id) {
+		return nil, errors.New("VM nicht gefunden")
+	}
+	c, err := net.DialTimeout("unix", s.sock(id, "vnc"), 3*time.Second)
+	if err != nil {
+		return nil, errors.New("Die VM läuft nicht")
+	}
+	return c, nil
+}
+
+// qmp sends one command over the QEMU monitor socket.
+func qmp(path, command string) (json.RawMessage, error) {
+	c, err := net.DialTimeout("unix", path, 3*time.Second)
+	if err != nil {
+		return nil, errors.New("Die VM läuft nicht")
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	rd := bufio.NewReader(c)
+	if _, err := rd.ReadBytes('\n'); err != nil { // greeting
+		return nil, err
+	}
+	read := func() (json.RawMessage, error) {
+		for {
+			line, err := rd.ReadBytes('\n')
+			if err != nil {
+				return nil, err
+			}
+			var m struct {
+				Return json.RawMessage `json:"return"`
+				Error  *struct {
+					Desc string `json:"desc"`
+				} `json:"error"`
+			}
+			json.Unmarshal(line, &m)
+			if m.Error != nil {
+				return nil, errors.New(m.Error.Desc)
+			}
+			if m.Return != nil {
+				return m.Return, nil
+			}
+		}
+	}
+	fmt.Fprintf(c, `{"execute":"qmp_capabilities"}`+"\n")
+	if _, err := read(); err != nil {
+		return nil, err
+	}
+	fmt.Fprintf(c, `{"execute":%q}`+"\n", command)
+	return read()
+}
+
+// guestIP asks the guest agent for the first IPv4 address (empty without agent).
+func (s *Service) guestIP(id string) string {
+	c, err := net.DialTimeout("unix", s.sock(id, "qga"), time.Second)
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(1500 * time.Millisecond))
+	fmt.Fprintf(c, `{"execute":"guest-network-get-interfaces"}`+"\n")
+	line, err := bufio.NewReader(c).ReadBytes('\n')
+	if err != nil {
+		return ""
+	}
+	return pickIP(line)
+}
+
+func pickIP(line []byte) string {
+	var m struct {
+		Return []struct {
+			Name string `json:"name"`
+			IPs  []struct {
+				Type string `json:"ip-address-type"`
+				Addr string `json:"ip-address"`
+			} `json:"ip-addresses"`
+		} `json:"return"`
+	}
+	json.Unmarshal(line, &m)
+	for _, i := range m.Return {
+		if i.Name == "lo" || strings.HasPrefix(i.Name, "docker") || strings.HasPrefix(i.Name, "hassio") || strings.HasPrefix(i.Name, "veth") {
+			continue
+		}
+		for _, a := range i.IPs {
+			if a.Type == "ipv4" && !strings.HasPrefix(a.Addr, "127.") && !strings.HasPrefix(a.Addr, "172.30.") {
+				return a.Addr
+			}
+		}
+	}
+	return ""
+}

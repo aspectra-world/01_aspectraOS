@@ -233,7 +233,7 @@ function Browser({ st, onDisconnect }: { st: Status; onDisconnect: () => void })
       </div>
 
       {uploads.length > 0 && (
-        <div className="fixed bottom-24 right-4 z-40 w-72 space-y-2 rounded-2xl border border-line bg-[var(--panel)] p-3 text-sm shadow-lg sm:bottom-6">
+        <div className="fixed bottom-24 right-4 z-40 w-72 space-y-2 rounded-2xl border border-line [background:var(--panel)] p-3 text-sm shadow-lg sm:bottom-6">
           {uploads.map((u) => (
             <div key={u.name}>
               <div className="flex justify-between gap-2"><span className="truncate">{u.name}</span>{u.error && <button onClick={() => setUploads((x) => x.filter((y) => y.name !== u.name))} aria-label="Schließen"><X className="size-3.5" /></button>}</div>

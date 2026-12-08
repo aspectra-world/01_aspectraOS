@@ -1,13 +1,16 @@
 // Quick search (Ctrl/⌘+K or "/"): apps, settings, smart home devices,
 // containers and a few actions – jump there or act with Enter.
 import { AnimatePresence, motion } from 'framer-motion'
-import { Box, CornerDownLeft, HousePlug, LayoutGrid, Moon, Pencil, Power, Search, Settings, Tablet } from 'lucide-react'
+import { Box, CircleHelp, CornerDownLeft, HousePlug, LayoutGrid, Moon, Pencil, Power, Search, Settings, Tablet } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { apiSrc, appURL, get, type App, type User } from '../lib/api'
 import { setEditMode } from '../lib/edit'
 import { navigate } from '../lib/router'
 import { canOpen, useAccess } from '../lib/access'
 import { DOCK_APPS } from './Dock'
+import { loadArticles, openHelp } from './Help'
+import type { Article } from '../help/articles'
+import { LANG } from '../lib/i18n'
 import { cx } from './ui'
 
 let open = false
@@ -19,7 +22,7 @@ type Item = { id: string; group: string; label: string; sub?: string; icon: Reac
 
 const SETTINGS = [
   ['account', 'Konto & Sicherheit', 'passwort profilbild 2fa totp passkey zwei schritte authenticator'], ['personalization', 'Personalisierung', 'hintergrund farbe taskleiste dock'],
-  ['users', 'Benutzer', 'konto rolle'], ['access', 'Apps & Freigaben', 'rechte sichtbar familie immich'], ['network', 'Netzwerk', 'ip dhcp hostname'], ['remote', 'Fernzugriff', 'vpn wireguard qr unterwegs'], ['notify', 'Benachrichtigungen', 'ntfy gotify mail push handy'], ['automations', 'Automationen', 'regeln wenn dann'], ['guests', 'Gastzugang', 'babysitter gast link besuch'], ['board', 'Kalender & Dienste', 'ical müll abfuhr uptime erreichbarkeit google nextcloud'], ['storage', 'Speicher', 'festplatte disk'],
+  ['users', 'Benutzer', 'konto rolle'], ['access', 'Apps & Freigaben', 'rechte sichtbar familie immich'], ['network', 'Netzwerk', 'ip dhcp hostname'], ['remote', 'Fernzugriff', 'vpn wireguard qr unterwegs'], ['notify', 'Benachrichtigungen', 'ntfy gotify mail push handy'], ['automations', 'Automationen', 'regeln wenn dann'], ['guests', 'Gastzugang', 'babysitter gast link besuch'], ['home', 'Zuhause', 'türklingel klingel strompreis tibber awattar personen anwesenheit'], ['board', 'Kalender & Dienste', 'ical müll abfuhr uptime erreichbarkeit google nextcloud'], ['storage', 'Speicher', 'festplatte disk smart freigabe smb nfs samba time machine netzlaufwerk docker aufräumen prune'], ['ups', 'USV', 'stromausfall batterie nut ups'], ['history', 'Verlauf', 'auslastung cpu ram temperatur diagramm statistik'],
   ['backups', 'Sicherungen', 'backup'], ['system', 'System', 'neustart https ssl zertifikat'], ['logs', 'Logs & Audit', 'protokoll'],
 ]
 
@@ -33,6 +36,7 @@ export function Spotlight({ user }: { user: User }) {
   const [apps, setApps] = useState<App[]>([])
   const [devices, setDevices] = useState<HADevice[]>([])
   const [containers, setContainers] = useState<C[]>([])
+  const [help, setHelp] = useState<Article[]>([])
   const input = useRef<HTMLInputElement>(null)
   const admin = user.role === 'admin'
   const access = useAccess()
@@ -53,6 +57,7 @@ export function Spotlight({ user }: { user: User }) {
     get<{ apps: App[] }>('/apps').then((r) => setApps(r.apps.filter((a) => a.installed))).catch(() => {})
     if (canOpen(access, '/smarthome')) get<{ devices: HADevice[] }>('/home/devices').then((r) => setDevices(r.devices.filter((d) => d.status === 'added'))).catch(() => {})
     if (admin) get<C[]>('/docker/containers').then(setContainers).catch(() => {})
+    loadArticles().then(setHelp).catch(() => {})
   }, [isOpen, admin])
 
   const go = (path: string) => () => { set(false); navigate(path) }
@@ -71,6 +76,11 @@ export function Spotlight({ user }: { user: User }) {
     } },
     ...(admin ? [{ id: 'x-power', group: 'Aktionen', label: 'Neustart / Herunterfahren', icon: <Power className="size-4" />, run: go('/settings/system') }] : []),
     { id: 'x-store', group: 'Aktionen', label: 'App Store durchsuchen', icon: <LayoutGrid className="size-4" />, run: go('/store') },
+    { id: 'x-plan', group: 'Aktionen', label: '3D-Grundriss', keywords: 'grundriss möbel 3d plan floor', icon: <HousePlug className="size-4" />, run: go('/smarthome/plan') },
+    { id: 'x-parcel', group: 'Aktionen', label: 'Paket hinzufügen', keywords: 'paket sendung tracking dhl hermes', icon: <HousePlug className="size-4" />, run: go('/smarthome/parcels') },
+    { id: 'x-timer', group: 'Aktionen', label: 'Timer & Wecker', keywords: 'timer wecker alarm eieruhr', icon: <HousePlug className="size-4" />, run: go('/smarthome/timer') },
+    ...(admin ? [{ id: 'x-vms', group: 'Aktionen', label: 'Virtuelle Maschinen', keywords: 'vm qemu kvm home assistant os windows linux', icon: <Box className="size-4" />, run: go('/docker') }] : []),
+    ...help.filter((a) => admin || !a.admin).map((a) => ({ id: 'h-' + a.id, group: 'Hilfe', label: a.title[LANG], keywords: a.keywords + ' hilfe help ' + a.title.de + ' ' + a.title.en, icon: <CircleHelp className="size-4" />, run: () => { set(false); openHelp(a.id) } })),
   ], [apps, devices, containers, admin, access]) // eslint-disable-line
 
   const results = useMemo(() => {

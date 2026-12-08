@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { get, put } from '../lib/api'
 import { toast } from '../lib/live'
 import { Badge, Button, ErrorNote, Field, Input, Section, Spinner, Tabs, Toggle } from '../components/ui'
+import { LOC } from '../lib/i18n'
 
 type Mode = 'off' | 'local' | 'acme' | 'dns' | 'custom'
 type Status = {
@@ -114,7 +115,7 @@ export function HttpsSettings() {
           <div className="divide-y divide-[var(--line)] rounded-xl bg-[var(--glass)] px-3">
             <Field label="Zertifikat für">{st.cert.subject}</Field>
             <Field label="Ausgestellt von">{st.cert.issuer}</Field>
-            <Field label="Gültig bis">{new Date(st.cert.notAfter).toLocaleDateString('de-DE')}</Field>
+            <Field label="Gültig bis">{new Date(st.cert.notAfter).toLocaleDateString(LOC)}</Field>
             <Field label="Namen"><span className="font-mono text-xs">{st.cert.names.join(', ')}</span></Field>
           </div>
         )}

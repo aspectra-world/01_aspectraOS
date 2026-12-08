@@ -6,11 +6,12 @@ import { del, get, patch, post } from '../../lib/api'
 import { greeting } from '../../lib/format'
 import { cx, Spinner } from '../../components/ui'
 import { NovaEmpty, NovaPic, type NovaPose } from '../../components/Nova'
+import { LOC } from '../../lib/i18n'
 
 // ---------- calendar & waste ----------
 
 export type CalEvent = { source: string; title: string; location?: string; start: string; end: string; allDay: boolean; color?: string; waste?: string }
-type CalResp = { events: CalEvent[]; problems: { source: string; error: string }[] | null; sources: number }
+type CalResp = { events: CalEvent[]; problems: { source: string; error: string }[] | null; sources: number; writable?: string[]; names?: Record<string, string> }
 
 export const WASTE: Record<string, { label: string; color: string }> = {
   bio: { label: 'Bio', color: '#8a6a43' }, rest: { label: 'Restmüll', color: '#6b7280' }, papier: { label: 'Papier', color: '#4e9bd6' },
@@ -25,23 +26,25 @@ export function dayLabel(d: Date) {
   if (diff === 0) return 'Heute'
   if (diff === 1) return 'Morgen'
   if (diff === 2) return 'Übermorgen'
-  return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'numeric' })
+  return d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'numeric' })
 }
 
 export function useCalendar(kind: 'calendar' | 'waste' | '', days: number) {
   const [d, setD] = useState<CalResp | null>(null)
   const [err, setErr] = useState('')
+  const [n, setN] = useState(0)
   useEffect(() => {
     const load = () => get<CalResp>(`/calendar/events?days=${days}${kind ? `&kind=${kind}` : ''}`).then((x) => { setD(x); setErr('') }).catch((e) => setErr(e.message))
     load()
     const t = setInterval(load, 15 * 60_000)
     return () => clearInterval(t)
-  }, [kind, days])
-  return { d, err }
+  }, [kind, days, n])
+  return { d, err, reload: () => setN((x) => x + 1) }
 }
 
-export function CalendarWidget({ days, compact }: { days: number; compact: boolean }) {
-  const { d, err } = useCalendar('', days)
+export function CalendarWidget({ days, compact, editing }: { days: number; compact: boolean; editing?: boolean }) {
+  const { d, err, reload } = useCalendar('', days)
+  const [add, setAdd] = useState(false)
   if (err) return <NovaEmpty pose="worried" title="Kalender nicht erreichbar" small>{err}</NovaEmpty>
   if (!d) return <div className="grid h-full min-h-24 place-items-center"><Spinner /></div>
   if (d.sources === 0) return <NovaEmpty pose="point" title="Noch kein Kalender" small>Ein Admin trägt Kalender unter Einstellungen → Kalender & Dienste ein.</NovaEmpty>
@@ -55,7 +58,9 @@ export function CalendarWidget({ days, compact }: { days: number; compact: boole
     else groups.push({ day: s, evs: [e] })
   }
   return (
-    <div className="scroll-thin flex h-full flex-col gap-3 overflow-y-auto p-4">
+    <div className="scroll-thin relative flex h-full flex-col gap-3 overflow-y-auto p-4">
+      {(d.writable?.length ?? 0) > 0 && !editing && <button onClick={() => setAdd(true)} aria-label="Termin eintragen" className="absolute right-3 top-3 grid size-8 place-items-center rounded-full bg-chip text-muted hover:text-[var(--fg)]"><Plus className="size-4" /></button>}
+      {add && <AddEvent sources={d.writable!} names={d.names ?? {}} onClose={() => setAdd(false)} onDone={() => { setAdd(false); reload() }} />}
       {groups.length === 0 && <NovaEmpty pose="coffee" title="Nichts geplant" small>Die nächsten {days} Tage sind frei.</NovaEmpty>}
       {groups.map((g) => (
         <div key={dayKey(g.day)}>
@@ -64,7 +69,7 @@ export function CalendarWidget({ days, compact }: { days: number; compact: boole
             {g.evs.slice(0, compact ? 3 : 20).map((e, i) => (
               <div key={i} className="flex items-baseline gap-2 text-sm">
                 <span className="mt-1 size-2 shrink-0 self-start rounded-full" style={{ background: e.waste ? WASTE[e.waste]?.color : e.color || 'var(--color-accent)' }} />
-                <span className="w-11 shrink-0 tabular-nums text-muted">{e.allDay ? 'ganzt.' : new Date(e.start).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="w-11 shrink-0 tabular-nums text-muted">{e.allDay ? 'ganzt.' : new Date(e.start).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}</span>
                 <span className="min-w-0 flex-1 truncate">{e.title}</span>
               </div>
             ))}
@@ -108,6 +113,36 @@ export function WasteWidget({ wide }: { wide: boolean }) {
         </div>
       )}
     </div>
+  )
+}
+
+function AddEvent({ sources, names, onClose, onDone }: { sources: string[]; names: Record<string, string>; onClose: () => void; onDone: () => void }) {
+  const today = new Date()
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const [f, setF] = useState({ source: sources[0], title: '', date: iso(today), time: '18:00', allDay: false, minutes: 60 })
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <form className="absolute inset-0 z-10 flex flex-col gap-2 overflow-y-auto rounded-[inherit] [background:var(--panel)] p-4 text-sm" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setErr('')
+      const start = f.allDay ? new Date(f.date + 'T00:00') : new Date(`${f.date}T${f.time}`)
+      const end = f.allDay ? new Date(start.getTime() + 86400_000) : new Date(start.getTime() + f.minutes * 60000)
+      try { await post('/calendar/events', { source: f.source, title: f.title, start: start.toISOString(), end: end.toISOString(), allDay: f.allDay }); onDone() } catch (er) { setErr((er as Error).message) } finally { setBusy(false) }
+    }}>
+      <div className="font-semibold">Termin eintragen</div>
+      <input autoFocus required maxLength={120} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Was?" className="h-10 rounded-xl border border-line bg-chip px-3" />
+      <div className="flex gap-2">
+        <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-chip px-2" />
+        {!f.allDay && <input type="time" value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} className="h-10 rounded-xl border border-line bg-chip px-2" />}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={f.allDay} onChange={(e) => setF({ ...f, allDay: e.target.checked })} />ganztägig</label>
+        {!f.allDay && <select value={f.minutes} onChange={(e) => setF({ ...f, minutes: +e.target.value })} className="h-9 rounded-xl border border-line bg-chip px-2">{[30, 60, 90, 120, 180].map((m) => <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} h`}</option>)}</select>}
+        {sources.length > 1 && <select value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} className="h-9 rounded-xl border border-line bg-chip px-2">{sources.map((x) => <option key={x} value={x}>{names[x] ?? x}</option>)}</select>}
+      </div>
+      {err && <div className="text-xs text-red-500">{err}</div>}
+      <div className="mt-auto flex justify-end gap-2"><button type="button" onClick={onClose} className="px-3 py-1.5 text-muted">Abbrechen</button><button disabled={busy || !f.title.trim()} className="rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-white disabled:opacity-40">Eintragen</button></div>
+    </form>
   )
 }
 
@@ -189,8 +224,8 @@ export function ListWidget({ id, editing }: { id?: string; editing: boolean }) {
 // ---------- energy ----------
 
 type Series = { entity: string; name: string; days: { date: string; kwh: number }[] }
-const euro = (n: number) => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
-const kwh = (n: number) => `${n.toLocaleString('de-DE', { maximumFractionDigits: n < 10 ? 2 : 1 })} kWh`
+const euro = (n: number) => n.toLocaleString(LOC, { style: 'currency', currency: 'EUR' })
+const kwh = (n: number) => `${n.toLocaleString(LOC, { maximumFractionDigits: n < 10 ? 2 : 1 })} kWh`
 
 export function EnergyWidget({ entities, price, tall }: { entities?: string; price?: string; tall: boolean }) {
   const ids = useMemo(() => (entities ?? '').split(',').filter(Boolean), [entities])
@@ -218,11 +253,11 @@ export function EnergyWidget({ entities, price, tall }: { entities?: string; pri
       <div className="flex items-start gap-4">
         <Zap className="mt-1 size-5 shrink-0 text-[var(--color-accent)]" />
         <div><div className="text-xs text-muted">Heute</div><div className="font-display text-2xl tabular-nums">{kwh(today)}</div>{p > 0 && <div className="text-xs text-muted">{euro(today * p)}</div>}</div>
-        <div className="ml-auto text-right"><div className="text-xs text-muted">{new Date().toLocaleDateString('de-DE', { month: 'long' })}</div><div className="font-display text-2xl tabular-nums">{kwh(monthSum)}</div>{p > 0 && <div className="text-xs text-muted">{euro(monthSum * p)}</div>}</div>
+        <div className="ml-auto text-right"><div className="text-xs text-muted">{new Date().toLocaleDateString(LOC, { month: 'long' })}</div><div className="font-display text-2xl tabular-nums">{kwh(monthSum)}</div>{p > 0 && <div className="text-xs text-muted">{euro(monthSum * p)}</div>}</div>
       </div>
       <div className="flex min-h-12 flex-1 items-end gap-[3px]" aria-label="Verbrauch pro Tag">
         {bars.map((d, i) => (
-          <div key={d.date} title={`${new Date(d.date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}: ${kwh(d.kwh)}${p ? ` · ${euro(d.kwh * p)}` : ''}`}
+          <div key={d.date} title={`${new Date(d.date).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'numeric' })}: ${kwh(d.kwh)}${p ? ` · ${euro(d.kwh * p)}` : ''}`}
             className={cx('flex-1 rounded-t-[3px]', i === bars.length - 1 ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-accent)]/40')} style={{ height: `${Math.max(3, (d.kwh / max) * 100)}%` }} />
         ))}
       </div>
@@ -260,7 +295,7 @@ export function UptimeWidget({ bars }: { bars: boolean }) {
           <div className="flex items-center gap-2 text-sm">
             <span className={cx('size-2 shrink-0 rounded-full', !x.checked ? 'bg-[var(--muted)]' : !x.up ? 'bg-red-500' : x.latency < 0 ? 'bg-amber-500' : 'bg-emerald-500')} />
             <span className="min-w-0 flex-1 truncate">{x.name}</span>
-            <span className={cx('shrink-0 text-xs tabular-nums', x.checked && (!x.up || x.latency < 0) ? 'text-amber-500' : 'text-muted')}>{!x.checked ? '…' : x.up && x.latency >= 0 ? `${x.latency} ms · ${x.uptime.toLocaleString('de-DE')} %` : x.error}</span>
+            <span className={cx('shrink-0 text-xs tabular-nums', x.checked && (!x.up || x.latency < 0) ? 'text-amber-500' : 'text-muted')}>{!x.checked ? '…' : x.up && x.latency >= 0 ? `${x.latency} ms · ${x.uptime.toLocaleString(LOC)} %` : x.error}</span>
           </div>
           {bars && <div className="mt-1 flex h-3 gap-px">{x.bars.map((b, i) => <span key={i} className={cx('flex-1 rounded-[1px]', b < 0 ? 'bg-[var(--line)]' : b >= 0.99 ? 'bg-emerald-500/70' : b >= 0.5 ? 'bg-amber-500/80' : 'bg-red-500/80')} />)}</div>}
         </div>
@@ -291,7 +326,7 @@ export function NovaWidget({ name, wide }: { name: string; wide: boolean }) {
   const waste = d?.events.filter((e) => e.waste && dayKey(new Date(e.start)) === dayKey(tomorrow)) ?? []
   if (waste.length) lines.push(`Morgen wird abgeholt: ${waste.map((e) => WASTE[e.waste!]?.label).join(' und ')}. Tonne rausstellen nicht vergessen.`)
   const next = d?.events.find((e) => !e.waste && !e.allDay && new Date(e.start).getTime() > Date.now())
-  if (next) lines.push(`Als Nächstes: ${next.title} ${dayLabel(new Date(next.start)).toLowerCase()} um ${new Date(next.start).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}.`)
+  if (next) lines.push(`Als Nächstes: ${next.title} ${dayLabel(new Date(next.start)).toLowerCase()} um ${new Date(next.start).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}.`)
   if (!lines.length) lines.push(TIPS[tip])
   return (
     <div className={cx('flex h-full items-center gap-3 p-4', !wide && 'flex-col text-center')}>

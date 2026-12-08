@@ -93,3 +93,14 @@
 - Passkeys brauchen HTTPS mit einem Namen; ein Wechsel des Namens (z. B. von `aspectra.local` auf die eigene Domain) erfordert neue Passkeys.
 - DNS-01: nur Cloudflare, Hetzner DNS, deSEC und DuckDNS.
 - Festplatten formatieren: immer das ganze Laufwerk mit einer ext4-Partition; kein RAID, LVM, Btrfs/ZFS oder NTFS/exFAT. Aushängen oder Entfernen eines formatierten Laufwerks geht derzeit nur über die Konsole (`/etc/fstab`, Einträge unter `/mnt/aspectra`).
+
+**0.11: Grundriss, Timer, Pakete, Push, VMs, Sprache**
+- Englische Oberfläche: Übersetzung zur Laufzeit; Beschreibungen im App-Katalog, Meldungen des Servers und Daten (Raumnamen, Paketstatus) bleiben deutsch.
+- Push braucht HTTPS; am iPhone erst ab iOS 16.4 und nur aus der zum Home-Bildschirm hinzugefügten App.
+- Paketstatus nur mit eigenem DHL- bzw. 17TRACK-Schlüssel (17TRACK kostenlos bis 100 Sendungen im Monat).
+- Grundriss: Räume sind Rechtecke (L-Formen aus mehreren Räumen), Möbel sind vereinfachte Formen; keine Dachschrägen.
+- Timer/Wecker klingeln nur auf geöffneten aspectraOS-Bildschirmen; Browser spielen Töne erst nach einer ersten Berührung.
+- VMs: nur x86_64-Gäste; ohne KVM sehr langsam; keine Snapshots, kein USB-/PCI-Durchreichen. Die Netzwerkbrücke gilt für die erste kabelgebundene Schnittstelle.
+- USV-Abschaltung von Docker-Hosts nur auf Hosts mit systemd und `AGENT_ALLOW_POWEROFF=1`.
+- Abfahrten: der öffentliche transport.rest-Dienst deckt nur Berlin/Brandenburg ab.
+

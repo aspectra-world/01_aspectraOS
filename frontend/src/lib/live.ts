@@ -62,7 +62,7 @@ export function jobLabel(kind: string) {
       install: 'Installation', uninstall: 'Deinstallation', start: 'Start', stop: 'Stopp', restart: 'Neustart',
       'app-update': 'App-Update', 'docker-update': 'Docker-Update', 'system-update': 'Systemupdate',
       'image-pull': 'Image-Download', 'compose-update': 'Compose-Update', 'compose-start': 'Compose-Start',
-      'compose-stop': 'Compose-Stopp', 'compose-restart': 'Compose-Neustart', 'aspectra-update': 'aspectraOS-Update', 'host-update': 'Container-Update', backup: 'Sicherung', 'backup-check': 'Wiederherstellungstest', 'backup-restore': 'Wiederherstellung', 'package-install': 'Paket-Installation', 'disk-format': 'Formatieren', 'container-update': 'Container-Update',
+      'compose-stop': 'Compose-Stopp', 'compose-restart': 'Compose-Neustart', 'aspectra-update': 'aspectraOS-Update', 'host-update': 'Container-Update', backup: 'Sicherung', 'backup-check': 'Wiederherstellungstest', 'backup-restore': 'Wiederherstellung', 'package-install': 'Paket-Installation', 'disk-format': 'Formatieren', 'docker-cleanup': 'Docker aufräumen', 'vm-create': 'VM anlegen', 'vm-iso': 'ISO herunterladen', 'container-update': 'Container-Update',
     } as Record<string, string>
   )[kind] ?? kind
 }
@@ -98,8 +98,17 @@ function connect() {
       case 'printer':
         set({ printers: { ...state.printers, [msg.data.id]: msg.data.live } })
         break
+      case 'doorbell':
+        window.dispatchEvent(new CustomEvent('aspectra-doorbell', { detail: msg.data }))
+        break
+      case 'household':
+        window.dispatchEvent(new CustomEvent('aspectra-household', { detail: msg.data }))
+        break
       case 'lists':
         window.dispatchEvent(new CustomEvent('aspectra-lists', { detail: msg.data }))
+        break
+      case 'clock': case 'parcels': case 'vms': case 'floorplan':
+        window.dispatchEvent(new CustomEvent('aspectra-' + msg.type, { detail: msg.data }))
         break
       case 'wall':
         window.dispatchEvent(new CustomEvent('aspectra-wall-cmd', { detail: msg.data.action }))

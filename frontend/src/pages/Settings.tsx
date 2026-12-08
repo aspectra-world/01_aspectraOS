@@ -1,4 +1,4 @@
-import { Archive, Bell, CalendarDays, DoorOpen, FileDown, Globe, Workflow, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
+import { Activity, Archive, House as HouseIcon, BatteryCharging, Bell, CalendarDays, DoorOpen, FileDown, Globe, Workflow, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, del, get, post, put, type Job, type SystemInfo, type User } from '../lib/api'
 import { bytes, dateTime, duration, pct } from '../lib/format'
@@ -14,10 +14,15 @@ import { AccessSettings } from './AccessSettings'
 import { NotifySettings } from './NotifySettings'
 import { ResticBackups } from './BackupSettings'
 import { BoardSettings } from './BoardSettings'
+import { HouseholdSettings } from './HouseholdSettings'
 import { AccountSecurity, GuestSettings } from './SecuritySettings'
+import { CleanupSection, HistorySection } from './HistoryView'
+import { HealthBadge, HealthLine, SharesSection, SmartFooter, UPSSettings, useSmart } from './StorageExtras'
 import { ask } from '../components/Ask'
 import { AutomationSettings } from './AutomationSettings'
 import { RemoteSettings } from './RemoteSettings'
+import { PushSettings } from '../components/PushSettings'
+import { LANG, setLang, type Lang } from '../lib/i18n'
 import { accentColor, accents, removeWallpaper, updatePrefs, uploadWallpaper, usePrefs, wallpapers, type Prefs } from '../lib/prefs'
 
 const sections = [
@@ -29,9 +34,12 @@ const sections = [
   { id: 'notify', label: 'Benachrichtigungen', icon: Bell, admin: true },
   { id: 'automations', label: 'Automationen', icon: Workflow, admin: true },
   { id: 'board', label: 'Kalender & Dienste', icon: CalendarDays, admin: true },
+  { id: 'home', label: 'Zuhause', icon: HouseIcon, admin: true },
   { id: 'network', label: 'Netzwerk', icon: Network, admin: true },
   { id: 'remote', label: 'Fernzugriff', icon: Globe, admin: true },
   { id: 'storage', label: 'Speicher', icon: HardDrive, admin: true },
+  { id: 'ups', label: 'USV', icon: BatteryCharging, admin: true },
+  { id: 'history', label: 'Verlauf', icon: Activity, admin: true },
   { id: 'backups', label: 'Sicherungen', icon: Archive, admin: true },
   { id: 'system', label: 'System', icon: Info, admin: false },
   { id: 'logs', label: 'Logs & Audit', icon: ScrollText, admin: true },
@@ -59,6 +67,9 @@ export default function SettingsPage({ user, onUserChange }: ShellCtx) {
         {current.id === 'notify' && <NotifySettings />}
         {current.id === 'automations' && <AutomationSettings />}
         {current.id === 'board' && <BoardSettings />}
+        {current.id === 'home' && <HouseholdSettings />}
+        {current.id === 'ups' && <UPSSettings />}
+        {current.id === 'history' && <HistorySection />}
         {current.id === 'remote' && <RemoteSettings />}
         {current.id === 'users' && <UsersSection me={user} />}
         {current.id === 'network' && <NetworkSection />}
@@ -80,6 +91,7 @@ function Account({ user, onUserChange }: ShellCtx) {
   return (
     <div className="max-w-lg space-y-8">
       <AvatarControls user={user} onUserChange={onUserChange} />
+      {user.role !== 'admin' && <PushSettings />}
       <Section title="Passwort ändern">
         <form className="space-y-3" onSubmit={async (e) => {
           e.preventDefault(); setBusy(true); setErr('')
@@ -229,15 +241,18 @@ function Storage() {
   const [label, setLabel] = useState('daten')
   const s = useLive((x) => x.stats)
   const jobVersion = useLive((x) => x.jobVersion)
+  const smart = useSmart()
+  const health = (name: string) => smart.data?.disks.find((h) => h.disk === name)
   useEffect(() => { get<Disk[]>('/system/disks').then(setDisks).catch((e) => setErr(e.message)) }, [jobVersion])
   const flat = (d: Disk, depth = 0): React.ReactNode[] => [
     <div key={d.name} className="flex items-center gap-3 border-b border-line px-4 py-3 text-sm last:border-0" style={{ paddingLeft: 16 + depth * 20 }}>
       <HardDrive className="size-4 shrink-0 text-muted" />
-      <div className="min-w-0 flex-1"><div className="font-medium">{d.name} {d.model && <span className="text-muted">· {d.model}</span>}</div>
+      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2 font-medium">{d.name} {d.model && <span className="font-normal text-muted">· {d.model}</span>}{depth === 0 && <HealthBadge h={health(d.name)} />}</div>
+        {depth === 0 && <HealthLine h={health(d.name)} />}
         <div className="text-xs text-muted">{d.type} · {bytes(d.size)}{d.fstype && ` · ${d.fstype}`}{d.mountpoint && ` · ${d.mountpoint}`}</div>
         {d.fsSize > 0 && <div className="mt-2 max-w-xs"><Progress value={pct(d.fsUsed, d.fsSize)} /></div>}</div>
       {d.fsSize > 0 && <span className="text-xs text-muted">{bytes(d.fsUsed)} / {bytes(d.fsSize)}</span>}
-      {depth === 0 && d.type === 'disk' && (d.formattable
+      {depth === 0 && d.type === 'disk' && (d.formattable && smart.data?.managed
         ? <Button size="sm" variant="ghost" onClick={() => { setLabel('daten'); setFmt(d) }}>Formatieren</Button>
         : d.reason && <span className="hidden text-xs text-muted sm:inline" title={d.reason}>{d.reason === 'Auf diesem Laufwerk läuft aspectraOS' ? 'Systemlaufwerk' : 'in Benutzung'}</span>)}
     </div>,
@@ -255,8 +270,11 @@ function Storage() {
       )}
       <Section title="Laufwerke">
         {err ? <ErrorNote>{err}</ErrorNote> : !disks ? <Spinner /> : <div className="overflow-hidden rounded-2xl border border-line">{disks.flatMap((d) => flat(d))}</div>}
+        <SmartFooter data={smart.data} reload={smart.reload} />
         <p className="text-xs text-muted">Weitere Festplatten lassen sich hier für aspectraOS formatieren. Sie werden dauerhaft unter /mnt/aspectra/&lt;Name&gt; eingehängt – z. B. als Ziel für Sicherungen oder für App-Daten.</p>
       </Section>
+      <SharesSection />
+      <CleanupSection />
       <Confirm open={!!fmt} onClose={() => setFmt(null)} title={`${fmt?.name ?? ''} formatieren?`} action="Formatieren" typeToConfirm={fmt?.name}
         body={<>Alle Daten auf <b className="text-[var(--fg)]">{fmt?.name}{fmt?.model ? ` (${fmt.model}, ${bytes(fmt.size)})` : ''}</b> werden <b className="text-[var(--fg)]">endgültig gelöscht</b>. Danach hat das Laufwerk eine ext4-Partition und ist unter /mnt/aspectra/{label || '…'} nutzbar.</>}
         onConfirm={async () => { trackJob(await post<Job>(`/system/disks/${fmt!.name}/format`, { confirm: fmt!.name, name: label })) }}>
@@ -423,6 +441,11 @@ function Personalization({ admin }: { admin: boolean }) {
           document.documentElement.classList.toggle('dark', d)
           localStorage.setItem('aspectra-theme', d ? 'dark' : 'light')
         }} items={[{ id: 'dark', label: 'Dunkel' }, { id: 'light', label: 'Hell' }]} />
+      </Section>
+
+      <Section title="Sprache">
+        <Tabs value={LANG} onChange={(v) => setLang(v as Lang)} items={[{ id: 'de', label: 'Deutsch' }, { id: 'en', label: 'English' }]} />
+        <p className="mt-2 text-xs text-muted">Gilt für dieses Gerät. Die Seite wird danach neu geladen.</p>
       </Section>
 
       <Section title="Hintergrund">

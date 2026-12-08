@@ -3,10 +3,10 @@
 // to resize it; zoom the work area on its own (buttons, Ctrl/⌘ + wheel, pinch).
 import {
   Activity, AppWindow, ArrowLeft, ArrowRight, Camera, Check, Clock, Cloud, Copy, HousePlug, Lightbulb, Maximize, Minus, Music2, Plus,
-  Printer, RectangleHorizontal, CalendarDays, Trash, ListChecks, Zap, HeartPulse, Rocket, Redo2, Server, Sparkles, SunMedium, Text as TextIcon, Trash2, Undo2, Box, LayoutGrid,
+  Printer, RectangleHorizontal, Users as UsersIcon, Brush, Utensils, TrainFront, Euro, CalendarDays, Trash, ListChecks, Zap, HeartPulse, Rocket, Redo2, Server, Sparkles, SunMedium, Text as TextIcon, Trash2, Undo2, Box, LayoutGrid, AlarmClock, Package, Boxes,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { put, type User } from '../../lib/api'
+import { get, put, type User } from '../../lib/api'
 import { toast } from '../../lib/live'
 import { Button, cx, Input } from '../../components/ui'
 import { useHome } from '../home/lib'
@@ -18,6 +18,8 @@ const ICON: Record<WidgetType, typeof Clock> = {
   clock: Clock, greeting: SunMedium, weather: Cloud, music: Music2, device: Lightbulb, room: HousePlug, scene: Sparkles, camera: Camera,
   server: Server, servers: Activity, pinned: LayoutGrid, containers: Box, apps: AppWindow, printing: Printer, text: TextIcon,
   calendar: CalendarDays, waste: Trash, list: ListChecks, energy: Zap, uptime: HeartPulse, nova: Rocket,
+  people: UsersIcon, chores: Brush, meals: Utensils, departures: TrainFront, power: Euro,
+  timer: AlarmClock, parcels: Package, floorplan: Boxes,
 }
 
 const SIZES: { w: number; h: number }[] = [{ w: 1, h: 1 }, { w: 2, h: 1 }, { w: 1, h: 2 }, { w: 2, h: 2 }, { w: 3, h: 2 }, { w: 4, h: 1 }, { w: 4, h: 2 }, { w: 4, h: 3 }]
@@ -266,7 +268,34 @@ function BoardSettings({ board, canDelete, onChange, onDelete }: { board: Board;
           {[0, 1, 2, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m === 0 ? 'Nie' : `${m} Minute${m === 1 ? '' : 'n'} ohne Berührung`}</option>)}
         </select>
       </label>
+      {board.dim > 0 && <SaverSettings board={board} onChange={onChange} />}
       {canDelete && <Button size="sm" variant="ghost" className="text-red-500" onClick={onDelete}><Trash2 className="size-4" />Ansicht löschen</Button>}
+    </div>
+  )
+}
+
+function SaverSettings({ board, onChange }: { board: Board; onChange: (p: Partial<Board>) => void }) {
+  const [albums, setAlbums] = useState<{ id: string; albumName: string }[]>([])
+  useEffect(() => { if (board.saver === 'photos') get<{ id: string; albumName: string }[]>('/photos/albums').then(setAlbums).catch(() => setAlbums([])) }, [board.saver])
+  return (
+    <div className="space-y-3">
+      <label className="block">
+        <span className="mb-1.5 block text-[13px] font-medium text-muted">Dann zeigen</span>
+        <select value={board.saver ?? ''} onChange={(e) => onChange({ saver: e.target.value as Board['saver'], photoSource: board.photoSource || 'memories' })} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]">
+          <option value="">Uhr auf dunklem Bildschirm</option><option value="photos">Fotorahmen (aspectra Photos)</option>
+        </select>
+      </label>
+      {board.saver === 'photos' && <>
+        <select value={board.photoSource || 'memories'} onChange={(e) => onChange({ photoSource: e.target.value })} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]" aria-label="Fotos">
+          <option value="memories">Heute vor x Jahren (sonst zufällig)</option><option value="random">Zufällig aus allen Fotos</option><option value="favorites">Favoriten</option><option value="album">Ein Album</option>
+        </select>
+        {board.photoSource === 'album' && <select value={board.photoAlbum ?? ''} onChange={(e) => onChange({ photoAlbum: e.target.value })} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]" aria-label="Album">
+          <option value="">Album wählen …</option>{albums.map((a) => <option key={a.id} value={a.id}>{a.albumName}</option>)}
+        </select>}
+        <select value={board.photoSeconds || 15} onChange={(e) => onChange({ photoSeconds: +e.target.value })} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]" aria-label="Wechsel">
+          {[8, 15, 30, 60, 300].map((x) => <option key={x} value={x}>{x < 60 ? `alle ${x} Sekunden` : `alle ${x / 60} Minute${x === 60 ? '' : 'n'}`} ein neues Foto</option>)}
+        </select>
+      </>}
     </div>
   )
 }

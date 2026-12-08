@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"aspectra.local/aspectrad/internal/docker"
@@ -126,4 +128,36 @@ func Replace(ctx context.Context, dc *docker.Client, id string, log *slog.Logger
 		return errors.New("nichts zu tun – das Image ist unverändert")
 	}
 	return nil
+}
+
+// PoweroffAllowed: the host owner opted in with AGENT_ALLOW_POWEROFF=1 (UPS shutdown from aspectraOS).
+func PoweroffAllowed() bool { return os.Getenv("AGENT_ALLOW_POWEROFF") == "1" }
+
+// PoweroffHost starts a short-lived privileged helper in the host's PID
+// namespace that asks the host's systemd for a clean shutdown.
+func PoweroffHost(ctx context.Context, dc *docker.Client, self string) error {
+	if !PoweroffAllowed() {
+		return errors.New("Herunterfahren ist für diesen Agent nicht freigegeben (Agent mit -e AGENT_ALLOW_POWEROFF=1 starten)")
+	}
+	var c obj
+	if self == "" || dc.Raw(ctx, "GET", docker.V+"/containers/"+url.PathEscape(self)+"/json", nil, nil, &c) != nil {
+		return errors.New("Der Agent läuft nicht als Docker-Container")
+	}
+	img, _ := c["Image"].(string) // the image ID this agent runs: no pull needed
+	helper := obj{"Image": img, "Cmd": []string{"poweroff-host"}, "Labels": obj{"world.aspectra.agent-helper": "1"},
+		"HostConfig": obj{"Privileged": true, "PidMode": "host", "AutoRemove": true, "NetworkMode": "none", "RestartPolicy": obj{"Name": "no"}}}
+	var created struct{ Id string }
+	if err := dc.Raw(ctx, "POST", docker.V+"/containers/create", url.Values{"name": {"aspectra-agent-poweroff"}}, helper, &created); err != nil {
+		return fmt.Errorf("Helfer-Container: %w", err)
+	}
+	return dc.Raw(ctx, "POST", docker.V+"/containers/"+created.Id+"/start", nil, nil, nil)
+}
+
+// PoweroffInit runs in the helper: SIGRTMIN+4 makes systemd (PID 1 of the host) power off cleanly.
+func PoweroffInit() error {
+	comm, _ := os.ReadFile("/proc/1/comm")
+	if strings.TrimSpace(string(comm)) != "systemd" {
+		return errors.New("der Host nutzt kein systemd – bitte dort eine eigene USV-Abschaltung einrichten")
+	}
+	return syscall.Kill(1, syscall.Signal(38)) // SIGRTMIN+4: poweroff.target
 }

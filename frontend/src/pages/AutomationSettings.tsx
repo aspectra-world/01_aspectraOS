@@ -6,9 +6,10 @@ import { toast } from '../lib/live'
 import { Button, cx, ErrorNote, Input, Modal, Spinner, Toggle } from '../components/ui'
 import { EVENT_LABEL } from './NotifySettings'
 import { NovaEmpty } from '../components/Nova'
+import { LOC } from '../lib/i18n'
 
 type Trigger = { type: 'time' | 'event' | 'state'; at?: string; days?: number[]; event?: string; key?: string; entity?: string; to?: string }
-type Condition = { type: 'state' | 'time'; entity?: string; state?: string; after?: string; before?: string }
+type Condition = { type: 'state' | 'time' | 'anyone_home' | 'nobody_home' | 'price_below'; entity?: string; state?: string; after?: string; before?: string; ct?: number }
 type Action = { type: 'home' | 'notify' | 'container' | 'wall' | 'wait'; entity?: string; service?: string; data?: Record<string, unknown>; title?: string; body?: string; container?: string; op?: string; wall?: string; seconds?: number }
 type Rule = { id: string; name: string; enabled: boolean; trigger: Trigger; conditions: Condition[]; actions: Action[] }
 type Run = { at: number; result: string }
@@ -74,7 +75,7 @@ export function AutomationSettings() {
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{r.name}</div>
                 <div className="truncate text-xs text-muted">{summary(r, entities)}</div>
-                {run && <div className={cx('truncate text-[11px]', run.result === 'ok' ? 'text-emerald-500' : 'text-amber-500')}>Zuletzt {new Date(run.at * 1000).toLocaleString('de-DE')}: {run.result === 'ok' ? 'ausgeführt' : run.result}</div>}
+                {run && <div className={cx('truncate text-[11px]', run.result === 'ok' ? 'text-emerald-500' : 'text-amber-500')}>Zuletzt {new Date(run.at * 1000).toLocaleString(LOC)}: {run.result === 'ok' ? 'ausgeführt' : run.result}</div>}
               </div>
               <Toggle label="Aktiv" checked={r.enabled} onChange={(v) => save(rules.map((x) => (x.id === r.id ? { ...x, enabled: v } : x)))} />
               <button title="Jetzt ausführen" aria-label="Jetzt ausführen" onClick={async () => { try { await post(`/automations/${r.id}/run`); toast('success', r.name, 'Wird ausgeführt'); setTimeout(load, 1500) } catch (e) { toast('error', r.name, (e as Error).message) } }} className="text-muted hover:text-[var(--fg)]"><Play className="size-4" /></button>
@@ -153,8 +154,11 @@ function RuleEditor({ rule, entities, onClose, onSave, onDelete }: { rule: Rule 
             <div key={i} className="flex flex-wrap items-center gap-2">
               <select value={c.type} onChange={(e) => setC(i, { type: e.target.value as Condition['type'] })} className="h-10 rounded-xl border border-line bg-[var(--glass)] px-2">
                 <option value="time">Uhrzeit zwischen</option><option value="state">Gerät ist</option>
+                <option value="anyone_home">jemand ist zu Hause</option><option value="nobody_home">niemand ist zu Hause</option><option value="price_below">Strompreis unter</option>
               </select>
-              {c.type === 'time' ? <>
+              {c.type === 'price_below' ? <><input inputMode="decimal" value={String(c.ct ?? '')} onChange={(e) => setC(i, { ct: parseFloat(e.target.value.replace(',', '.')) || 0 })} className="h-10 w-20 rounded-xl border border-line bg-[var(--glass)] px-2 text-center" /> ct/kWh</>
+                : c.type === 'anyone_home' || c.type === 'nobody_home' ? <span className="text-xs text-muted">(Personen aus Home Assistant)</span>
+                : c.type === 'time' ? <>
                 <input type="time" value={c.after ?? ''} onChange={(e) => setC(i, { after: e.target.value })} className="h-10 rounded-xl border border-line bg-[var(--glass)] px-2" />und
                 <input type="time" value={c.before ?? ''} onChange={(e) => setC(i, { before: e.target.value })} className="h-10 rounded-xl border border-line bg-[var(--glass)] px-2" />
               </> : <>

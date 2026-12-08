@@ -3,6 +3,7 @@ import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, Cl
 import { useEffect, useState } from 'react'
 import { get } from '../../lib/api'
 import { cx, Input, Spinner } from '../../components/ui'
+import { LOC } from '../../lib/i18n'
 
 type Forecast = {
   current: { temperature_2m: number; apparent_temperature: number; relative_humidity_2m: number; weather_code: number; wind_speed_10m: number; is_day: number }
@@ -76,7 +77,7 @@ export function WeatherWidget({ lat, lon, place, wide, tall }: { lat?: string; l
             const w = weatherOf(f.daily.weather_code[i + 1])
             return (
               <div key={d} className="flex items-center gap-3">
-                <span className="w-9 text-muted">{new Date(d).toLocaleDateString('de-DE', { weekday: 'short' })}</span>
+                <span className="w-9 text-muted">{new Date(d).toLocaleDateString(LOC, { weekday: 'short' })}</span>
                 <w.icon className="size-4" />
                 <span className={cx('w-10 text-xs', f.daily.precipitation_probability_max[i + 1] > 30 ? 'text-[var(--color-accent)]' : 'text-transparent')}>{f.daily.precipitation_probability_max[i + 1]} %</span>
                 <span className="ml-auto tabular-nums text-muted">{deg(f.daily.temperature_2m_min[i + 1])}</span>

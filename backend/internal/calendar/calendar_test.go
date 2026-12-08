@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -125,5 +126,48 @@ func TestServiceFetchAuthCacheAndSecrets(t *testing.T) {
 	}
 	if _, err := s.Save([]Source{{ID: "aaaa", Name: "Google", Kind: "calendar", URL: "webcal://calendar.example.com/x.ics"}}); err != nil || s.Sources()[0].URL != "https://calendar.example.com/x.ics" {
 		t.Errorf("webcal: %v", err)
+	}
+}
+
+func TestAddToNextcloud(t *testing.T) {
+	var got string
+	var path string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if u, p, _ := r.BasicAuth(); u != "robin" || p != "pw" {
+			w.WriteHeader(401)
+			return
+		}
+		if r.Method == "PUT" {
+			b, _ := io.ReadAll(r.Body)
+			got, path = string(b), r.URL.Path
+			w.WriteHeader(201)
+			return
+		}
+		w.Write([]byte(ics))
+	}))
+	defer ts.Close()
+	st, _ := store.Open(filepath.Join(t.TempDir(), "db"))
+	defer st.DB.Close()
+	s := New(st)
+	s.Local = berlin
+	s.Save([]Source{{ID: "fam1", Name: "Familie", Kind: "calendar", URL: ts.URL + "/remote.php/dav/calendars/robin/familie?export", User: "robin", Password: "pw"},
+		{ID: "goog", Name: "Google", Kind: "calendar", URL: ts.URL + "/basic.ics"}})
+	if w := s.Writable(); len(w) != 1 || w[0] != "fam1" {
+		t.Fatalf("writable %v", w)
+	}
+	start := time.Date(2026, 12, 24, 18, 0, 0, 0, berlin)
+	if err := s.Add(context.Background(), NewEvent{Source: "fam1", Title: "Bescherung, mit Oma", Start: start}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(path, "/remote.php/dav/calendars/robin/familie/") || !strings.HasSuffix(path, "@aspectraos.ics") ||
+		!strings.Contains(got, "DTSTART:20261224T170000Z") || !strings.Contains(got, "DTEND:20261224T180000Z") || !strings.Contains(got, `SUMMARY:Bescherung\, mit Oma`) {
+		t.Errorf("%s\n%s", path, got)
+	}
+	s.Add(context.Background(), NewEvent{Source: "fam1", Title: "Urlaub", Start: start, AllDay: true})
+	if !strings.Contains(got, "DTSTART;VALUE=DATE:20261224") || !strings.Contains(got, "DTEND;VALUE=DATE:20261225") {
+		t.Errorf("all day %s", got)
+	}
+	if err := s.Add(context.Background(), NewEvent{Source: "goog", Title: "x", Start: start}); err == nil {
+		t.Error("read-only source written")
 	}
 }

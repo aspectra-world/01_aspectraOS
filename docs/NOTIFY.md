@@ -21,6 +21,8 @@ Meldern (mit Kamerabild des gleichen Geräts als ntfy-Anhang).
 - **Drosselung:** gleiche Meldung höchstens alle 10 Minuten, Bewegung je Melder alle 2 Minuten.
 - Ein absichtlich gestoppter Container (Stopp/Kill/Update) gilt nicht als Absturz.
 - Passwörter und Tokens bleiben auf dem Server; die Oberfläche zeigt „••••“.
+- **Push aufs Handy** ohne zusätzliche App: siehe [PUSH.md](PUSH.md). Neue Ereignisse ab 0.11: Timer
+  abgelaufen, Wecker klingelt, Paket wird heute zugestellt, Paket zugestellt.
 
 ## Automationen
 

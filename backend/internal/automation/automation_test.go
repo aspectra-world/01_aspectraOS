@@ -139,3 +139,27 @@ func TestValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestHouseholdConditions(t *testing.T) {
+	e, _, r := setup(t)
+	home, price := 0, 25.0
+	e.Deps.AtHome = func() int { return home }
+	e.Deps.PriceNow = func() (float64, bool) { return price, true }
+	e.Save([]Rule{{ID: "waesche", Name: "Wäsche", Enabled: true, Trigger: Trigger{Type: "event", Event: events.PriceCheapest},
+		Conditions: []Condition{{Type: "nobody_home"}, {Type: "price_below", Ct: 20}}, Actions: []Action{{Type: "wall", Wall: "dim"}}}})
+	e.Handle(events.Event{Kind: events.PriceCheapest})
+	waitFor(t, "skipped", func() bool { return e.Runs()["waesche"].Result != "" })
+	price = 15
+	home = 1
+	e.Handle(events.Event{Kind: events.PriceCheapest})
+	time.Sleep(100 * time.Millisecond)
+	home = 0
+	e.Handle(events.Event{Kind: events.PriceCheapest})
+	waitFor(t, "ran", func() bool { return strings.Contains(r.all(), "wall:dim") })
+	if strings.Count(r.all(), "wall:dim") != 1 {
+		t.Errorf("runs %s", r.all())
+	}
+	if e.Save([]Rule{{ID: "x", Name: "x", Trigger: Trigger{Type: "time", At: "10:00"}, Conditions: []Condition{{Type: "price_below"}}, Actions: []Action{{Type: "wall", Wall: "dim"}}}}) == nil {
+		t.Error("price_below without limit accepted")
+	}
+}

@@ -246,7 +246,8 @@ func (s *Server) wallBoards(uid int64) []wallBoard {
 
 // guestWidgets: what a guest's wall may show (no server, Docker, apps, printer or music).
 var guestWidgets = map[string]bool{"clock": true, "greeting": true, "weather": true, "device": true, "room": true, "scene": true,
-	"camera": true, "text": true, "calendar": true, "waste": true, "list": true, "nova": true}
+	"camera": true, "text": true, "calendar": true, "waste": true, "list": true, "nova": true,
+	"chores": true, "meals": true, "departures": true, "power": true}
 
 // guestBoard: the board of a wall guest, only with widgets a guest may see.
 func (s *Server) guestBoard(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
@@ -351,4 +352,7 @@ var guestRoutes = map[string]bool{
 	"GET /api/lists": true, "POST /api/lists/{id}/items": true, "PATCH /api/lists/{id}/items/{item}": true, "POST /api/lists/{id}/clear": true,
 	"GET /api/home/status": true, "GET /api/home/devices": true, "POST /api/home/entities/{entity}/call": true, "GET /api/home/camera/{entity}/{mode}": true,
 	"GET /api/profile/prefs": true,
+	"GET /api/chores":        true, "POST /api/chores/{id}/done": true, "GET /api/meals": true, "GET /api/power/price": true, "GET /api/transit/departures": true,
+	"GET /api/clock": true, "POST /api/clock/timers": true, "POST /api/clock/timers/{id}/{action}": true, "POST /api/clock/alarms/{id}/{action}": true,
+	"GET /api/parcels": true, "GET /api/home/floorplan": true,
 }

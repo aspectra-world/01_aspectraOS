@@ -8,6 +8,7 @@ import { useMedia } from '../../components/Dock'
 import { WeatherSettings } from './WeatherWidget'
 import { MusicSettings } from './MusicWidget'
 import { EnergyPick, ListPick } from './BoardWidgets'
+import { ChoresEditor, StopPick } from './HouseWidgets'
 import { navigate } from '../../lib/router'
 import { bare, type Ctx, type Widget, type WidgetType, WIDGETS } from './Widgets'
 
@@ -108,9 +109,21 @@ export function WidgetSettingsForm({ w, ctx, onChange }: { w: Widget; ctx: Ctx; 
           </select></label>}
         {(w.type === 'calendar' || w.type === 'waste' || w.type === 'uptime') && ctx.user.role === 'admin' && <p className="text-sm text-muted">{w.type === 'uptime' ? 'Dienste' : 'Kalender'} verwaltest du unter <button onClick={() => navigate('/settings/board')} className="text-[var(--color-accent)]">Einstellungen → Kalender & Dienste</button>.</p>}
         {w.type === 'uptime' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.bars !== '0'} onChange={(e) => set('bars', e.target.checked ? '' : '0')} />Verlauf der letzten 24 Stunden</label>}
+        {w.type === 'departures' && <StopPick cfg={w.cfg} set={set} />}
+        {w.type === 'chores' && <ChoresEditor />}
+        {w.type === 'power' && ctx.user.role === 'admin' && <p className="text-sm text-muted">Den Stromtarif stellst du unter <button onClick={() => navigate('/settings/home')} className="text-[var(--color-accent)]">Einstellungen → Zuhause</button> ein.</p>}
         {w.type === 'list' && <ListPick value={w.cfg.list} onChange={(v) => set('list', v)} />}
         {w.type === 'energy' && <EnergyPick entities={w.cfg.entities} price={w.cfg.price} onChange={set} />}
         {w.type === 'music' && <MusicSettings source={w.cfg.source} onSource={(v) => set('source', v)} />}
+        {w.type === 'floorplan' && <>
+          <label className="block"><span className="mb-1.5 block text-[13px] font-medium text-muted">Ansicht</span>
+            <select value={w.cfg.view ?? ''} onChange={(e) => set('view', e.target.value)} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]"><option value="">3D</option><option value="top">Von oben</option></select></label>
+          <label className="block"><span className="mb-1.5 block text-[13px] font-medium text-muted">Stockwerk (Nummer, 1 = unterstes)</span>
+            <input inputMode="numeric" value={String((Number(w.cfg.level) || 0) + 1)} onChange={(e) => set('level', String(Math.max(0, (parseInt(e.target.value) || 1) - 1)))} className="h-11 w-full rounded-xl border border-line bg-chip px-3 text-[15px]" /></label>
+          {ctx.user.role === 'admin' && <p className="text-sm text-muted">Räume, Möbel und Geräte richtest du in <button onClick={() => navigate('/smarthome/plan')} className="text-[var(--color-accent)]">aspectra Home → Grundriss</button> ein.</p>}
+        </>}
+        {w.type === 'parcels' && <p className="text-sm text-muted">Pakete fügst du mit dem Plus hinzu – Sendungsnummer oder gleich den ganzen Text der Versandmail einfügen. {ctx.user.role === 'admin' && <>Für den Live-Status: <button onClick={() => navigate('/settings/home')} className="text-[var(--color-accent)]">Einstellungen → Zuhause</button>.</>}</p>}
+        {w.type === 'timer' && <p className="text-sm text-muted">Timer und Wecker klingeln auf diesem Tablet und – wenn eingeschaltet – als Push auf dem Handy.</p>}
         {w.type === 'apps' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={w.cfg.big === '1'} onChange={(e) => set('big', e.target.checked ? '1' : '')} />Große Symbole</label>}
         {['servers', 'pinned', 'containers'].includes(w.type) && <p className="text-sm text-muted">Was hier erscheint, wählst du im Bearbeiten-Modus direkt im Widget („Server wählen“, „Hinzufügen“) oder in aspectra Home mit „Auf den Homescreen“.</p>}
         <label className="block">

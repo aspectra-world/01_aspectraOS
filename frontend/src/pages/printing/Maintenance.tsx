@@ -5,6 +5,7 @@ import { del, get, post, put } from '../../lib/api'
 import { toast } from '../../lib/live'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Input, Modal, Spinner } from '../../components/ui'
 import { dateOnly, P, problem, useData } from './lib'
+import { LOC } from '../../lib/i18n'
 
 type Task = { id: number; printerId: number; name: string; everyHours: number | null; everyDays: number | null; doneAt: number; notes: string; hoursSince: number; daysSince: number; used: number; state: 'ok' | 'soon' | 'due' }
 type Data = { printers: { id: number; name: string; hours: number }[]; tasks: Task[]; plan: { wiki: string; tasks: { name: string }[] } }
@@ -26,7 +27,7 @@ export function MaintenanceView({ admin }: { admin: boolean }) {
           <section key={p.id}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <h3 className="text-[17px] font-semibold tracking-tight">{p.name}</h3>
-              <span className="text-sm text-muted">{p.hours.toLocaleString('de-DE')} Druckstunden</span>
+              <span className="text-sm text-muted">{p.hours.toLocaleString(LOC)} Druckstunden</span>
               {admin && <div className="ml-auto flex gap-1.5">
                 {missingPlan && <Button size="sm" onClick={() => act(() => post(`${P}/maintenance/plan`, { printerId: p.id }))}>Bambu-Plan (A1) übernehmen</Button>}
                 <Button size="sm" variant="primary" onClick={() => setEdit({ printerId: p.id, everyDays: 30 })}><Plus className="size-3.5" />Aufgabe</Button>
@@ -96,7 +97,7 @@ function LogDialog({ task, onClose }: { task: Task | null; onClose: () => void }
   return (
     <Modal open={!!task} onClose={onClose} title={`Verlauf: ${task?.name ?? ''}`}>
       {!rows ? <Spinner /> : rows.length === 0 ? <p className="text-sm text-muted">Noch nie als erledigt markiert.</p> : (
-        <ul className="divide-y divide-[var(--line)] text-sm">{rows.map((r) => <li key={r.doneAt} className="flex justify-between py-2"><span>{new Date(r.doneAt).toLocaleString('de-DE')}</span><span className="text-muted">bei {r.hours} h</span></li>)}</ul>
+        <ul className="divide-y divide-[var(--line)] text-sm">{rows.map((r) => <li key={r.doneAt} className="flex justify-between py-2"><span>{new Date(r.doneAt).toLocaleString(LOC)}</span><span className="text-muted">bei {r.hours} h</span></li>)}</ul>
       )}
     </Modal>
   )

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -31,6 +32,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request, _ *auth.Session) 
 		return err
 	}
 	s.Audit.Record(u.Username, "setup.admin_created", u.Username, nil, "")
+	s.syncShareUser(u.Username, in.Password)
 	return ok(w, u)
 }
 
@@ -42,6 +44,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ *auth.Session) 
 	u, err := s.Auth.Login(w, r, in.Username, in.Password)
 	var need *auth.NeedSecondFactor
 	if errors.As(err, &need) {
+		s.syncShareUser(in.Username, in.Password) // the password was right
 		return ok(w, map[string]string{"need": "totp", "token": need.Token})
 	}
 	if err != nil {
@@ -53,6 +56,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ *auth.Session) 
 		return &HTTPError{code, err.Error()}
 	}
 	s.Audit.Record(u.Username, "auth.login", r.RemoteAddr, nil, "")
+	s.syncShareUser(u.Username, in.Password)
 	return ok(w, u)
 }
 
@@ -80,6 +84,9 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request, sess *au
 	}
 	err := s.Auth.ChangePassword(sess.User.ID, in.Current, in.New, sess.Hash)
 	s.Audit.Record(user(sess), "auth.password_change", sess.User.Username, err, "")
+	if err == nil {
+		s.syncShareUser(sess.User.Username, in.New)
+	}
 	if err != nil {
 		return bad(err.Error())
 	}
@@ -104,6 +111,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request, sess *auth.S
 	if err != nil {
 		return bad(err.Error())
 	}
+	s.syncShareUser(u.Username, in.Password)
 	return ok(w, u)
 }
 
@@ -123,8 +131,15 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request, sess *auth.S
 	if id == sess.User.ID {
 		return bad("Das eigene Konto kann nicht gelöscht werden")
 	}
+	name := s.usernameOf(id)
 	err = s.Auth.DeleteUser(id)
 	s.Audit.Record(user(sess), "user.delete", strconv.FormatInt(id, 10), err, "")
+	if err == nil && s.Shares != nil && name != "" {
+		go s.Shares.RemoveUser(context.Background(), name)
+	}
+	if err == nil && s.Push != nil {
+		s.Push.RemoveUser(id)
+	}
 	if err != nil {
 		return bad(err.Error())
 	}
@@ -173,5 +188,6 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request, sess *aut
 	if err != nil {
 		return bad(err.Error())
 	}
+	s.syncShareUser(s.usernameOf(id), in.Password)
 	return ok(w, map[string]bool{"ok": true})
 }

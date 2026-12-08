@@ -353,6 +353,15 @@ func (r *Registry) UpdateAgent(ctx context.Context, hostID string) (agent.SelfUp
 	return res, err
 }
 
+// Poweroff asks the host's agent to shut the host down (UPS; needs AGENT_ALLOW_POWEROFF=1 there).
+func (r *Registry) Poweroff(ctx context.Context, hostID string) error {
+	h, ok := r.Get(hostID)
+	if !ok {
+		return errors.New("unbekannter Docker-Host")
+	}
+	return docker.NewRemote(h.URL, h.Token, h.Fingerprint).Raw(ctx, "POST", "/aspectra/v1/poweroff", nil, nil, nil)
+}
+
 // ErrAgentTooOld: the host's agent predates the stats endpoint (0.6.0).
 var ErrAgentTooOld = errors.New("aspectra-agent zu alt für Ressourcen – bitte auf dem Host aktualisieren")
 

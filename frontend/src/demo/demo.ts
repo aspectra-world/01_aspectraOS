@@ -1,6 +1,7 @@
 // Design preview: a fake aspectrad running entirely in the browser.
 // Only bundled when VITE_DEMO=1 (make preview); never part of the real UI.
 import catalogJson from './catalog.json'
+import { DemoErr, extrasRoute } from './extras'
 
 const icons = import.meta.glob('../../../catalog/apps/*/icon.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const iconFor = (id: string) => {
@@ -353,7 +354,10 @@ function demoWeather(): Any {
   }
 }
 let homeBoard: Any | null = null // built from the sections on first load
-let wallBoards: Any[] = [{ id: 'flur', name: 'Flur', dim: 10, format: 'ipad-air-11', widgets: [
+let wallBoards: Any[] = [{ id: 'kueche', name: 'Küche', dim: 10, format: 'ipad-air-11', widgets: [
+  { id: 'k1', type: 'clock', w: 2, h: 1, cfg: {} }, { id: 'k2', type: 'weather', w: 2, h: 1, cfg: { place: 'Köln', lat: '50.94', lon: '6.96' } },
+  { id: 'k3', type: 'timer', w: 2, h: 2, cfg: {} }, { id: 'k4', type: 'floorplan', w: 2, h: 2, cfg: {} }, { id: 'k5', type: 'parcels', w: 2, h: 2, cfg: {} },
+] }, { id: 'flur', name: 'Flur', dim: 10, format: 'ipad-air-11', widgets: [
   { id: 'w1', type: 'clock', w: 2, h: 1, cfg: {} }, { id: 'w2', type: 'greeting', w: 2, h: 1, cfg: {} },
   { id: 'w3', type: 'room', w: 2, h: 2, cfg: { area: 'wohnzimmer' } }, { id: 'w4', type: 'camera', w: 2, h: 2, cfg: { entity: 'camera.gartenkamera' } },
   { id: 'w5', type: 'scene', w: 1, h: 1, cfg: { id: 'scene.filmabend' } }, { id: 'w6', type: 'device', w: 1, h: 1, cfg: { id: 'd09' } },
@@ -485,6 +489,9 @@ function boardRoute(method: string, p: string, qs: URLSearchParams, body: Any): 
 }
 
 function route(method: string, path: string, body: Any): unknown {
+  {
+    try { const r = extrasRoute(method, path.split('?')[0], body, emit); if (r !== undefined) return r } catch (e) { if (e instanceof DemoErr) throw new DemoError(e.message); throw e }
+  }
   {
     const [bp, bq = ''] = path.split('?')
     const r = boardRoute(method, bp, new URLSearchParams(bq), body)

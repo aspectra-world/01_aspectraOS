@@ -108,6 +108,16 @@ var migrations = []string{
 		csrf TEXT NOT NULL,
 		expires_at INTEGER NOT NULL
 	);`,
+	// 0.11: resource history (one row per minute)
+	`CREATE TABLE metrics (
+		ts INTEGER PRIMARY KEY,
+		cpu REAL NOT NULL, mem REAL NOT NULL, mem_total REAL NOT NULL, disk REAL NOT NULL,
+		temp REAL NOT NULL, rx REAL NOT NULL, tx REAL NOT NULL
+	);
+	CREATE TABLE container_metrics (
+		ts INTEGER NOT NULL, name TEXT NOT NULL, cpu REAL NOT NULL, mem REAL NOT NULL,
+		PRIMARY KEY (ts, name)
+	);`,
 }
 
 func Open(dataDir string) (*Store, error) {

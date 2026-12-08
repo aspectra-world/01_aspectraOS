@@ -5,6 +5,7 @@ import { del, get, post, put } from '../../lib/api'
 import { toast } from '../../lib/live'
 import { Badge, Button, Confirm, ErrorNote, Input, Modal, Section, Spinner, Toggle } from '../../components/ui'
 import { modelOf, P, type Printer, problem, useData } from './lib'
+import { LOC } from '../../lib/i18n'
 
 export function SettingsView({ printers, reload, addOpen, setAddOpen }: { printers: Printer[]; reload: () => void; addOpen: boolean; setAddOpen: (v: boolean) => void }) {
   const [edit, setEdit] = useState<Printer | null>(null)
@@ -87,7 +88,7 @@ function CloudSection({ onChanged }: { onChanged: () => void }) {
         <p className="text-sm text-muted">So viel wie möglich über das Bambu-Konto: Status, Fortschritt, Temperaturen, AMS und Meldungen – der Drucker bleibt normal mit der Cloud verbunden, Bambu Handy und Studio funktionieren weiter. Kamera und Dateien laufen direkt im Heimnetz; die Adresse findet aspectraOS selbst. Starten, Pausieren und Abbrechen gehen über das Konto nicht (Bambu lässt das nur der eigenen App), Dateien lassen sich aber auf den Drucker kopieren und dort starten. Das Passwort wird nicht gespeichert.</p>
         {st.signedIn ? (
           <>
-            <div className="flex items-center gap-2 text-sm"><Cloud className="size-4" />{st.account}{st.expired ? <Badge tone="bad">abgelaufen</Badge> : <span className="text-muted">gültig bis {new Date(st.expiresAt!).toLocaleDateString('de-DE')}</span>}
+            <div className="flex items-center gap-2 text-sm"><Cloud className="size-4" />{st.account}{st.expired ? <Badge tone="bad">abgelaufen</Badge> : <span className="text-muted">gültig bis {new Date(st.expiresAt!).toLocaleDateString(LOC)}</span>}
               <Button size="sm" variant="ghost" className="ml-auto" onClick={() => run(() => del(`${P}/settings/cloud`))}>Abmelden</Button></div>
             {devices?.map((d) => (
               <div key={d.serial} className="flex items-center gap-3 rounded-xl bg-chip px-3 py-2 text-sm">
@@ -161,7 +162,7 @@ function HomeAssistantSection() {
           <form className="space-y-2" onSubmit={async (e) => {
             e.preventDefault(); setBusy('en'); setErr('')
             const cents = price.trim() ? parseFloat(price.replace(',', '.')) : null
-            try { const r = await put<{ meter: number }>(`${P}/settings/energy`, { entity, centsPerKWh: cents, powerSwitch: sw }); toast('success', 'Steckdose gespeichert', `Zähler steht bei ${r.meter.toLocaleString('de-DE')} kWh`); en.reload() } catch (er) { setErr(problem(er)) } finally { setBusy('') }
+            try { const r = await put<{ meter: number }>(`${P}/settings/energy`, { entity, centsPerKWh: cents, powerSwitch: sw }); toast('success', 'Steckdose gespeichert', `Zähler steht bei ${r.meter.toLocaleString(LOC)} kWh`); en.reload() } catch (er) { setErr(problem(er)) } finally { setBusy('') }
           }}>
             {plugs.length > 0 && (
               <div className="space-y-1.5">

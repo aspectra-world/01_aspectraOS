@@ -1,3 +1,4 @@
+import { LANG, LOC } from './i18n'
 export function bytes(n: number, digits = 1): string {
   if (!n || n < 0) return '0 B'
   const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
@@ -11,12 +12,13 @@ export function rate(n: number): string {
 
 export function duration(sec: number): string {
   const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60)
-  if (d > 0) return `${d} T ${h} Std`
-  if (h > 0) return `${h} Std ${m} Min`
-  return `${m} Min`
+  const [D, H, M] = LANG === 'en' ? ['d', 'h', 'min'] : ['T', 'Std', 'Min']
+  if (d > 0) return `${d} ${D} ${h} ${H}`
+  if (h > 0) return `${h} ${H} ${m} ${M}`
+  return `${m} ${M}`
 }
 
-const rtf = new Intl.RelativeTimeFormat('de', { numeric: 'auto' })
+const rtf = new Intl.RelativeTimeFormat(LOC, { numeric: 'auto' })
 export function ago(unix: number): string {
   if (!unix) return '–'
   const s = Math.round(unix - Date.now() / 1000)
@@ -29,7 +31,7 @@ export function ago(unix: number): string {
 
 export function dateTime(unix: number): string {
   if (!unix) return '–'
-  return new Date(unix * 1000).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
+  return new Date(unix * 1000).toLocaleString(LOC, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 export function pct(used: number, total: number): number {

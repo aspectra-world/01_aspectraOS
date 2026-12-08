@@ -70,6 +70,9 @@ func (s *Server) Demo() {
 	s.AddEntity(&Entity{EntityID: "scene.filmabend", AreaID: Str("wohnzimmer")}, State{EntityID: "scene.filmabend", State: "unknown", Attributes: map[string]any{"friendly_name": "Filmabend"}})
 	s.AddEntity(&Entity{EntityID: "script.alles_aus"}, State{EntityID: "script.alles_aus", State: "off", Attributes: map[string]any{"friendly_name": "Alles aus"}})
 	s.AddEntity(nil, State{EntityID: "sun.sun", State: "above_horizon", Attributes: map[string]any{"friendly_name": "Sun"}})
+	// people (presence): no device, like in Home Assistant
+	s.AddEntity(nil, State{EntityID: "person.robin", State: "home", Attributes: map[string]any{"friendly_name": "Robin"}, LastChanged: time.Now().Add(-3 * time.Hour).UTC().Format(time.RFC3339)})
+	s.AddEntity(nil, State{EntityID: "person.anna", State: "not_home", Attributes: map[string]any{"friendly_name": "Anna"}, LastChanged: time.Now().Add(-40 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
 // Wiggle changes the plugs' power now and then, like real meters.

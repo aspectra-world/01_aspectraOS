@@ -309,7 +309,20 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
 	w.Header().Set("Content-Type", "application/json")
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/aspectra/v1/info":
-		json.NewEncoder(w).Encode(map[string]any{"version": s.Version, "features": Features})
+		fs := Features
+		if PoweroffAllowed() {
+			fs = append(append([]string{}, Features...), "poweroff")
+		}
+		json.NewEncoder(w).Encode(map[string]any{"version": s.Version, "features": fs})
+	case r.Method == http.MethodPost && r.URL.Path == "/aspectra/v1/poweroff":
+		s.Log.Warn("poweroff requested", "ip", ip)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := PoweroffHost(ctx, docker.New(s.Socket), s.Self); err != nil {
+			writeErr(w, http.StatusForbidden, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 	case r.Method == http.MethodGet && r.URL.Path == "/aspectra/v1/stats":
 		if s.Stats == nil {
 			writeErr(w, http.StatusNotFound, "unbekannte Agent-Funktion")

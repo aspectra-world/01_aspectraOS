@@ -2,6 +2,8 @@ package calendar
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -219,4 +221,106 @@ func (s *Service) Events(ctx context.Context, kind string, from, to time.Time) (
 		return strings.Compare(a.Title, b.Title)
 	})
 	return out, problems
+}
+
+// caldav: the calendar collection of a Nextcloud export address
+// (https://cloud/remote.php/dav/calendars/user/name?export → …/name/), or "".
+func caldav(src Source) string {
+	if src.Kind != "calendar" || src.User == "" || !strings.Contains(src.URL, "/remote.php/dav/calendars/") {
+		return ""
+	}
+	u, err := url.Parse(src.URL)
+	if err != nil {
+		return ""
+	}
+	u.RawQuery = ""
+	if !strings.HasSuffix(u.Path, "/") {
+		u.Path += "/"
+	}
+	return u.String()
+}
+
+// Writable lists the IDs of sources new appointments can be added to.
+func (s *Service) Writable() []string {
+	out := []string{}
+	for _, src := range s.Sources() {
+		if caldav(src) != "" {
+			out = append(out, src.ID)
+		}
+	}
+	return out
+}
+
+type NewEvent struct {
+	Source   string    `json:"source"`
+	Title    string    `json:"title"`
+	Location string    `json:"location"`
+	Start    time.Time `json:"start"`
+	End      time.Time `json:"end"`
+	AllDay   bool      `json:"allDay"`
+}
+
+func icsEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, ";", `\;`, ",", `\,`, "\n", `\n`, "\r", "").Replace(s)
+}
+
+// Add writes a new appointment into a Nextcloud calendar (CalDAV PUT).
+func (s *Service) Add(ctx context.Context, e NewEvent) error {
+	var src *Source
+	for _, x := range s.Sources() {
+		if x.ID == e.Source {
+			src = &x
+		}
+	}
+	if src == nil || caldav(*src) == "" {
+		return errors.New("In diesen Kalender kann aspectraOS nicht schreiben")
+	}
+	e.Title = strings.TrimSpace(e.Title)
+	if e.Title == "" || len([]rune(e.Title)) > 120 || len([]rune(e.Location)) > 120 || e.Start.IsZero() {
+		return errors.New("Titel (1–120 Zeichen) und Beginn angeben")
+	}
+	if !e.End.After(e.Start) {
+		if e.AllDay {
+			e.End = e.Start.AddDate(0, 0, 1)
+		} else {
+			e.End = e.Start.Add(time.Hour)
+		}
+	}
+	b := make([]byte, 16)
+	rand.Read(b)
+	uid := hex.EncodeToString(b) + "@aspectraos"
+	var when string
+	if e.AllDay {
+		when = "DTSTART;VALUE=DATE:" + e.Start.In(s.Local).Format("20060102") + "\r\nDTEND;VALUE=DATE:" + e.End.In(s.Local).Format("20060102")
+	} else {
+		when = "DTSTART:" + e.Start.UTC().Format("20060102T150405Z") + "\r\nDTEND:" + e.End.UTC().Format("20060102T150405Z")
+	}
+	body := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//aspectraOS//DE\r\nBEGIN:VEVENT\r\nUID:" + uid + "\r\nDTSTAMP:" + time.Now().UTC().Format("20060102T150405Z") +
+		"\r\n" + when + "\r\nSUMMARY:" + icsEscape(e.Title) + "\r\n"
+	if e.Location != "" {
+		body += "LOCATION:" + icsEscape(e.Location) + "\r\n"
+	}
+	body += "END:VEVENT\r\nEND:VCALENDAR\r\n"
+	req, err := http.NewRequestWithContext(ctx, "PUT", caldav(*src)+uid+".ics", strings.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(src.User, src.Password)
+	req.Header.Set("Content-Type", "text/calendar; charset=utf-8")
+	req.Header.Set("If-None-Match", "*")
+	resp, err := s.hc.Do(req)
+	if err != nil {
+		return errors.New("Kalender nicht erreichbar")
+	}
+	resp.Body.Close()
+	switch {
+	case resp.StatusCode == 401 || resp.StatusCode == 403:
+		return errors.New("Kalender: Zugang abgelehnt")
+	case resp.StatusCode >= 300:
+		return fmt.Errorf("Kalender: Fehler %d", resp.StatusCode)
+	}
+	s.mu.Lock()
+	delete(s.cache, src.ID)
+	s.mu.Unlock()
+	return nil
 }

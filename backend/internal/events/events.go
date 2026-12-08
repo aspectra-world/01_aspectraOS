@@ -26,6 +26,19 @@ const (
 	BackupFailed       = "backup.failed"
 	MonitorDown        = "monitor.down"
 	MonitorUp          = "monitor.up"
+	DiskHealth         = "disk.health"      // SMART: a disk turned from fine to warning or failing
+	UPSOnBattery       = "ups.onbattery"    // power cut: the UPS runs on battery
+	UPSLowBattery      = "ups.lowbattery"   // battery low or runtime below the limit: shutting down
+	UPSOnline          = "ups.online"       // power is back
+	Doorbell           = "home.doorbell"    // someone rang
+	PresenceArrived    = "presence.arrived" // the first person came home
+	PresenceLeft       = "presence.left"    // the last person left
+	PriceCheapest      = "price.cheapest"   // the cheapest hour of the day starts
+	CleanupDone        = "docker.cleanup"   // scheduled Docker clean-up finished
+	TimerDone          = "clock.timer"      // a wall tablet timer ran out
+	AlarmRing          = "clock.alarm"      // a wall tablet alarm rings
+	ParcelOut          = "parcel.out"       // a parcel is out for delivery
+	ParcelDelivered    = "parcel.delivered" // a parcel was delivered
 )
 
 type Event struct {

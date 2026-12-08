@@ -35,7 +35,7 @@ function CalendarSources() {
       <details className="rounded-2xl bg-chip p-3 text-sm">
         <summary className="cursor-pointer">Wo finde ich die Adresse?</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
-          <li><b className="text-[var(--fg)]">Nextcloud:</b> Kalender → „…“ am Kalender → „Link kopieren“ (abonnieren) oder als privater Kalender: https://cloud/remote.php/dav/calendars/BENUTZER/personal?export mit Benutzer und App-Passwort.</li>
+          <li><b className="text-[var(--fg)]">Nextcloud:</b> Kalender → „…“ am Kalender → „Link kopieren“ (abonnieren) oder als privater Kalender: https://cloud/remote.php/dav/calendars/BENUTZER/personal?export mit Benutzer und App-Passwort – dann lassen sich am Wandtablet über „+“ auch Termine eintragen.</li>
           <li><b className="text-[var(--fg)]">Google:</b> Kalendereinstellungen → „Privatadresse im iCal-Format“.</li>
           <li><b className="text-[var(--fg)]">Müllabfuhr:</b> Auf der Seite deiner Stadt oder des Entsorgers gibt es fast immer einen iCal- oder „Kalender abonnieren“-Link. Bio, Rest, Papier, Gelb und Glas werden am Titel erkannt.</li>
         </ul>

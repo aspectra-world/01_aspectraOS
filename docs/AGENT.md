@@ -117,6 +117,14 @@ Der Agent liest dafür selbst `/proc` und `/sys` (`GET /aspectra/v1/stats`, mit 
 
 Ältere Agents zeigen auf dem Homescreen „zu alt für Ressourcen“ – Aktualisieren wie oben beschrieben.
 
+## Herunterfahren bei Stromausfall (ab Agent 0.11.0)
+
+Mit einer USV (*Einstellungen → USV*) kann aspectraOS bei Stromausfall auch Docker-Hosts sauber
+herunterfahren. Das muss auf dem Host ausdrücklich erlaubt werden – Agent mit
+`-e AGENT_ALLOW_POWEROFF=1` starten. Der Agent startet dann einen kurzlebigen, privilegierten
+Hilfscontainer im PID-Namensraum des Hosts, der systemd um ein sauberes Herunterfahren bittet. Nur für
+Hosts mit systemd; ohne die Variable lehnt der Agent ab.
+
 ## Sicherheit
 
 - **HTTPS (nur TLS 1.3)** mit selbst erzeugtem Zertifikat. Der Verbindungsschlüssel enthält den

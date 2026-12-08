@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,10 +26,13 @@ import (
 	"aspectra.local/aspectrad/internal/automation"
 	"aspectra.local/aspectrad/internal/backup"
 	"aspectra.local/aspectrad/internal/calendar"
+	"aspectra.local/aspectrad/internal/cleanup"
 	"aspectra.local/aspectrad/internal/docker"
 	"aspectra.local/aspectrad/internal/events"
 	"aspectra.local/aspectrad/internal/files"
+	"aspectra.local/aspectrad/internal/history"
 	"aspectra.local/aspectrad/internal/home"
+	"aspectra.local/aspectrad/internal/household"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/lists"
@@ -38,14 +42,17 @@ import (
 	"aspectra.local/aspectrad/internal/printing"
 	"aspectra.local/aspectrad/internal/remotes"
 	"aspectra.local/aspectrad/internal/selfupdate"
+	"aspectra.local/aspectrad/internal/storage"
 	"aspectra.local/aspectrad/internal/store"
 	"aspectra.local/aspectrad/internal/system"
 	"aspectra.local/aspectrad/internal/tlsmgr"
 	"aspectra.local/aspectrad/internal/updates"
 	"aspectra.local/aspectrad/internal/uptime"
+	"aspectra.local/aspectrad/internal/vm"
 	"aspectra.local/aspectrad/internal/watch"
 	"aspectra.local/aspectrad/internal/weather"
 	"aspectra.local/aspectrad/internal/web"
+	"aspectra.local/aspectrad/internal/webpush"
 )
 
 // Version is set at build time via -ldflags.
@@ -133,7 +140,8 @@ func main() {
 	bus.Subscribe(nt.Handle)
 	// smart home changes: every one for automations, motion of added devices as its own event
 	hm.OnState = func(entity, from, to string, attrs map[string]any, added bool) {
-		bus.Publish(events.Event{Kind: events.HomeState, Key: entity, Data: map[string]string{"from": from, "to": to}})
+		fn, _ := attrs["friendly_name"].(string)
+		bus.Publish(events.Event{Kind: events.HomeState, Key: entity, Data: map[string]string{"from": from, "to": to, "name": fn}})
 		dc, _ := attrs["device_class"].(string)
 		if added && to == "on" && strings.HasPrefix(entity, "binary_sensor.") && (dc == "motion" || dc == "occupancy" || dc == "presence") {
 			name := hm.DeviceName(entity)
@@ -151,6 +159,7 @@ func main() {
 		Audit: func(action, target string, err error, detail string) {
 			au.Record("automation", action, target, err, detail)
 		},
+		AtHome: hm.HomeCount,
 	})
 	bus.Subscribe(auto.Handle)
 	pr.OnEvent = func(kind, level, title, body, key string) {
@@ -170,21 +179,56 @@ func main() {
 	ls := lists.New(st)
 	ls.OnChange = func(l lists.List, deleted bool) { h.Publish("lists", map[string]any{"list": l, "deleted": deleted}) }
 	ut := uptime.New(st, bus)
+	smart := &storage.SMART{Run: system.Run, Disks: host.Disks, Bus: bus, Log: slog.Default()}
+	shares := &storage.Shares{St: st, Etc: "/etc", DataDir: dataDir, Run: system.Run, Hostname: func() string { return host.Info().Hostname }}
+	ups := &storage.UPS{St: st, Etc: "/etc", Run: system.Run, Bus: bus, Log: slog.Default(), Now: time.Now,
+		HostOff: rem.Poweroff}
+	if managed {
+		ups.Poweroff = func() error { return host.Power(context.Background(), "poweroff") }
+	}
+	bell := &household.Doorbell{St: st, Hub: h, Bus: bus, Name: hm.DeviceName}
+	bus.Subscribe(bell.Handle)
+	presence := &household.Presence{Count: hm.HomeCount, Bus: bus}
+	bus.Subscribe(presence.Handle)
+	price := &household.Price{St: st, Bus: bus}
+	auto.Deps.PriceNow = price.CurrentCt
+	nt.CameraSnapshot = hm.CameraSnapshot
+	rec := &history.Recorder{DB: st.DB, Containers: history.DockerContainers(dc), Log: slog.Default()}
+	cl := &cleanup.Service{St: st, DC: dc, Jobs: jm, Bus: bus, Log: slog.Default()}
+	clock := &household.Clock{St: st, Hub: h, Bus: bus}
+	parcels := &household.Parcels{St: st, Hub: h, Bus: bus}
+	push := &webpush.Service{St: st, Log: slog.Default()}
+	vms := &vm.Service{Dir: filepath.Join(dataDir, "vms"), Jobs: jm, Hub: h, Log: slog.Default(), Managed: managed, Bridge: system.BridgeOn,
+		Exec: system.Run, HostMem: func() (int, int) {
+			s := sampler.Last()
+			return int(s.MemTotal >> 20), runtime.NumCPU()
+		}}
 	tlsAddr := env("ASPECTRA_TLS_LISTEN", ":443")
 	tm := &tlsmgr.Manager{Store: st, Dir: filepath.Join(dataDir, "tls"), HTTPSPort: portOf(tlsAddr, 443), Hosts: tlsmgr.DefaultHosts, Log: slog.Default()}
 	tm.Init()
 	srv := &api.Server{Printing: pr, Home: hm, TLS: tm, Weather: weather.New(), Music: music.New(st), HTTPPort: portOf(addr, 80), Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: au,
 		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS(),
-		Sources: sources, DataDir: dataDir, Notify: nt, Automation: auto, Backup: bk, Calendar: cal, Lists: ls, Uptime: ut, Files: files.New(st)}
+		Sources: sources, DataDir: dataDir, Notify: nt, Automation: auto, Backup: bk, Calendar: cal, Lists: ls, Uptime: ut, Files: files.New(st), SMART: smart, Shares: shares, UPS: ups, History: rec, Cleanup: cl,
+		Doorbell: bell, Chores: &household.Chores{St: st}, Meals: &household.Meals{St: st}, Price: price, Transit: &household.Transit{St: st},
+		Clock: clock, Parcels: parcels, Push: push, VMs: vms}
+	nt.Push = srv.PushEvent
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	disk := &watch.Disk{Bus: bus}
-	go sampler.Run(2*time.Second, func(s system.Stats) { h.Publish("stats", s); disk.Sample(s) })
+	go sampler.Run(2*time.Second, func(s system.Stats) { h.Publish("stats", s); disk.Sample(s); rec.Add(s) })
 	go watch.Containers(ctx, dc, bus)
 	auto.Start(ctx)
 	bk.Start(ctx)
 	ut.Start(ctx)
+	smart.Start(ctx)
+	ups.Start(ctx)
+	rec.Start(ctx)
+	cl.Start(ctx)
+	price.Start(ctx)
+	clock.Start(ctx)
+	parcels.Start(ctx)
+	go func() { time.Sleep(20 * time.Second); vms.StartAll(ctx) }()
 	go watch.Hosts(ctx, rem, bus)
 	go up.RunScheduler(ctx)
 	go self.Resume(ctx)

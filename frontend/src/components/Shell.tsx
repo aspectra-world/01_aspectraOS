@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, Check, CheckCircle2, Loader2, Lock, LogOut, Maximize2, Minimize2, Moon, Palette, Pencil, Search, Settings as SettingsIcon, Sun, Tablet, X, XCircle } from 'lucide-react'
+import { Bell, Check, CircleHelp, CheckCircle2, Loader2, Lock, LogOut, Maximize2, Minimize2, Moon, Palette, Pencil, Search, Settings as SettingsIcon, Sun, Tablet, X, XCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { get, post, type Notification, type User } from '../lib/api'
 import { ago } from '../lib/format'
@@ -13,6 +13,7 @@ import { Dock, useDockLayout } from './Dock'
 import { updatePrefs, usePrefs } from '../lib/prefs'
 import { setEditMode, useEditMode } from '../lib/edit'
 import { Spotlight, openSpotlight } from './Spotlight'
+import { HelpPanel, openHelp } from './Help'
 
 const AppStore = lazy(() => import('../pages/AppStore'))
 const DockerPage = lazy(() => import('../pages/Docker'))
@@ -22,6 +23,7 @@ const FilesPage = lazy(() => import('../pages/files'))
 const PrintingPage = lazy(() => import('../pages/printing'))
 const SmartHomePage = lazy(() => import('../pages/home'))
 const WallPage = lazy(() => import('../pages/wall'))
+const DoorbellPopup = lazy(() => import('../pages/wall/HouseWidgets').then((m) => ({ default: m.DoorbellPopup })))
 const HomeGrid = lazy(() => import('../pages/wall/HomeGrid'))
 const SettingsPage = lazy(() => import('../pages/Settings'))
 
@@ -123,8 +125,10 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
         )}
       </AnimatePresence>
       {!full && <Dock user={user} active={section} />}
+      <Suspense fallback={null}><DoorbellPopup /></Suspense>
       <Toasts />
       <Spotlight user={user} />
+      <HelpPanel admin={user.role === 'admin'} />
     </div>
   )
 }
@@ -153,6 +157,7 @@ function TopBar({ user, onLogout, home }: { user: User; onLogout: () => void; ho
         {!connected && <span className="flex items-center gap-2 rounded-full bg-amber-500/15 px-3 py-1 text-xs text-amber-600 dark:text-amber-300"><Loader2 className="size-3 animate-spin" />Verbinde …</span>}
       </div>
       <IconBtn label="Suchen (Strg+K)" onClick={openSpotlight}><Search className="size-[18px]" /></IconBtn>
+      <IconBtn label="Hilfe" onClick={() => openHelp()}><CircleHelp className="size-[18px]" /></IconBtn>
       {home && <IconBtn label={editing ? 'Bearbeiten beenden' : 'Homescreen bearbeiten'} active={editing} onClick={() => setEditMode(!editing)}>
         {editing ? <Check className="size-[18px]" /> : <Pencil className="size-[17px]" />}
       </IconBtn>}

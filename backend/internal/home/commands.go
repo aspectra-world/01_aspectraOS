@@ -223,6 +223,14 @@ func (s *Service) SnapshotFor(ctx context.Context, sensor string) []byte {
 	if cam == "" {
 		return nil
 	}
+	return s.CameraSnapshot(ctx, cam)
+}
+
+// CameraSnapshot returns the current picture of a camera entity, or nil.
+func (s *Service) CameraSnapshot(ctx context.Context, cam string) []byte {
+	if !strings.HasPrefix(cam, "camera.") {
+		return nil
+	}
 	c := s.config()
 	req, err := http.NewRequestWithContext(ctx, "GET", c.URL+"/api/camera_proxy/"+url.PathEscape(cam), nil)
 	if err != nil {

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiSrc, get } from '../../lib/api'
 import { cx } from '../../components/ui'
+import { LOC } from '../../lib/i18n'
 
 export const P = '/printing'
 
@@ -65,15 +66,15 @@ export const PROBLEM: Record<string, string> = {
 }
 export const problem = (e: unknown) => { const m = (e as Error)?.message ?? String(e); return PROBLEM[m] ?? m }
 
-export const euro = (cents: number | null | undefined) => (cents == null ? '–' : (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }))
-export const grams = (g: number | null | undefined) => (g == null ? '–' : g >= 1000 ? `${(g / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} kg` : `${Math.round(g)} g`)
+export const euro = (cents: number | null | undefined) => (cents == null ? '–' : (cents / 100).toLocaleString(LOC, { style: 'currency', currency: 'EUR' }))
+export const grams = (g: number | null | undefined) => (g == null ? '–' : g >= 1000 ? `${(g / 1000).toLocaleString(LOC, { maximumFractionDigits: 2 })} kg` : `${Math.round(g)} g`)
 export function hm(minutes: number | null | undefined) {
   if (minutes == null) return '–'
   const m = Math.round(minutes)
   return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`
 }
-export const dateTime = (ms: number) => new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })
-export const dateOnly = (ms: number) => new Date(ms).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
+export const dateTime = (ms: number) => new Date(ms).toLocaleString(LOC, { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })
+export const dateOnly = (ms: number) => new Date(ms).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' })
 
 export const slotLabel = (slot: string | null) => {
   if (!slot) return ''

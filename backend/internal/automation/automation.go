@@ -31,11 +31,12 @@ type Trigger struct {
 }
 
 type Condition struct {
-	Type   string `json:"type"` // state | time
-	Entity string `json:"entity,omitempty"`
-	State  string `json:"state,omitempty"`
-	After  string `json:"after,omitempty"`
-	Before string `json:"before,omitempty"`
+	Type   string  `json:"type"` // state | time | anyone_home | nobody_home | price_below
+	Entity string  `json:"entity,omitempty"`
+	Ct     float64 `json:"ct,omitempty"` // price_below: ct/kWh
+	State  string  `json:"state,omitempty"`
+	After  string  `json:"after,omitempty"`
+	Before string  `json:"before,omitempty"`
 }
 
 type Action struct {
@@ -72,6 +73,8 @@ type Deps struct {
 	Container func(ctx context.Context, name, op string) error
 	Wall      func(action string)
 	Audit     func(action, target string, err error, detail string)
+	AtHome    func() int             // people at home (Home Assistant persons)
+	PriceNow  func() (float64, bool) // electricity price now, ct/kWh
 }
 
 type Engine struct {
@@ -125,7 +128,10 @@ var (
 	ctrRe     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 	eventKind = map[string]bool{events.PrintFinished: true, events.PrintFailed: true, events.PrintCooled: true, events.ContainerDied: true,
 		events.ContainerUnhealthy: true, events.DiskFull: true, events.UpdateFailed: true, events.UpdateSucceeded: true, events.HostOffline: true,
-		events.HostOnline: true, events.BackupFailed: true, events.BackupSucceeded: true, events.Motion: true, events.MonitorDown: true, events.MonitorUp: true}
+		events.HostOnline: true, events.BackupFailed: true, events.BackupSucceeded: true, events.Motion: true, events.MonitorDown: true, events.MonitorUp: true,
+		events.DiskHealth: true, events.UPSOnBattery: true, events.UPSLowBattery: true, events.UPSOnline: true, events.Doorbell: true,
+		events.PresenceArrived: true, events.PresenceLeft: true, events.PriceCheapest: true, events.CleanupDone: true,
+		events.TimerDone: true, events.AlarmRing: true, events.ParcelOut: true, events.ParcelDelivered: true}
 )
 
 func validate(rs []Rule) error {
@@ -175,6 +181,11 @@ func validate(rs []Rule) error {
 			case "time":
 				if !hhmm.MatchString(c.After) || !hhmm.MatchString(c.Before) {
 					return errors.New("Zeitfenster als HH:MM angeben")
+				}
+			case "anyone_home", "nobody_home":
+			case "price_below":
+				if c.Ct <= 0 || c.Ct > 200 {
+					return errors.New("Strompreis-Grenze: 0–200 ct/kWh")
 				}
 			default:
 				return errors.New("ungültige Bedingung")
@@ -333,6 +344,18 @@ func (e *Engine) conditions(r Rule) bool {
 				in = now >= c.After || now < c.Before
 			}
 			if !in {
+				return false
+			}
+		case "anyone_home", "nobody_home":
+			if e.Deps.AtHome == nil || (e.Deps.AtHome() > 0) != (c.Type == "anyone_home") {
+				return false
+			}
+		case "price_below":
+			ct, ok := 0.0, false
+			if e.Deps.PriceNow != nil {
+				ct, ok = e.Deps.PriceNow()
+			}
+			if !ok || ct >= c.Ct {
 				return false
 			}
 		}

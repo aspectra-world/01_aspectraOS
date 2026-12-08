@@ -58,6 +58,12 @@ func main() {
 	case "version":
 		fmt.Println(Version)
 		return
+	case "poweroff-host": // helper: privileged, host PID namespace
+		if err := agent.PoweroffInit(); err != nil {
+			log.Error("poweroff", "err", err)
+			os.Exit(1)
+		}
+		return
 	case "replace":
 		if len(os.Args) < 3 {
 			os.Exit(2)

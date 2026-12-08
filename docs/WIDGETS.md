@@ -84,3 +84,12 @@ Ausfall nach zwei Fehlern hintereinander (Meldung über die Benachrichtigungen).
 Die aspectra-Astronautin begrüßt je nach Tageszeit, erinnert an die Müllabfuhr am nächsten Tag und
 den nächsten Termin, sonst ein Tipp. Nova erscheint auch in leeren Ansichten (Dateien, Listen,
 Automationen …).
+
+## Timer & Wecker, Pakete, Grundriss 3D (ab 0.11)
+
+- **Timer & Wecker:** Schnellwahl 1 min bis 1 h, eigener Timer mit Namen, Wecker mit Wochentagen.
+  Klingelt auf allen Wandtablets mit Vollbild-Hinweis. Details: [HOUSEHOLD.md](HOUSEHOLD.md).
+- **Pakete:** Plus antippen, Versandmail oder Nummer einfügen. Status-Schlüssel unter
+  *Einstellungen → Zuhause*.
+- **Grundriss 3D:** der Plan aus *aspectra Home → Grundriss*, Geräte zum Antippen; Einstellungen:
+  Stockwerk, Ansicht (3D / von oben).

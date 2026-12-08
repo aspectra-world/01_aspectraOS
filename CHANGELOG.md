@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.11.0 – 2026-12-07
+
+### Deutsch
+- **3D-Grundriss in aspectra Home:** Räume zeichnen, Möbel aus einer Bibliothek mit über 30 Stücken hineinstellen (ziehen, drehen, Maße und Farbe), Lampen, Steckdosen und Sensoren dort platzieren, wo sie wirklich sind. Eingeschaltete Lampen leuchten in ihrer Farbe, ein Gerät antippen öffnet die Steuerung. Mehrere Stockwerke, Ansicht von oben, niedrige Wände zum Hineinsehen, Beispielwohnung zum Start – mit Finger und Maus. Auch als Wandtablet-Widget „Grundriss 3D“.
+- **Timer & Wecker:** Küchentimer und Wecker gehören dem ganzen Haushalt – am Tablet gestellt, am Handy sichtbar. Läuft etwas ab, klingeln alle Wandtablets mit Vollbild-Hinweis (Stopp, +1 Minute, Schlummern). Widget „Timer & Wecker“ und aspectra Home → Timer & Wecker.
+- **Paketverfolgung:** Sendungsnummer oder gleich die ganze Versandmail einfügen – aspectraOS erkennt Nummer und Versanddienst (DHL, Deutsche Post, Hermes, DPD, GLS, UPS, Amazon, FedEx). Live-Status mit eigenem kostenlosem Schlüssel für die offizielle DHL-API und/oder 17TRACK (*Einstellungen → Zuhause*), sonst Link zur Sendungsverfolgung. Widget „Pakete“ und aspectra Home → Pakete; „wird heute zugestellt“ und „zugestellt“ als Benachrichtigung.
+- **Push direkt aufs Handy:** Benachrichtigungen ohne zusätzliche App über Web Push (Ende-zu-Ende verschlüsselt, VAPID). Jeder im Haushalt schaltet Push für sein Gerät ein (Klingel, Timer, Pakete, Drucke), Administratoren wahlweise auch für Systemmeldungen. Braucht HTTPS; am iPhone aspectraOS zum Home-Bildschirm hinzufügen.
+- **Virtuelle Maschinen** (*Docker → VMs*): QEMU/KVM mit einem Klick installieren, Home Assistant OS automatisch in der neuesten Version anlegen, andere Systeme von hochgeladenen oder per Link geladenen ISO-Dateien. Konsole im Browser (noVNC), sauberes Herunterfahren, Autostart, eigene IP über eine Netzwerkbrücke oder NAT mit Portweiterleitungen.
+- **Hilfe in der Oberfläche:** Fragezeichen oben rechts und neben vielen Einstellungen öffnet durchsuchbare Anleitungen zu allen Bereichen (Deutsch und Englisch); die Suche (Strg/⌘+K) findet sie ebenfalls.
+- **Englische Oberfläche:** *Einstellungen → Personalisierung → Sprache* schaltet pro Gerät auf Englisch um; Datums- und Zahlenformate folgen.
+- **Speicher:** Festplatten-Gesundheit (SMART) mit Warnung, Netzwerkfreigaben per SMB (auch als Time-Machine-Ziel) und NFS mit den aspectraOS-Konten, USV über NUT (lokal per USB oder ein NUT-Server im Netz) mit sauberem Herunterfahren – auf Wunsch auch der Docker-Hosts (Agent mit `AGENT_ALLOW_POWEROFF=1`). Docker aufräumen mit Vorschau und wöchentlichem Zeitplan.
+- **Verlauf:** CPU, RAM, Temperatur, Netzwerk und Speicher über 1 Stunde bis 30 Tage, dazu die Container mit der höchsten Last.
+- **Zuhause am Wandtablet:** Türklingel-Pop-up mit Kamerabild und Gong auf allen Bildschirmen, „Wer ist zu Hause“, Putzplan mit Punkten, Essensplan, Abfahrten von Bus und Bahn, dynamischer Strompreis (aWATTar, Tibber), Termine direkt eintragen und Fotos als Bildschirmschoner. Neue Ereignisse für Benachrichtigungen und Automationen (Klingel, Anwesenheit, günstigster Strom, Timer, Pakete).
+
+### English
+- **3D floor plan in aspectra Home:** draw rooms, place furniture from a library of more than 30 pieces (drag, rotate, size and colour), put lamps, plugs and sensors where they really are. Lamps that are on glow in their colour, tapping a device opens its controls. Several floors, view from above, low walls to look inside, a sample flat to start with – by finger and mouse. Also as the wall tablet widget "3D floor plan".
+- **Timers & alarms:** kitchen timers and alarms belong to the whole household – set on the tablet, visible on the phone. When one runs out, every wall tablet rings with a full-screen notice (stop, +1 minute, snooze). Widget "Timer & alarm" and aspectra Home → Timers & alarms.
+- **Parcel tracking:** paste a tracking number or simply the whole shipping email – aspectraOS finds the number and the carrier (DHL, Deutsche Post, Hermes, DPD, GLS, UPS, Amazon, FedEx). Live status with your own free key for the official DHL API and/or 17TRACK (*Settings → Home*), otherwise a link to the tracking page. Widget "Parcels" and aspectra Home → Parcels; "out for delivery today" and "delivered" as notifications.
+- **Push straight to your phone:** notifications without an extra app via Web Push (end-to-end encrypted, VAPID). Everyone in the household switches on push for their device (doorbell, timers, parcels, prints), administrators optionally also for system messages. Needs HTTPS; on the iPhone add aspectraOS to the home screen.
+- **Virtual machines** (*Docker → VMs*): install QEMU/KVM in one click, create Home Assistant OS automatically in its latest version, other systems from uploaded ISO files or ISOs loaded from a link. Console in the browser (noVNC), clean shutdown, autostart, own IP through a network bridge or NAT with port forwarding.
+- **Help in the interface:** the question mark at the top right and next to many settings opens searchable guides to every area (German and English); search (Ctrl/⌘+K) finds them too.
+- **English interface:** *Settings → Personalisation → Language* switches a device to English; date and number formats follow.
+- **Storage:** disk health (SMART) with warnings, network shares via SMB (also as a Time Machine target) and NFS with the aspectraOS accounts, UPS through NUT (local via USB or a NUT server on the network) with clean shutdown – optionally also of the Docker hosts (agent with `AGENT_ALLOW_POWEROFF=1`). Docker clean-up with preview and weekly schedule.
+- **History:** CPU, RAM, temperature, network and storage over 1 hour to 30 days, plus the busiest containers.
+- **Home on the wall tablet:** doorbell pop-up with camera picture and chime on every screen, "Who is home", chore chart with points, meal plan, bus and train departures, dynamic electricity price (aWATTar, Tibber), adding appointments directly and photos as a screen saver. New events for notifications and automations (doorbell, presence, cheapest power, timers, parcels).
+
 ## 0.10.4 – 2026-12-03
 
 ### Deutsch

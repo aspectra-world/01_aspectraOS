@@ -6,6 +6,7 @@ import {
   type Bucket, dayLabel, fmtDuration, hashURL, type Item, justify, loadBucket, loadBuckets, media, monthLabel,
   search, type SearchQuery, type TimelineFilter, ZOOM,
 } from './lib'
+import { LOC } from '../../lib/i18n'
 
 const GAP = 4
 
@@ -213,7 +214,7 @@ function TimeRail({ buckets }: { buckets: Bucket[] }) {
           {y.months.map((m) => (
             <button key={m.timeBucket} onClick={() => jump(m.timeBucket)}
               className={cx('block w-full text-[11px] leading-5 transition hover:text-[var(--fg)]', active === m.timeBucket ? 'font-semibold text-[var(--color-accent)]' : 'text-muted')}>
-              {new Date(+m.timeBucket.slice(0, 4), +m.timeBucket.slice(5, 7) - 1, 1).toLocaleDateString('de-DE', { month: 'short' }).replace('.', '')}
+              {new Date(+m.timeBucket.slice(0, 4), +m.timeBucket.slice(5, 7) - 1, 1).toLocaleDateString(LOC, { month: 'short' }).replace('.', '')}
             </button>
           ))}
         </div>

@@ -1,6 +1,7 @@
 // Shared types, data access and layout helpers for aspectra Photos.
 import { thumbHashToDataURL } from 'thumbhash'
 import { apiSrc, get, post, put } from '../../lib/api'
+import { LOC } from '../../lib/i18n'
 
 export type Status = { configured: boolean; reachable: boolean; authorized: boolean; url: string; version: string; user: string; immichInstalled: boolean; error?: string; mode?: 'shared' | 'personal' }
 
@@ -76,11 +77,11 @@ export function localDate(s: string): Date {
   return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0))
 }
 
-export const monthLabel = (s: string) => localDate(s).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })
+export const monthLabel = (s: string) => localDate(s).toLocaleDateString(LOC, { month: 'long', year: 'numeric' })
 export const dayLabel = (s: string) => {
   const d = localDate(s), now = new Date()
   const sameYear = d.getFullYear() === now.getFullYear()
-  return d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })
+  return d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })
 }
 export const dayKey = (s: string) => s.slice(0, 10)
 

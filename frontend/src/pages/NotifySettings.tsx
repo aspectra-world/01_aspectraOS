@@ -5,6 +5,7 @@ import { get, post, put } from '../lib/api'
 import { toast } from '../lib/live'
 import { NovaEmpty } from '../components/Nova'
 import { Badge, Button, cx, ErrorNote, Input, Section, Spinner, Toggle } from '../components/ui'
+import { PushSettings } from '../components/PushSettings'
 
 type Channel = {
   id: string; type: 'ntfy' | 'gotify' | 'email' | 'webhook'; name: string; enabled: boolean
@@ -18,6 +19,10 @@ export const EVENT_LABEL: Record<string, string> = {
   'host.offline': 'Docker-Host nicht erreichbar', 'host.online': 'Docker-Host wieder erreichbar', 'backup.failed': 'Backup fehlgeschlagen',
   'backup.succeeded': 'Backup erfolgreich', 'monitor.down': 'Dienst nicht erreichbar (Uptime)', 'monitor.up': 'Dienst wieder erreichbar (Uptime)',
   'home.motion': 'Bewegung erkannt (gewählte Melder)',
+  'disk.health': 'Festplatte meldet Probleme (SMART)', 'ups.onbattery': 'Stromausfall (USV auf Batterie)', 'ups.lowbattery': 'USV: Server fährt herunter',
+  'ups.online': 'Strom wieder da', 'home.doorbell': 'Es hat geklingelt', 'presence.arrived': 'Jemand ist nach Hause gekommen',
+  'presence.left': 'Alle sind weg', 'price.cheapest': 'Günstigste Stromstunde beginnt', 'docker.cleanup': 'Docker aufgeräumt',
+  'clock.timer': 'Timer abgelaufen', 'clock.alarm': 'Wecker klingelt', 'parcel.out': 'Paket wird heute zugestellt', 'parcel.delivered': 'Paket zugestellt',
 }
 const TYPES = [{ id: 'ntfy', label: 'ntfy (Handy-App)' }, { id: 'gotify', label: 'Gotify' }, { id: 'email', label: 'E-Mail' }, { id: 'webhook', label: 'Webhook' }] as const
 const rid = () => Math.random().toString(36).slice(2, 10)
@@ -46,7 +51,8 @@ export function NotifySettings() {
   }
   return (
     <div className="max-w-2xl space-y-8">
-      <p className="text-sm text-muted">aspectraOS meldet wichtige Ereignisse auf dein Handy oder per E-Mail. Am einfachsten mit der App <b className="text-[var(--fg)]">ntfy</b>: Thema ausdenken, in der App abonnieren, hier eintragen.</p>
+      <PushSettings admin />
+      <p className="text-sm text-muted">Zusätzlich oder statt Push: aspectraOS meldet wichtige Ereignisse auf dein Handy oder per E-Mail. Am einfachsten mit der App <b className="text-[var(--fg)]">ntfy</b>: Thema ausdenken, in der App abonnieren, hier eintragen.</p>
       <Section title="Kanäle" action={
         <select value="" onChange={(e) => e.target.value && setC({ ...c, channels: [...c.channels, { id: rid(), type: e.target.value as Channel['type'], name: TYPES.find((t) => t.id === e.target.value)!.label.split(' ')[0], enabled: true, url: e.target.value === 'ntfy' ? 'https://ntfy.sh' : '', port: 587 }] })}
           className="h-8 rounded-full border border-line bg-chip px-3 text-xs" aria-label="Kanal hinzufügen">

@@ -10,6 +10,9 @@ import { useHome } from '../home/lib'
 import { type Board, type Ctx, WallDeviceSheet, WidgetBody } from './Widgets'
 import { Grid, rid } from './grid'
 import { Editor } from './Editor'
+import { DoorbellPopup, PhotoFrame } from './HouseWidgets'
+import { ClockRinger } from './ClockWidgets'
+import { LOC } from '../../lib/i18n'
 
 const DEVICE_KEY = 'aspectra-wall' // this browser opens the wall with this board after login
 
@@ -100,8 +103,11 @@ function WallView({ user, board, onEdit }: { user: User; board: Board; onEdit: (
         {document.fullscreenEnabled && <WallBtn label={fs ? 'Vollbild verlassen' : 'Vollbild'} onClick={() => (fs ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>{fs ? <Shrink className="size-4" /> : <Expand className="size-4" />}</WallBtn>}
         <HoldButton label={onThisDevice ? 'Gedrückt halten zum Beenden' : 'Beenden'} hold={onThisDevice} onDone={exit}><LogOut className="size-4" /></HoldButton>
       </div>
+      {asleep && board.saver === 'photos' && <PhotoFrame source={board.photoSource} album={board.photoAlbum} seconds={board.photoSeconds} onWake={() => setAsleep(false)} />}
+      <DoorbellPopup />
+      <ClockRinger />
       <AnimatePresence>
-        {asleep && (
+        {asleep && board.saver !== 'photos' && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 1.2 }}
             className="fixed inset-0 z-40 grid place-items-center bg-black text-white/70" onPointerDown={() => setAsleep(false)}>
             <SleepClock />
@@ -124,8 +130,8 @@ function SleepClock() {
   }, [])
   return (
     <div className="text-center transition-transform duration-[3000ms]" style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}>
-      <div className="text-8xl font-extralight tabular-nums tracking-tight">{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</div>
-      <div className="mt-2 text-lg">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+      <div className="text-8xl font-extralight tabular-nums tracking-tight">{now.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}</div>
+      <div className="mt-2 text-lg">{now.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     </div>
   )
 }

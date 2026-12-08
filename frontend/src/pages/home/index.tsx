@@ -1,6 +1,6 @@
 // aspectra Home: Home Assistant devices by room, suggestions and the connection.
-import { Cog, HousePlug, LayoutGrid, Radar, RotateCcw } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { AlarmClock, Boxes, Cog, HousePlug, LayoutGrid, Package, Radar, RotateCcw } from 'lucide-react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import type { ShellCtx } from '../../components/Shell'
 import { Badge, Button, cx, Empty, ErrorNote, Input, Spinner } from '../../components/ui'
 import { del, put } from '../../lib/api'
@@ -8,8 +8,13 @@ import { toast } from '../../lib/live'
 import { navigate, usePath } from '../../lib/router'
 import { decide, type Device, type Overview, PROBLEM, useHome, useHomePins } from './lib'
 import { DeviceSheet, DeviceTile, KIND_ICON, KIND_LABEL } from './Tiles'
+import { TimerWidget } from '../wall/ClockWidgets'
+import { HelpButton } from '../../components/Help'
+import { ParcelsWidget } from '../wall/ParcelWidgets'
 
-type Section = 'rooms' | 'found' | 'settings'
+const FloorplanPage = lazy(() => import('./floorplan'))
+
+type Section = 'rooms' | 'plan' | 'parcels' | 'timer' | 'found' | 'settings'
 
 export default function HomePage({ user }: ShellCtx) {
   const admin = user.role === 'admin'
@@ -19,6 +24,9 @@ export default function HomePage({ user }: ShellCtx) {
   const newCount = data?.devices.filter((d) => d.status === 'new').length ?? 0
   const nav: { id: Section; label: string; icon: typeof Cog; count?: number }[] = [
     { id: 'rooms', label: 'Räume', icon: LayoutGrid },
+    { id: 'plan', label: 'Grundriss', icon: Boxes },
+    { id: 'parcels', label: 'Pakete', icon: Package },
+    { id: 'timer', label: 'Timer & Wecker', icon: AlarmClock },
     ...(admin ? [{ id: 'found' as Section, label: 'Gefunden', icon: Radar, count: newCount }, { id: 'settings' as Section, label: 'Verbindung', icon: Cog }] : []),
   ]
   const configured = data?.status.configured
@@ -46,11 +54,15 @@ export default function HomePage({ user }: ShellCtx) {
         <header className="mb-5 flex flex-wrap items-center gap-3">
           <h2 className="text-2xl font-semibold tracking-tight">{nav.find((n) => n.id === section)?.label}</h2>
           {data && <StatusBadge o={data} />}
+          <HelpButton topic={({ rooms: 'home', plan: 'floorplan', parcels: 'parcels', timer: 'timer', found: 'home', settings: 'home' } as const)[section]} className="ml-auto" />
         </header>
         <ErrorNote>{err}</ErrorNote>
         {!data ? <div className="grid h-60 place-items-center"><Spinner /></div> : (
           <>
             {section === 'rooms' && <Rooms o={data} admin={admin} newCount={newCount} onFound={() => go('found')} onSetup={() => go('settings')} />}
+            {section === 'plan' && <PlanSection o={data} admin={admin} />}
+            {section === 'parcels' && <div className="h-[calc(100vh-14rem)] min-h-[420px] overflow-hidden rounded-3xl border border-line [background:var(--panel)] md:max-w-2xl"><ParcelsWidget tall editing={false} /></div>}
+            {section === 'timer' && <div className="h-[calc(100vh-14rem)] min-h-[460px] overflow-hidden rounded-3xl border border-line [background:var(--panel)] md:max-w-2xl"><TimerWidget tall editing={false} /></div>}
             {section === 'found' && admin && <Found o={data} onDone={reload} />}
             {section === 'settings' && admin && <Connection o={data} onSaved={() => { reload(); go(newCount || !configured ? 'found' : 'rooms') }} />}
           </>
@@ -126,6 +138,21 @@ function Rooms({ o, admin, newCount, onFound, onSetup }: { o: Overview; admin: b
       <DeviceSheet d={current} admin={admin} pinned={!!current && !!pins?.includes(current.id)} onClose={() => setOpen(null)}
         onPin={(on) => current && pins && save(on ? [...pins, current.id] : pins.filter((p) => p !== current.id))} />
     </div>
+  )
+}
+
+function PlanSection({ o, admin }: { o: Overview; admin: boolean }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const { pins, save } = useHomePins()
+  const current = o.devices.find((d) => d.id === open) ?? null
+  return (
+    <>
+      <Suspense fallback={<div className="grid h-60 place-items-center"><Spinner /></div>}>
+        <FloorplanPage admin={admin} home={o} onDevice={(d) => setOpen(d.id)} />
+      </Suspense>
+      <DeviceSheet d={current} admin={admin} pinned={!!current && !!pins?.includes(current.id)} onClose={() => setOpen(null)}
+        onPin={(on) => current && pins && save(on ? [...pins, current.id] : pins.filter((p) => p !== current.id))} />
+    </>
   )
 }
 

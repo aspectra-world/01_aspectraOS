@@ -53,7 +53,7 @@ func (s *Server) calendarEvents(w http.ResponseWriter, r *http.Request, _ *auth.
 	if evs == nil {
 		evs = []calendar.Event{}
 	}
-	return ok(w, map[string]any{"events": evs, "problems": problems, "sources": len(s.Calendar.Sources())})
+	return ok(w, map[string]any{"events": evs, "problems": problems, "sources": len(s.Calendar.Sources()), "writable": s.Calendar.Writable(), "names": s.calendarNames()})
 }
 
 // ---------- lists ----------
@@ -189,4 +189,12 @@ func (s *Server) putUptimeMonitors(w http.ResponseWriter, r *http.Request, sess 
 
 func (s *Server) uptimeStatus(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
 	return ok(w, map[string]any{"monitors": s.Uptime.Status()})
+}
+
+func (s *Server) calendarNames() map[string]string {
+	out := map[string]string{}
+	for _, src := range s.Calendar.Sources() {
+		out[src.ID] = src.Name
+	}
+	return out
 }

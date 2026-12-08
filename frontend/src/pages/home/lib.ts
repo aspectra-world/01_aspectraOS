@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiSrc, get, post, put } from '../../lib/api'
 import { toast, useLive } from '../../lib/live'
 import { ask } from '../../components/Ask'
+import { LOC } from '../../lib/i18n'
 
 export type Entity = { id: string; domain: string; name: string; state: string; attributes: Record<string, any>; changed?: string }
 export type Device = {
@@ -89,7 +90,7 @@ export function useHomePins() {
 export const isOn = (e: Entity) => e.state === 'on' || e.state === 'open' || e.state === 'heat' || e.state === 'cool' || e.state === 'heat_cool' || e.state === 'auto' || e.state === 'opening'
 export const unavailable = (e: Entity) => e.state === 'unavailable' || e.state === 'unknown' && e.domain !== 'scene' && e.domain !== 'button'
 
-const fmt = (n: number, digits = 1) => n.toLocaleString('de-DE', { maximumFractionDigits: digits })
+const fmt = (n: number, digits = 1) => n.toLocaleString(LOC, { maximumFractionDigits: digits })
 
 /** A sensor value with its unit; W and kWh normalized. */
 export function sensorText(e: Entity | undefined) {

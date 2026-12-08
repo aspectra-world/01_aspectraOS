@@ -28,14 +28,20 @@ type wallBoard struct {
 	Dim     int          `json:"dim"`     // minutes until the screen dims, 0 = never
 	Format  string       `json:"format"`  // device the editor shows: preset id or WxH, ":portrait" turns it
 	Widgets []wallWidget `json:"widgets"` // in display order
+	// what the idle screen shows: "" (dimmed clock) or "photos" (photo frame from Immich)
+	Saver        string `json:"saver,omitempty"`
+	PhotoSource  string `json:"photoSource,omitempty"` // random | favorites | memories | album
+	PhotoAlbum   string `json:"photoAlbum,omitempty"`
+	PhotoSeconds int    `json:"photoSeconds,omitempty"`
 }
 
 var (
 	wallIDRe    = regexp.MustCompile(`^[a-z0-9]{1,24}$`)
 	wallCfgKey  = regexp.MustCompile(`^[a-zA-Z]{1,20}$`)
 	wallFormat  = regexp.MustCompile(`^([a-z0-9-]{1,32}|[0-9]{3,4}x[0-9]{3,4})(:portrait)?$`)
-	wallTypes   = map[string]bool{"clock": true, "greeting": true, "device": true, "room": true, "camera": true, "server": true, "containers": true, "apps": true, "printing": true, "text": true, "scene": true, "servers": true, "pinned": true, "weather": true, "music": true, "calendar": true, "waste": true, "list": true, "energy": true, "uptime": true, "nova": true}
+	wallTypes   = map[string]bool{"clock": true, "greeting": true, "device": true, "room": true, "camera": true, "server": true, "containers": true, "apps": true, "printing": true, "text": true, "scene": true, "servers": true, "pinned": true, "weather": true, "music": true, "calendar": true, "waste": true, "list": true, "energy": true, "uptime": true, "nova": true, "people": true, "chores": true, "meals": true, "departures": true, "power": true, "timer": true, "parcels": true, "floorplan": true}
 	maxWallSize = 64 << 10
+	albumIDRe   = regexp.MustCompile(`^[0-9a-f-]{36}$`)
 )
 
 func wallKey(uid int64) string { return fmt.Sprintf("wall.boards.%d", uid) }
@@ -64,6 +70,10 @@ func validateWall(boards []wallBoard) error {
 		}
 		if b.Dim < 0 || b.Dim > 120 {
 			return bad("Abdunkeln: 0–120 Minuten")
+		}
+		if (b.Saver != "" && b.Saver != "photos") || (b.PhotoSource != "" && !map[string]bool{"random": true, "favorites": true, "memories": true, "album": true}[b.PhotoSource]) ||
+			(b.PhotoAlbum != "" && !albumIDRe.MatchString(b.PhotoAlbum)) || b.PhotoSeconds < 0 || b.PhotoSeconds > 600 {
+			return bad("ungültiger Fotorahmen")
 		}
 		if len(b.Widgets) > 60 {
 			return bad("Höchstens 60 Elemente je Ansicht")

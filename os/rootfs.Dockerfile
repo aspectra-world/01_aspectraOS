@@ -16,11 +16,15 @@ RUN sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' /e
       firmware-linux-free firmware-realtek firmware-bnx2 \
       e2fsprogs dosfstools gdisk parted squashfs-tools util-linux fdisk \
       whiptail ca-certificates curl gnupg apt-transport-https ffmpeg restic rclone \
+      smartmontools samba nfs-kernel-server wsdd2 nut-server nut-client \
       iproute2 iputils-ping netbase nftables iptables \
       avahi-daemon libnss-mdns \
       qemu-guest-agent \
       sudo less nano procps psmisc lsof eject coreutils \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
+# file sharing and UPS services stay off until they are set up in aspectraOS
+RUN for u in smbd nmbd samba-ad-dc nfs-server nfs-kernel-server wsdd2 nut-server nut-monitor nut-driver.target nut-driver-enumerator.path smartmontools smartd; do \
+      systemctl disable "$u" >/dev/null 2>&1 || true; done
 
 # Docker Engine + Compose from Docker's official apt repository (updates via apt)
 RUN install -m 0755 -d /etc/apt/keyrings \

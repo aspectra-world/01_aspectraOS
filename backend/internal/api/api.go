@@ -24,9 +24,12 @@ import (
 	"aspectra.local/aspectrad/internal/automation"
 	"aspectra.local/aspectrad/internal/backup"
 	"aspectra.local/aspectrad/internal/calendar"
+	"aspectra.local/aspectrad/internal/cleanup"
 	"aspectra.local/aspectrad/internal/docker"
 	"aspectra.local/aspectrad/internal/files"
+	"aspectra.local/aspectrad/internal/history"
 	"aspectra.local/aspectrad/internal/home"
+	"aspectra.local/aspectrad/internal/household"
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/lists"
@@ -36,12 +39,15 @@ import (
 	"aspectra.local/aspectrad/internal/printing"
 	"aspectra.local/aspectrad/internal/remotes"
 	"aspectra.local/aspectrad/internal/selfupdate"
+	"aspectra.local/aspectrad/internal/storage"
 	"aspectra.local/aspectrad/internal/store"
 	"aspectra.local/aspectrad/internal/system"
 	"aspectra.local/aspectrad/internal/tlsmgr"
 	"aspectra.local/aspectrad/internal/updates"
 	"aspectra.local/aspectrad/internal/uptime"
+	"aspectra.local/aspectrad/internal/vm"
 	"aspectra.local/aspectrad/internal/weather"
+	"aspectra.local/aspectrad/internal/webpush"
 )
 
 type Server struct {
@@ -70,6 +76,20 @@ type Server struct {
 	Lists      *lists.Service
 	Uptime     *uptime.Service
 	Files      *files.Service
+	SMART      *storage.SMART
+	Shares     *storage.Shares
+	UPS        *storage.UPS
+	History    *history.Recorder
+	Cleanup    *cleanup.Service
+	Doorbell   *household.Doorbell
+	Chores     *household.Chores
+	Meals      *household.Meals
+	Price      *household.Price
+	Transit    *household.Transit
+	Clock      *household.Clock
+	Parcels    *household.Parcels
+	Push       *webpush.Service
+	VMs        *vm.Service
 	Sources    *apps.Sources
 	DataDir    string // profile pictures and own wallpapers live below <DataDir>/profiles
 	HTTPPort   int    // port of the plain listener, for the addresses shown under Remote access
@@ -249,6 +269,7 @@ func (s *Server) Handler() http.Handler {
 		adm("GET /api/calendar/sources", s.getCalendarSources)
 		adm("PUT /api/calendar/sources", s.putCalendarSources)
 		usr("GET /api/calendar/events", s.calendarEvents)
+		usr("POST /api/calendar/events", s.addCalendarEvent)
 	}
 	if s.Lists != nil {
 		usr("GET /api/lists", s.getLists)
@@ -323,6 +344,78 @@ func (s *Server) Handler() http.Handler {
 	usr("GET /api/system/stats", s.systemStats)
 	adm("GET /api/system/disks", s.disks)
 	adm("POST /api/system/disks/{disk}/format", s.formatDisk)
+	adm("POST /api/system/packages/{set}", s.installPackages)
+	if s.History != nil {
+		adm("GET /api/system/history", s.hostHistory)
+		adm("GET /api/docker/history", s.containerHistory)
+	}
+	if s.Chores != nil {
+		usr("GET /api/chores", s.getChores)
+		usr("PUT /api/chores", s.putChores)
+		usr("POST /api/chores/{id}/done", s.choreDone)
+		usr("GET /api/meals", s.getMeals)
+		usr("PUT /api/meals", s.putMeal)
+		usr("GET /api/power/price", s.powerPrice)
+		adm("GET /api/power/config", s.getPowerConfig)
+		adm("PUT /api/power/config", s.putPowerConfig)
+		usr("GET /api/transit/stops", s.transitStops)
+		usr("GET /api/transit/departures", s.transitDepartures)
+		adm("GET /api/transit/config", s.getTransitConfig)
+		adm("PUT /api/transit/config", s.putTransitConfig)
+		adm("GET /api/doorbell", s.getDoorbell)
+		adm("PUT /api/doorbell", s.putDoorbell)
+		adm("POST /api/doorbell/test", s.testDoorbell)
+	}
+	if s.Clock != nil {
+		usr("GET /api/clock", s.getClock)
+		usr("POST /api/clock/timers", s.startTimer)
+		usr("POST /api/clock/timers/{id}/{action}", s.timerAction)
+		usr("PUT /api/clock/alarms", s.putAlarms)
+		usr("POST /api/clock/alarms/{id}/{action}", s.alarmAction)
+	}
+	if s.Parcels != nil {
+		usr("GET /api/parcels", s.getParcels)
+		usr("POST /api/parcels", s.addParcel)
+		usr("POST /api/parcels/find", s.findParcels)
+		usr("POST /api/parcels/refresh", s.refreshParcels)
+		usr("PATCH /api/parcels/{id}", s.updateParcel)
+		usr("DELETE /api/parcels/{id}", s.removeParcel)
+		adm("PUT /api/parcels/config", s.putParcelConfig)
+	}
+	if s.Push != nil {
+		usr("GET /api/push", s.pushInfo)
+		usr("POST /api/push", s.pushSubscribe)
+		usr("DELETE /api/push/{id}", s.pushRemove)
+		usr("POST /api/push/{id}/test", s.pushTest)
+	}
+	if s.VMs != nil {
+		adm("GET /api/vms", s.vmInfo)
+		adm("POST /api/vms", s.vmCreate)
+		adm("PUT /api/vms/{id}", s.vmUpdate)
+		adm("POST /api/vms/{id}/{action}", s.vmPower)
+		adm("DELETE /api/vms/{id}", s.vmDelete)
+		adm("POST /api/vms/isos", s.vmISOFromURL)
+		adm("PUT /api/vms/isos/{name}", s.vmISOUpload)
+		adm("DELETE /api/vms/isos/{name}", s.vmISODelete)
+		adm("PUT /api/vms/bridge", s.vmBridge)
+		mux.HandleFunc("GET /api/vms/{id}/console", s.vmConsole)
+	}
+	if s.Cleanup != nil {
+		adm("GET /api/docker/cleanup", s.getCleanup)
+		adm("PUT /api/docker/cleanup", s.putCleanup)
+		adm("POST /api/docker/cleanup/run", s.runCleanup)
+	}
+	if s.SMART != nil {
+		adm("GET /api/storage/smart", s.smartStatus)
+	}
+	if s.Shares != nil {
+		adm("GET /api/shares", s.getShares)
+		adm("PUT /api/shares", s.putShares)
+	}
+	if s.UPS != nil {
+		adm("GET /api/ups", s.getUPS)
+		adm("PUT /api/ups", s.putUPS)
+	}
 	adm("GET /api/system/network", s.getNetwork)
 	adm("PUT /api/system/network", s.putNetwork)
 	adm("PUT /api/system/hostname", s.putHostname)
@@ -413,6 +506,7 @@ func (s *Server) Handler() http.Handler {
 	usr("DELETE /api/photos/config", s.gate("photos", s.photosDisconnect))
 	usr("POST /api/photos/search", s.gate("photos", s.photosSearch))
 	usr("GET /api/photos/albums", s.gate("photos", s.photosAlbums))
+	usr("POST /api/photos/random", s.gate("photos", s.photosRandom))
 	usr("GET /api/photos/albums/{id}", s.gate("photos", s.photosAlbum))
 	usr("GET /api/photos/people", s.gate("photos", s.photosPeople))
 	usr("GET /api/photos/cities", s.gate("photos", s.photosCities))
@@ -430,10 +524,14 @@ func (s *Server) Handler() http.Handler {
 		adm("DELETE /api/home/config", s.gate("smarthome", s.homeDisconnect))
 		usr("GET /api/home/devices", s.gate("smarthome", s.homeDevices))
 		usr("GET /api/home/energy", s.gate("smarthome", s.homeEnergy))
+		usr("GET /api/home/people", s.gate("smarthome", s.homePeople))
+		adm("GET /api/home/entities", s.homeEntities)
 		adm("PUT /api/home/devices", s.gate("smarthome", s.homeDecide))
 		adm("PUT /api/home/devices/{id}/options", s.gate("smarthome", s.homeOptions))
 		adm("POST /api/home/entities/{entity}/call", s.gate("smarthome", s.homeCall))
 		usr("GET /api/home/camera/{entity}/{mode}", s.gate("smarthome", s.homeCamera))
+		usr("GET /api/home/floorplan", s.gate("smarthome", s.getFloorplan))
+		adm("PUT /api/home/floorplan", s.gate("smarthome", s.putFloorplan))
 		usr("GET /api/home/pins", s.gate("smarthome", s.homeGetPins))
 		usr("PUT /api/home/pins", s.gate("smarthome", s.homePutPins))
 	}
@@ -483,6 +581,8 @@ func spa(static fs.FS) http.Handler {
 				f.Close()
 				if strings.HasPrefix(p, "assets/") {
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else if p == "sw.js" || p == "manifest.webmanifest" {
+					w.Header().Set("Cache-Control", "no-cache")
 				}
 				files.ServeHTTP(w, r)
 				return

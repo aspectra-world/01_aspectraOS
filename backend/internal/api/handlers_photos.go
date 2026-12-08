@@ -119,3 +119,8 @@ func (s *Server) photosPersonStats(w http.ResponseWriter, r *http.Request, _ *au
 	s.Photos.PersonStats(w, r, id)
 	return nil
 }
+
+func (s *Server) photosRandom(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	s.Photos.Random(w, r)
+	return nil
+}

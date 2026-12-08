@@ -7,10 +7,11 @@ import { apiSrc, get } from '../../lib/api'
 import { useLive } from '../../lib/live'
 import { cx, Spinner } from '../../components/ui'
 import { hm, type Live, type Printer, Ring, STATE_LABEL, Swatch } from '../printing/lib'
+import { LOC } from '../../lib/i18n'
 
 type Stats = { prints: number; finished: number; successRate: number | null; hours: number; grams: number }
 
-const fmt = (n: number | null | undefined, d = 0) => (n == null ? '–' : n.toLocaleString('de-DE', { maximumFractionDigits: d }))
+const fmt = (n: number | null | undefined, d = 0) => (n == null ? '–' : n.toLocaleString(LOC, { maximumFractionDigits: d }))
 
 export function PrinterWidget({ id, stats: showStats, camera, big }: { id?: string; stats: boolean; camera: boolean; big: boolean }) {
   const [list, setList] = useState<Printer[] | null>(null)
@@ -34,7 +35,7 @@ export function PrinterWidget({ id, stats: showStats, camera, big }: { id?: stri
   const online = l?.connection === 'online'
   const busy = !!s && ['RUNNING', 'PAUSE', 'PREPARE'].includes(s.state)
   const progress = s?.progress ?? 0
-  const eta = busy && s?.remainingMinutes ? new Date(Date.now() + s.remainingMinutes * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : ''
+  const eta = busy && s?.remainingMinutes ? new Date(Date.now() + s.remainingMinutes * 60000).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) : ''
   const trays = (l?.trays ?? []).filter((x) => !x.empty).slice(0, 8)
   const temps = [
     { icon: Flame, label: 'Düse', v: s?.nozzle, target: s?.nozzleTarget },

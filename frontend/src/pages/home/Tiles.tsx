@@ -10,6 +10,7 @@ import { toast } from '../../lib/live'
 import {
   binaryText, brightnessPct, call, cameraSrc, decide, setOptions, type Device, type Entity, HVAC, isOn, lampColor, lightModes, parts, sensorText, STATE, unavailable,
 } from './lib'
+import { LOC } from '../../lib/i18n'
 
 export const KIND_ICON: Record<string, typeof Lightbulb> = {
   light: Lightbulb, switch: Plug, fan: Fan, cover: Blinds, climate: Thermometer, camera: Camera, sensor: Activity,
@@ -43,7 +44,7 @@ export function summary(d: Device): string {
     case 'cover': return main.attributes.current_position != null && main.state === 'open' ? `${main.attributes.current_position} % offen` : STATE[main.state] ?? main.state
     case 'climate': {
       const cur = main.attributes.current_temperature, target = main.attributes.temperature
-      return [cur != null ? `${cur.toLocaleString('de-DE')} °C` : '', main.state === 'off' ? 'Aus' : target != null ? `→ ${target.toLocaleString('de-DE')} °C` : HVAC[main.state] ?? main.state].filter(Boolean).join(' ')
+      return [cur != null ? `${cur.toLocaleString(LOC)} °C` : '', main.state === 'off' ? 'Aus' : target != null ? `→ ${target.toLocaleString(LOC)} °C` : HVAC[main.state] ?? main.state].filter(Boolean).join(' ')
     }
     case 'sensor': {
       const t = d.entities.find((e) => e.attributes.device_class === 'temperature'), h = d.entities.find((e) => e.attributes.device_class === 'humidity')
@@ -211,13 +212,13 @@ function ClimateControls({ e, admin, d }: { e: Entity; admin: boolean; d: Device
       <div className="flex items-center justify-between gap-4 rounded-2xl bg-chip p-4">
         <div>
           <div className="text-xs text-muted">Aktuell</div>
-          <div className="text-2xl font-semibold tabular-nums">{a.current_temperature != null ? `${a.current_temperature.toLocaleString('de-DE')} °C` : '–'}</div>
+          <div className="text-2xl font-semibold tabular-nums">{a.current_temperature != null ? `${a.current_temperature.toLocaleString(LOC)} °C` : '–'}</div>
           {a.hvac_action && <div className="text-xs text-muted">{{ heating: 'heizt', cooling: 'kühlt', idle: 'wartet', off: 'aus' }[a.hvac_action as string] ?? a.hvac_action}</div>}
         </div>
         {target != null && (
           <div className="flex items-center gap-2">
             <button disabled={!admin} onClick={() => set(target - step)} aria-label="Kälter" className="grid size-10 place-items-center rounded-full bg-[var(--glass-strong)] disabled:opacity-40"><Minus className="size-4" /></button>
-            <div className="w-20 text-center"><div className="text-xs text-muted">Ziel</div><div className="text-xl font-semibold tabular-nums">{target.toLocaleString('de-DE')} °C</div></div>
+            <div className="w-20 text-center"><div className="text-xs text-muted">Ziel</div><div className="text-xl font-semibold tabular-nums">{target.toLocaleString(LOC)} °C</div></div>
             <button disabled={!admin} onClick={() => set(target + step)} aria-label="Wärmer" className="grid size-10 place-items-center rounded-full bg-[var(--glass-strong)] disabled:opacity-40"><Plus className="size-4" /></button>
           </div>
         )}

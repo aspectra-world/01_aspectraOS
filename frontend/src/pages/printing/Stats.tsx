@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Empty, Spinner, Tabs } from '../../components/ui'
 import { euro, FAILURE_LABEL, grams, P, Stat, Swatch, useData } from './lib'
+import { LOC } from '../../lib/i18n'
 
 type Stats = {
   prints: number; finished: number; failed: number; stopped: number; successRate: number | null; hours: number; grams: number; costCents: number; pricedPrints: number
@@ -24,8 +25,8 @@ export function StatsView({ onDay }: { onDay: (day: string) => void }) {
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             <Stat label="Drucke" value={s.prints} sub={`${s.finished} fertig · ${s.failed} fehlgeschlagen · ${s.stopped} abgebrochen`} />
             <Stat label="Erfolgsquote" value={s.successRate == null ? '–' : `${Math.round(s.successRate * 100)} %`} sub={`${s.good} gut · ${s.reject} Ausschuss`} />
-            <Stat label="Druckzeit" value={`${s.hours.toLocaleString('de-DE')} h`} sub={s.estimate ? `Slicer-Schätzung: ${s.estimate.median > 1 ? '+' : ''}${Math.round((s.estimate.median - 1) * 100)} %` : undefined} />
-            <Stat label="Kosten" value={euro(s.costCents + s.energyCents)} sub={`${grams(s.grams)} Filament · ${s.energyKwh.toLocaleString('de-DE')} kWh`} />
+            <Stat label="Druckzeit" value={`${s.hours.toLocaleString(LOC)} h`} sub={s.estimate ? `Slicer-Schätzung: ${s.estimate.median > 1 ? '+' : ''}${Math.round((s.estimate.median - 1) * 100)} %` : undefined} />
+            <Stat label="Kosten" value={euro(s.costCents + s.energyCents)} sub={`${grams(s.grams)} Filament · ${s.energyKwh.toLocaleString(LOC)} kWh`} />
           </div>
           <section>
             <h3 className="mb-2 text-sm font-semibold">Verlauf</h3>
@@ -101,7 +102,7 @@ function CalendarView({ onDay }: { onDay: (day: string) => void }) {
           {weeks.map((w, i) => (
             <div key={i} className="flex flex-col gap-[3px]">
               {w.map((d) => (
-                <button key={d.day} disabled={!d.prints} onClick={() => onDay(d.day)} title={`${new Date(d.day).toLocaleDateString('de-DE')}: ${d.prints} Drucke`}
+                <button key={d.day} disabled={!d.prints} onClick={() => onDay(d.day)} title={`${new Date(d.day).toLocaleDateString(LOC)}: ${d.prints} Drucke`}
                   className="size-3 rounded-[3px]" style={{ background: d.prints ? `color-mix(in srgb, #8b7cf6 ${25 + (d.prints / max) * 75}%, transparent)` : 'var(--line)' }} />
               ))}
             </div>

@@ -9,6 +9,7 @@ import { toast } from '../../lib/live'
 import { navigate } from '../../lib/router'
 import { Library } from './Grid'
 import { type Detail, hashURL, type Item, loadDetail, localDate, media, setFavorite } from './lib'
+import { LOC } from '../../lib/i18n'
 
 type Props = {
   items: Item[]
@@ -96,8 +97,8 @@ function ViewerInner({ items, index, onIndex, onMore, onItems, onFavorite }: Pro
         <div className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 bg-gradient-to-b from-black/70 to-transparent p-3 pb-8 sm:p-4 sm:pb-10">
           <IconBtn label="Schließen (Esc)" onClick={close}><X className="size-5" /></IconBtn>
           <div className="min-w-0 flex-1 px-1">
-            <div className="truncate text-sm font-semibold">{date.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
-            <div className="truncate text-xs text-white/60">{date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}{a.city && ` · ${a.city}`}</div>
+            <div className="truncate text-sm font-semibold">{date.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+            <div className="truncate text-xs text-white/60">{date.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })}{a.city && ` · ${a.city}`}</div>
           </div>
           {a.liveVideoId && !a.video && (
             <button onMouseEnter={() => setLive(true)} onMouseLeave={() => setLive(false)} onClick={() => setLive((v) => !v)}
@@ -226,8 +227,8 @@ function InfoPanel({ item, detail, onClose, onPerson }: { item: Item; detail: De
       </div>
       {e?.description && <p className="text-white/85">{e.description}</p>}
       <div>
-        <div className="font-medium">{date.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
-        <div className="text-white/55">{date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr</div>
+        <div className="font-medium">{date.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+        <div className="text-white/55">{date.toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' })} Uhr</div>
       </div>
       <Section icon={<FileImage className="size-4" />} title={detail?.originalFileName ?? '…'}>
         {[mp ? `${mp.toFixed(1)} MP` : '', w && h ? `${w} × ${h}` : '', e?.fileSizeInByte ? bytes(e.fileSizeInByte) : '', detail?.originalMimeType?.split('/')[1]?.toUpperCase() ?? '']
