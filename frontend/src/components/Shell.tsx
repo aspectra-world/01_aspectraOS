@@ -26,6 +26,7 @@ const WallPage = lazy(() => import('../pages/wall'))
 const DoorbellPopup = lazy(() => import('../pages/wall/HouseWidgets').then((m) => ({ default: m.DoorbellPopup })))
 const HomeGrid = lazy(() => import('../pages/wall/HomeGrid'))
 const SettingsPage = lazy(() => import('../pages/Settings'))
+const VMsPage = lazy(() => import('../pages/vms'))
 const HelpPanel = lazy(() => import('./Help'))
 
 export type ShellCtx = { user: User; onUserChange: (u: User) => void }
@@ -41,6 +42,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
   switch (section) {
     case '/store': page = <AppStore {...ctx} />; title = 'App Store'; break
     case '/docker': page = user.role === 'admin' ? <DockerPage /> : null; title = 'Docker'; break
+    case '/vms': page = user.role === 'admin' ? <VMsPage /> : null; title = 'Virtuelle Maschinen'; break
     case '/updates': page = user.role === 'admin' ? <UpdatesPage /> : null; title = 'Updates'; break
     case '/photos': page = <PhotosPage {...ctx} />; title = 'aspectra Photos'; break
     case '/files': page = <FilesPage {...ctx} />; title = 'Dateien'; break

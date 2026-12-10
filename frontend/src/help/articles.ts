@@ -38,14 +38,14 @@ Everything runs on your own server – no account with any provider.`,
 2. In aspectra Home → Verbindung: Adresse (z. B. http://homeassistant.local:8123) und Token eintragen.
 3. Unter **Gefunden** die Geräte übernehmen, die du sehen willst.
 
-Kein Home Assistant? Unter Docker → VMs legst du Home Assistant OS mit einem Klick an.`,
+Kein Home Assistant? In der App **VMs** legst du Home Assistant OS mit einem Klick an.`,
     en: `aspectra Home shows the devices from Home Assistant – sorted by room, ready to switch and dim.
 
 1. In Home Assistant: Profile → Security → create a **long-lived access token**.
 2. In aspectra Home → Connection: enter the address (e.g. http://homeassistant.local:8123) and the token.
 3. Under **Found**, add the devices you want to see.
 
-No Home Assistant yet? Docker → VMs sets up Home Assistant OS in one click.`,
+No Home Assistant yet? The **VMs** app sets up Home Assistant OS in one click.`,
   },
   {
     id: 'floorplan', group: G.home, title: { de: '3D-Grundriss', en: '3D floor plan' }, keywords: 'grundriss 3d möbel räume wohnung plan einrichten etage stockwerk', path: '/smarthome/plan',
@@ -159,8 +159,8 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 - When the doorbell rings, the camera picture appears with a chime on every tablet.`,
   },
   {
-    id: 'vms', group: G.server, title: { de: 'Virtuelle Maschinen', en: 'Virtual machines' }, keywords: 'vm virtuelle maschine qemu kvm home assistant os haos windows linux iso konsole snapshot sicherung backup', path: '/docker', admin: true,
-    de: `Unter Docker → **VMs** laufen ganze Betriebssysteme auf deinem Server – zum Beispiel Home Assistant OS, ein Windows oder ein zweites Linux.
+    id: 'vms', group: G.server, title: { de: 'Virtuelle Maschinen', en: 'Virtual machines' }, keywords: 'vm virtuelle maschine qemu kvm home assistant os haos windows linux iso konsole snapshot sicherung backup', path: '/vms', admin: true,
+    de: `In der App **VMs** (im Dock, für Administratoren) laufen ganze Betriebssysteme auf deinem Server – zum Beispiel Home Assistant OS, ein Windows oder ein zweites Linux.
 
 1. Beim ersten Mal **QEMU installieren** (etwa 150 MB).
 2. **Neue VM** → **Home Assistant OS** wählen: aspectraOS lädt die neueste Version und startet sie. Für andere Systeme zuerst unter ISO-Dateien eine ISO hochladen oder per Link laden.
@@ -172,7 +172,7 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 - VMs mit „Mit dem Server starten“ laufen nach einem Neustart wieder.
 - **Snapshots** (Uhr-Symbol an der VM): halten den Stand der Festplatte fest, etwa vor einem Update im Gast-System. Zurückkehren dauert Sekunden. Geht bei ausgeschalteter VM. Eine Festplatte mit Snapshots lässt sich nicht vergrößern.
 - **Sicherung:** Einstellungen → Sicherungen sichert auch die VMs auf eine andere Platte, ein NAS oder in die Cloud – während sie weiterlaufen. Mit dem QEMU-Gast-Agent in der VM (bei Home Assistant OS schon dabei) ist der Stand so sauber wie nach dem Herunterfahren.`,
-    en: `Under Docker → **VMs**, complete operating systems run on your server – for example Home Assistant OS, Windows or a second Linux.
+    en: `In the **VMs** app (in the dock, for administrators), complete operating systems run on your server – for example Home Assistant OS, Windows or a second Linux.
 
 1. The first time, **install QEMU** (about 150 MB).
 2. **New VM** → choose **Home Assistant OS**: aspectraOS downloads the latest version and starts it. For other systems, first upload an ISO under ISO files or load it from a link.

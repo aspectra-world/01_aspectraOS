@@ -1,7 +1,7 @@
 // The task bar: apps as raised (3D), glass or flat buttons, at the bottom or a
 // side, optionally hiding itself. Which apps it shows is up to each user.
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, FolderOpen, Home, HousePlug, Image, LayoutGrid, Printer, RefreshCw, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
+import { Boxes, FolderOpen, Home, HousePlug, Image, LayoutGrid, Monitor, Printer, RefreshCw, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '../lib/api'
 import { usePrefs, type Prefs } from '../lib/prefs'
@@ -20,6 +20,7 @@ export const DOCK_APPS: DockApp[] = [
   { path: '/printing', label: 'Printing', icon: Printer, admin: false, tint: ['#ff9d4d', '#e0571f'] },
   { path: '/smarthome', label: 'aspectra Home', icon: HousePlug, admin: false, tint: ['#3fd6b4', '#13897d'] },
   { path: '/docker', label: 'Docker', icon: Boxes, admin: true, tint: ['#4fc3ff', '#1576d6'] },
+  { path: '/vms', label: 'VMs', icon: Monitor, admin: true, tint: ['#b5a9eb', '#6a5bc4'] },
   { path: '/updates', label: 'Updates', icon: RefreshCw, admin: true, tint: ['#6ee08a', '#1f9d55'] },
   { path: '/settings', label: 'Einstellungen', icon: SettingsIcon, admin: false, tint: ['#a3abbb', '#5d6577'], fixed: true },
 ]

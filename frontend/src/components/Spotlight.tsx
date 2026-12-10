@@ -1,7 +1,7 @@
 // Quick search (Ctrl/⌘+K or "/"): apps, settings, smart home devices,
 // containers and a few actions – jump there or act with Enter.
 import { AnimatePresence, motion } from 'framer-motion'
-import { Box, CircleHelp, CornerDownLeft, HousePlug, LayoutGrid, Moon, Pencil, Power, Search, Settings, Tablet } from 'lucide-react'
+import { Box, CircleHelp, CornerDownLeft, HousePlug, LayoutGrid, Monitor, Moon, Pencil, Power, Search, Settings, Tablet } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { apiSrc, appURL, get, type App, type User } from '../lib/api'
 import { setEditMode } from '../lib/edit'
@@ -79,7 +79,7 @@ export function Spotlight({ user }: { user: User }) {
     { id: 'x-plan', group: 'Aktionen', label: '3D-Grundriss', keywords: 'grundriss möbel 3d plan floor', icon: <HousePlug className="size-4" />, run: go('/smarthome/plan') },
     { id: 'x-parcel', group: 'Aktionen', label: 'Paket hinzufügen', keywords: 'paket sendung tracking dhl hermes', icon: <HousePlug className="size-4" />, run: go('/smarthome/parcels') },
     { id: 'x-timer', group: 'Aktionen', label: 'Timer & Wecker', keywords: 'timer wecker alarm eieruhr', icon: <HousePlug className="size-4" />, run: go('/smarthome/timer') },
-    ...(admin ? [{ id: 'x-vms', group: 'Aktionen', label: 'Virtuelle Maschinen', keywords: 'vm qemu kvm home assistant os windows linux', icon: <Box className="size-4" />, run: go('/docker') }] : []),
+    ...(admin ? [{ id: 'x-vms', group: 'Aktionen', label: 'Virtuelle Maschinen', keywords: 'vm qemu kvm home assistant os windows linux snapshot', icon: <Monitor className="size-4" />, run: go('/vms') }] : []),
     ...help.filter((a) => admin || !a.admin).map((a) => ({ id: 'h-' + a.id, group: 'Hilfe', label: a.title[LANG], keywords: a.keywords + ' hilfe help ' + a.title.de + ' ' + a.title.en, icon: <CircleHelp className="size-4" />, run: () => { set(false); openHelp(a.id) } })),
   ], [apps, devices, containers, admin, access]) // eslint-disable-line
 

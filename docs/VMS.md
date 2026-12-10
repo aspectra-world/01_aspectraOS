@@ -1,6 +1,6 @@
 # Virtuelle Maschinen
 
-*Docker → VMs* (Administratoren). aspectraOS startet ganze Betriebssysteme mit QEMU/KVM.
+App *VMs* im Dock (Administratoren). aspectraOS startet ganze Betriebssysteme mit QEMU/KVM.
 
 ## Einrichten
 

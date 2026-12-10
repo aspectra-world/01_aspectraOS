@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.1 – 2026-12-10
+
+### Deutsch
+- **VMs als eigene App:** Virtuelle Maschinen haben jetzt ein eigenes Symbol im Dock (für Administratoren), wie Docker und Printing – statt eines Reiters in Docker. Wer es nicht braucht, blendet es unter *Einstellungen → Personalisierung* aus.
+- Die VM-Karten passen auf dem Handy jetzt in die Breite.
+
+### English
+- **VMs as an app of their own:** virtual machines now have their own icon in the dock (for administrators), like Docker and Printing – instead of a tab in Docker. If you don't need it, hide it under *Settings → Personalisation*.
+- The VM cards now fit the width of a phone.
+
 ## 0.12.0 – 2026-12-10
 
 ### Deutsch

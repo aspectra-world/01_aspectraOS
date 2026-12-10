@@ -1,4 +1,4 @@
-// Docker → VMs: virtual machines with QEMU/KVM – Home Assistant OS in one tap,
+// The VMs app: virtual machines with QEMU/KVM – Home Assistant OS in one tap,
 // any other system from an ISO, console right in the browser (noVNC).
 import { Cpu, Disc3, Download, HardDrive, History, Monitor, Network, Play, Plus, Power, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
@@ -60,9 +60,9 @@ export default function VMsPage() {
       {info.vms.length === 0 ? (
         <Empty icon={<Monitor className="size-6" />} title="Noch keine virtuelle Maschine">Am schnellsten: Home Assistant OS – aspectraOS lädt die aktuelle Version und startet sie. Oder ein beliebiges System von einer ISO-Datei.</Empty>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {info.vms.map((v) => (
-            <div key={v.id} className="flex flex-col gap-3 rounded-3xl border border-line p-4 transition [background:var(--panel)] hover:border-[var(--color-accent)]/50">
+            <div key={v.id} className="flex min-w-0 flex-col gap-3 rounded-3xl border border-line p-4 transition [background:var(--panel)] hover:border-[var(--color-accent)]/50">
               <div className="flex items-start gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-chip text-[var(--color-accent)]"><Monitor className="size-5" /></span>
                 <div className="min-w-0 flex-1">
