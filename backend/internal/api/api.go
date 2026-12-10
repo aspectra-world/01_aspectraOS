@@ -393,6 +393,7 @@ func (s *Server) Handler() http.Handler {
 		adm("POST /api/vms", s.vmCreate)
 		adm("PUT /api/vms/{id}", s.vmUpdate)
 		adm("POST /api/vms/{id}/{action}", s.vmPower)
+		adm("POST /api/vms/{id}/snapshots", s.vmSnapshot)
 		adm("DELETE /api/vms/{id}", s.vmDelete)
 		adm("POST /api/vms/isos", s.vmISOFromURL)
 		adm("PUT /api/vms/isos/{name}", s.vmISOUpload)

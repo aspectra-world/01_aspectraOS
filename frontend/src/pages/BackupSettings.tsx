@@ -1,5 +1,5 @@
 // Settings → Sicherungen: scheduled restic backups (USB/NAS, S3, REST server, WebDAV/Nextcloud),
-// restore test, snapshots and single-app restore.
+// restore test, snapshots and restoring single apps or virtual machines.
 import { Check, Copy, Download, FlaskConical, HardDrive, History, Play, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { get, post, put, type Job } from '../lib/api'
@@ -12,10 +12,11 @@ import { LOC } from '../lib/i18n'
 type Target = { type: '' | 'local' | 's3' | 'rest' | 'webdav'; path: string; url: string; bucket: string; user: string; secret: string; vendor: string }
 type Config = {
   target: Target; schedule: { enabled: boolean; at: string; days: number[] }; keep: { daily: number; weekly: number; monthly: number }
-  apps: string[]; stopApps: boolean; autoCheck: boolean; keySaved: boolean
+  apps: string[]; vms: string[] | null; skipVms: boolean; stopApps: boolean; autoCheck: boolean; keySaved: boolean
 }
 type State = { lastRun: number; lastOk: number; lastError: string; warning: string; lastAdded: number; lastTotal: number; lastCheck: number; checkOk: boolean; checkError: string }
-type Snapshot = { id: string; short_id: string; time: string; apps: string[] | null }
+type Ref = { id: string; name: string }
+type Snapshot = { id: string; short_id: string; time: string; apps: string[] | null; vms: Ref[] | null }
 
 const TARGETS = [
   { id: 'local', label: 'USB-Platte / NAS', hint: 'Eingehängter Ordner' },
@@ -30,6 +31,7 @@ export function ResticBackups() {
   const [c, setC] = useState<Config | null>(null)
   const [saved, setSaved] = useState('')
   const [apps, setApps] = useState<string[]>([])
+  const [vms, setVms] = useState<Ref[]>([])
   const [snaps, setSnaps] = useState<Snapshot[] | null>(null)
   const [snapErr, setSnapErr] = useState('')
   const [key, setKey] = useState('')
@@ -40,7 +42,10 @@ export function ResticBackups() {
   const load = () => get<{ config: Config; state: State; installed: boolean; managed: boolean }>('/backup').then((x) => {
     setD(x); setC((cur) => cur && JSON.stringify(cur) !== saved ? cur : x.config); setSaved(JSON.stringify(x.config))
   }).catch((e) => setErr(e.message))
-  useEffect(() => { load(); get<{ apps: { id: string; installed: boolean }[] }>('/apps').then((x) => setApps(x.apps.filter((a) => a.installed).map((a) => a.id))).catch(() => {}) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    load(); get<{ apps: { id: string; installed: boolean }[] }>('/apps').then((x) => setApps(x.apps.filter((a) => a.installed).map((a) => a.id))).catch(() => {})
+    get<{ vms: Ref[] }>('/vms').then((x) => setVms(x.vms.map((v) => ({ id: v.id, name: v.name })))).catch(() => {})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (d) load() }, [jobVersion]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!d || !c) return err ? <ErrorNote>{err}</ErrorNote> : <Spinner />
   const t = c.target
@@ -96,8 +101,8 @@ export function ResticBackups() {
           {snaps.map((s) => (
             <div key={s.id} className="flex items-center gap-3 border-b border-line px-4 py-3 text-sm last:border-0">
               <span className="font-mono text-xs text-muted">{s.short_id}</span>
-              <div className="min-w-0 flex-1"><div>{new Date(s.time).toLocaleString(LOC)}</div><div className="truncate text-xs text-muted">{s.apps?.join(', ') || 'nur aspectraOS'}</div></div>
-              <Button size="sm" variant="ghost" disabled={!s.apps?.length} onClick={() => setRestore(s)}><RotateCcw className="size-4" />Wiederherstellen</Button>
+              <div className="min-w-0 flex-1"><div>{new Date(s.time).toLocaleString(LOC)}</div><div className="truncate text-xs text-muted">{[...(s.apps ?? []), ...(s.vms ?? []).map((v) => 'VM ' + v.name)].join(', ') || 'nur aspectraOS'}</div></div>
+              <Button size="sm" variant="ghost" disabled={!s.apps?.length && !s.vms?.length} onClick={() => setRestore(s)}><RotateCcw className="size-4" />Wiederherstellen</Button>
             </div>
           ))}
         </div>
@@ -143,6 +148,16 @@ export function ResticBackups() {
             <button key={a} onClick={() => setC({ ...c, apps: on ? c.apps.filter((x) => x !== a) : [...c.apps, a] })} className={cx('rounded-full border px-3 py-1.5 text-sm', on ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10' : 'border-line')}>{a}</button>
           ) })}
         </div>
+        {(vms.length > 0 || !!c.vms?.length) && <>
+          <p className="text-sm text-muted">Virtuelle Maschinen (Festplatte, Einstellungen und UEFI-Variablen). Sie laufen während der Sicherung weiter; mit dem QEMU-Gast-Agent in der VM ist der Stand so sauber wie nach dem Herunterfahren.</p>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setC({ ...c, vms: [], skipVms: false })} className={cx('rounded-full border px-3 py-1.5 text-sm', !c.skipVms && !c.vms?.length ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10' : 'border-line')}>Alle VMs</button>
+            {vms.map((v) => { const on = !c.skipVms && !!c.vms?.includes(v.id); return (
+              <button key={v.id} onClick={() => { const cur = c.vms ?? []; setC({ ...c, skipVms: false, vms: on ? cur.filter((x) => x !== v.id) : [...cur, v.id] }) }} className={cx('rounded-full border px-3 py-1.5 text-sm', on ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10' : 'border-line')}>{v.name}</button>
+            ) })}
+            <button onClick={() => setC({ ...c, vms: [], skipVms: true })} className={cx('rounded-full border px-3 py-1.5 text-sm', c.skipVms ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10' : 'border-line')}>Keine VMs</button>
+          </div>
+        </>}
         <div className="divide-y divide-[var(--line)] rounded-2xl bg-chip px-4 text-sm">
           <div className="flex items-center justify-between gap-3 py-3"><div><div>Apps während der Sicherung anhalten</div><div className="text-xs text-muted">Sorgt für saubere Datenbanken, die Apps sind dafür kurz nicht erreichbar.</div></div><Toggle label="Apps anhalten" checked={c.stopApps} onChange={(v) => setC({ ...c, stopApps: v })} /></div>
           <div className="flex items-center justify-between gap-3 py-3"><div><div>Wöchentlicher Wiederherstellungstest</div><div className="text-xs text-muted">Sonntags nach der Sicherung: Stichprobe prüfen und Datenbank probeweise zurückholen.</div></div><Toggle label="Test" checked={c.autoCheck} onChange={(v) => setC({ ...c, autoCheck: v })} /></div>
@@ -179,15 +194,22 @@ export function ResticBackups() {
       <ErrorNote>{err}</ErrorNote>
       <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!dirty} onClick={save}><Check className="size-4" />Speichern</Button></div>
 
-      <Modal open={!!restore} onClose={() => setRestore(null)} title="App wiederherstellen">
+      <Modal open={!!restore} onClose={() => setRestore(null)} title="Wiederherstellen">
         {restore && <div className="space-y-4 text-sm">
-          <p className="text-muted">Stand vom {new Date(restore.time).toLocaleString(LOC)}. Die App wird angehalten, ihre Daten werden ersetzt. Die bisherigen Daten bleiben daneben als Kopie liegen.</p>
+          <p className="text-muted">Stand vom {new Date(restore.time).toLocaleString(LOC)}. Eine App wird angehalten, ihre Daten werden ersetzt; die bisherigen bleiben daneben als Kopie liegen. Eine VM muss ausgeschaltet sein und wird komplett ersetzt – eine gelöschte VM kommt zurück.</p>
           <div className="flex flex-wrap gap-2">
             {restore.apps?.map((a) => <Button key={a} onClick={async () => {
               if (!(await ask({ title: `${a} wiederherstellen?`, body: `Die aktuellen Daten von ${a} werden durch den Stand vom ${new Date(restore.time).toLocaleString(LOC)} ersetzt.`, action: 'Wiederherstellen' }))) return
               setRestore(null)
               try { trackJob(await post<Job>('/backup/restore', { snapshot: restore.id, app: a })) } catch (e) { toast('error', a, (e as Error).message) }
             }}><Badge tone="accent">{a}</Badge></Button>)}
+            {restore.vms?.map((v) => <Button key={v.id} onClick={async () => {
+              const exists = vms.some((x) => x.id === v.id)
+              if (!(await ask({ title: `VM „${v.name}“ wiederherstellen?`, danger: exists, action: 'Wiederherstellen',
+                body: exists ? `Festplatte und Einstellungen der VM werden durch den Stand vom ${new Date(restore.time).toLocaleString(LOC)} ersetzt. Was seitdem in der VM passiert ist, geht verloren.` : `Die VM kommt mit dem Stand vom ${new Date(restore.time).toLocaleString(LOC)} zurück.` }))) return
+              setRestore(null)
+              try { trackJob(await post<Job>('/backup/restore', { snapshot: restore.id, vm: v.id })) } catch (e) { toast('error', v.name, (e as Error).message) }
+            }}><Badge tone="accent">VM {v.name}</Badge></Button>)}
           </div>
         </div>}
       </Modal>

@@ -57,6 +57,8 @@ type Status struct {
 	State    string `json:"state"`    // running | stopped | creating | failed
 	IP       string `json:"ip"`       // from the guest agent, if the guest has one
 	DiskUsed int64  `json:"diskUsed"` // bytes on the host
+	Snaps    []Snap `json:"snapshots"`
+	Backup   bool   `json:"backup"` // a backup is reading it right now
 }
 
 type Info struct {
@@ -89,6 +91,7 @@ type Service struct {
 	Exec     func(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error)
 	HostMem  func() (mb, cpus int)
 	creating sync.Map // id → true while the disk is created
+	held     sync.Map // id → true while a backup reads the VM
 	mu       sync.Mutex
 }
 
@@ -199,6 +202,10 @@ func (s *Service) Info(ctx context.Context) Info {
 		if st.State == "running" {
 			st.IP = s.guestIP(v.ID)
 		}
+		if st.State != "creating" {
+			st.Snaps, _ = s.Snapshots(ctx, v.ID)
+		}
+		_, st.Backup = s.held.Load(v.ID)
 		in.VMs = append(in.VMs, st)
 	}
 	return in
@@ -527,6 +534,12 @@ func (s *Service) Start(ctx context.Context, id string) error {
 	if s.state(ctx, id) == "running" {
 		return nil
 	}
+	if err := s.busy(id); err != nil {
+		return err
+	}
+	if err := s.mergeOverlay(ctx, id); err != nil { // after an interrupted backup
+		return err
+	}
 	if v.Net == "bridge" && (s.Bridge == nil || !s.Bridge()) {
 		return errors.New("Die Netzwerkbrücke ist aus – unter Einstellungen → VMs einschalten oder die VM auf NAT stellen")
 	}
@@ -571,6 +584,9 @@ func (s *Service) Update(ctx context.Context, id string, in VM) (VM, error) {
 	if err != nil {
 		return VM{}, err
 	}
+	if err := s.busy(id); err != nil {
+		return VM{}, err
+	}
 	running := s.state(ctx, id) == "running"
 	n := v
 	n.Name, n.Autostart = in.Name, in.Autostart
@@ -584,6 +600,9 @@ func (s *Service) Update(ctx context.Context, id string, in VM) (VM, error) {
 		return VM{}, err
 	}
 	if n.DiskGB > v.DiskGB && s.Exec != nil {
+		if snaps, _ := s.Snapshots(ctx, id); len(snaps) > 0 {
+			return VM{}, errors.New("Eine Festplatte mit Snapshots lässt sich nicht vergrößern – erst die Snapshots löschen")
+		}
 		if out, err := s.Exec(ctx, 5*time.Minute, "qemu-img", "resize", filepath.Join(s.vmDir(id), "disk.qcow2"), fmt.Sprintf("%dG", n.DiskGB)); err != nil {
 			return VM{}, fmt.Errorf("Festplatte nicht vergrößert: %s", strings.TrimSpace(out))
 		}
@@ -603,6 +622,9 @@ func (s *Service) Delete(ctx context.Context, id, confirm string) error {
 	}
 	if confirm != v.Name {
 		return errors.New("Zur Bestätigung den Namen der VM eintippen")
+	}
+	if err := s.busy(id); err != nil {
+		return err
 	}
 	if s.Exec != nil {
 		s.Exec(ctx, 40*time.Second, "systemctl", "stop", unit(id))
@@ -693,7 +715,10 @@ func (s *Service) VNC(id string) (net.Conn, error) {
 }
 
 // qmp sends one command over the QEMU monitor socket.
-func qmp(path, command string) (json.RawMessage, error) {
+func qmp(path, command string) (json.RawMessage, error) { return qmpArgs(path, command, nil) }
+
+// qmpArgs sends one command with arguments over the QEMU monitor socket.
+func qmpArgs(path, command string, args any) (json.RawMessage, error) {
 	c, err := net.DialTimeout("unix", path, 3*time.Second)
 	if err != nil {
 		return nil, errors.New("Die VM läuft nicht")
@@ -729,7 +754,11 @@ func qmp(path, command string) (json.RawMessage, error) {
 	if _, err := read(); err != nil {
 		return nil, err
 	}
-	fmt.Fprintf(c, `{"execute":%q}`+"\n", command)
+	req, _ := json.Marshal(map[string]any{"execute": command, "arguments": args})
+	if args == nil {
+		req, _ = json.Marshal(map[string]any{"execute": command})
+	}
+	c.Write(append(req, '\n'))
 	return read()
 }
 

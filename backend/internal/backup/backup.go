@@ -32,6 +32,7 @@ import (
 	"aspectra.local/aspectrad/internal/events"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/store"
+	"aspectra.local/aspectrad/internal/vm"
 )
 
 const (
@@ -68,6 +69,8 @@ type Config struct {
 	Schedule  Schedule `json:"schedule"`
 	Keep      Keep     `json:"keep"`
 	Apps      []string `json:"apps"`      // empty = all installed apps
+	VMs       []string `json:"vms"`       // empty = all virtual machines
+	SkipVMs   bool     `json:"skipVms"`   // back up no virtual machines
 	StopApps  bool     `json:"stopApps"`  // stop apps while their data is read (consistent databases)
 	AutoCheck bool     `json:"autoCheck"` // restore test after the Sunday backup
 	KeySaved  bool     `json:"keySaved"`  // the admin confirmed the key is stored elsewhere
@@ -92,6 +95,7 @@ type Snapshot struct {
 	Paths []string  `json:"paths"`
 	Tags  []string  `json:"tags"`
 	Apps  []string  `json:"apps"`
+	VMs   []vm.Ref  `json:"vms"`
 }
 
 // Runner runs restic with the given extra environment; every output line goes to line.
@@ -110,6 +114,15 @@ type Deps struct {
 	Compose func(ctx context.Context, id string, args ...string) error // stop/start an app
 	Run     Runner                                                     // nil = real restic
 	Obscure func(string) (string, error)                               // rclone password obscuring; nil = rclone obscure
+	VMs     VMSource                                                   // nil = no virtual machines
+}
+
+// VMSource gives the backup access to the virtual machines (vm.Service).
+type VMSource interface {
+	Refs() []vm.Ref
+	VMDir(id string) string
+	Hold(ctx context.Context, id string, logf func(string, ...any)) (func(context.Context) error, error)
+	RestoreFrom(ctx context.Context, id, dir string) error
 }
 
 type Service struct {
@@ -179,6 +192,7 @@ func (s *Service) setState(f func(*State)) {
 var (
 	hhmm   = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 	appID  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	vmID   = regexp.MustCompile(`^[0-9a-f]{8}$`)
 	bucket = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,62}$`)
 )
 
@@ -248,6 +262,11 @@ func (s *Service) Save(in Config) (Config, error) {
 	for _, a := range in.Apps {
 		if !appID.MatchString(a) {
 			return Config{}, errors.New("Ungültige App")
+		}
+	}
+	for _, v := range in.VMs {
+		if !vmID.MatchString(v) {
+			return Config{}, errors.New("Ungültige VM")
 		}
 	}
 	b, _ := json.Marshal(in)
@@ -331,6 +350,17 @@ func (s *Service) apps(c Config) []string {
 	return out
 }
 
+func (s *Service) vms(c Config) []vm.Ref {
+	if s.d.VMs == nil || c.SkipVMs {
+		return nil
+	}
+	all := s.d.VMs.Refs()
+	if len(c.VMs) == 0 {
+		return all
+	}
+	return slices.DeleteFunc(all, func(r vm.Ref) bool { return !slices.Contains(c.VMs, r.ID) })
+}
+
 // ensureRepo initialises the repository on first use.
 func (s *Service) ensureRepo(ctx context.Context, c Config, j *jobs.Job) error {
 	if _, err := s.restic(ctx, c, nil, "cat", "config"); err == nil {
@@ -390,6 +420,7 @@ func (s *Service) backup(ctx context.Context, c Config, j *jobs.Job) error {
 		return fmt.Errorf("Datenbank-Kopie: %w", err)
 	}
 	paths := []string{s.staging()}
+	var unreadableVMs []string
 	apps := s.apps(c)
 	for _, a := range apps {
 		paths = append(paths, s.d.AppDir(a))
@@ -410,10 +441,45 @@ func (s *Service) backup(ctx context.Context, c Config, j *jobs.Job) error {
 			}
 		}()
 	}
-	j.Step(fmt.Sprintf("Sichern (%d Apps)", len(apps)), 20)
-	args := []string{"backup", "--json", "--host", "aspectraos", "--tag", "aspectra"}
+	vms := s.vms(c)
+	if len(vms) > 0 {
+		j.Step("Virtuelle Maschinen vorbereiten", 18)
+	}
+	var held []vm.Ref
+	var releases []func()
+	releaseVMs := func() { // as soon as restic has read them, or when the backup fails
+		for _, r := range releases {
+			r()
+		}
+		releases = nil
+	}
+	defer releaseVMs()
+	for _, v := range vms {
+		release, err := s.d.VMs.Hold(ctx, v.ID, j.Logf)
+		if err != nil {
+			j.Logf("  VM %s wird nicht gesichert: %v", v.Name, err)
+			unreadableVMs = append(unreadableVMs, v.Name)
+			continue
+		}
+		held = append(held, v)
+		paths = append(paths, s.d.VMs.VMDir(v.ID))
+		releases = append(releases, func() {
+			if err := release(context.Background()); err != nil {
+				j.Logf("  VM %s: %v", v.Name, err)
+			}
+		})
+	}
+	what := fmt.Sprintf("%d Apps", len(apps))
+	if len(held) > 0 {
+		what += fmt.Sprintf(", %d VMs", len(held))
+	}
+	j.Step("Sichern ("+what+")", 20)
+	args := []string{"backup", "--json", "--host", "aspectraos", "--tag", "aspectra", "--exclude", "*.sock", "--exclude", "backup-overlay.qcow2"}
 	for _, a := range apps {
 		args = append(args, "--tag", "app:"+a)
+	}
+	for _, v := range held {
+		args = append(args, "--tag", "vm:"+v.ID+":"+url.QueryEscape(v.Name))
 	}
 	var added, total int64
 	unreadable := 0
@@ -448,11 +514,19 @@ func (s *Service) backup(ctx context.Context, c Config, j *jobs.Job) error {
 			j.Logf("  Snapshot %s: %s neu, %s insgesamt", short(m.ID), human(m.Added), human(m.Total))
 		}
 	}, append(args, paths...)...)
+	releaseVMs()
 	warning := ""
 	if errors.Is(err, ErrPartial) {
 		warning = fmt.Sprintf("%d Dateien konnten nicht gelesen werden – der Rest ist gesichert", unreadable)
 		j.Logf("  %s", warning)
 		err = nil
+	}
+	if err == nil && len(unreadableVMs) > 0 {
+		w := "Nicht gesichert: VM " + strings.Join(unreadableVMs, ", ")
+		if warning != "" {
+			w = warning + ". " + w
+		}
+		warning = w
 	}
 	if err != nil {
 		return fmt.Errorf("restic backup: %s", lastLine(out, err))
@@ -482,6 +556,11 @@ func (s *Service) Snapshots(ctx context.Context) ([]Snapshot, error) {
 		for _, t := range list[i].Tags {
 			if a, ok := strings.CutPrefix(t, "app:"); ok {
 				list[i].Apps = append(list[i].Apps, a)
+			}
+			if v, ok := strings.CutPrefix(t, "vm:"); ok {
+				id, name, _ := strings.Cut(v, ":")
+				name, _ = url.QueryUnescape(name)
+				list[i].VMs = append(list[i].VMs, vm.Ref{ID: id, Name: name})
 			}
 		}
 	}
@@ -589,6 +668,48 @@ func (s *Service) RestoreApp(snapshot, app, user string) (jobs.Info, error) {
 		j.Logf("  Bisherige Daten liegen in %s", old)
 		j.Step("App starten", 90)
 		if err := s.d.Compose(ctx, app, "up", "-d"); err != nil {
+			return err
+		}
+		j.Step("Wiederhergestellt", 100)
+		return nil
+	})
+}
+
+// RestoreVM restores a virtual machine (settings, disk, UEFI variables) from a
+// snapshot. An existing VM with the same ID must be off and is replaced; a
+// deleted one (or one from another system's backup) comes back.
+func (s *Service) RestoreVM(snapshot, id, user string) (jobs.Info, error) {
+	c := s.Config()
+	if s.d.VMs == nil || !snapID.MatchString(snapshot) || !vmID.MatchString(id) {
+		return jobs.Info{}, errors.New("Ungültiger Snapshot oder VM")
+	}
+	return s.d.Jobs.Start("backup-restore", "vm:"+id, "manual", user, func(j *jobs.Job) error {
+		ctx := context.Background()
+		dir := s.d.VMs.VMDir(id)
+		os.MkdirAll(filepath.Dir(dir), 0o755)
+		tmp, err := os.MkdirTemp(filepath.Dir(dir), ".restore-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		j.Step("VM aus dem Snapshot holen", 10)
+		last := 0
+		if out, err := s.restic(ctx, c, func(l string) {
+			var m struct {
+				Type    string  `json:"message_type"`
+				Percent float64 `json:"percent_done"`
+			}
+			if json.Unmarshal([]byte(l), &m) == nil && m.Type == "status" {
+				if p := 10 + int(m.Percent*75); p >= last+5 {
+					last = p
+					j.Step(fmt.Sprintf("VM aus dem Snapshot holen … %d %%", int(m.Percent*100)), p)
+				}
+			}
+		}, "restore", snapshot, "--json", "--target", tmp, "--include", dir); err != nil {
+			return fmt.Errorf("restic restore: %s", lastLine(out, err))
+		}
+		j.Step("VM einsetzen", 90)
+		if err := s.d.VMs.RestoreFrom(ctx, id, filepath.Join(tmp, dir)); err != nil {
 			return err
 		}
 		j.Step("Wiederhergestellt", 100)

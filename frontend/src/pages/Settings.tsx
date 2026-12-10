@@ -369,7 +369,7 @@ function Backups() {
   const total = data.backups.reduce((a, b) => a + b.size, 0)
   return (
     <div className="space-y-6">
-      <p className="max-w-2xl text-sm text-muted">Verschlüsselte, platzsparende Sicherungen von aspectraOS und den App-Daten auf USB-Platte, NAS, Nextcloud oder S3.</p>
+      <p className="max-w-2xl text-sm text-muted">Verschlüsselte, platzsparende Sicherungen von aspectraOS, den App-Daten und virtuellen Maschinen auf USB-Platte, NAS, Nextcloud oder S3.</p>
       <ResticBackups />
       <h2 className="pt-4 font-display text-lg font-semibold">Sicherungen vor App-Updates</h2>
       <p className="max-w-2xl text-sm text-muted">Vor jedem App-Update sichert aspectraOS zusätzlich Compose-Konfiguration, Umgebung und Image-Digests lokal. Pro App bleiben die letzten 5 erhalten.</p>

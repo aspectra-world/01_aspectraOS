@@ -1,17 +1,19 @@
 // Docker → VMs: virtual machines with QEMU/KVM – Home Assistant OS in one tap,
 // any other system from an ISO, console right in the browser (noVNC).
-import { Cpu, Disc3, Download, HardDrive, Monitor, Network, Play, Plus, Power, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
+import { Cpu, Disc3, Download, HardDrive, History, Monitor, Network, Play, Plus, Power, RotateCcw, Square, Trash2, Upload } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { csrf, del, get, post, put, type Job } from '../../lib/api'
-import { bytes } from '../../lib/format'
+import { bytes, dateTime } from '../../lib/format'
 import { toast, trackJob } from '../../lib/live'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Input, Modal, Section, Spinner, StatusDot, Toggle } from '../../components/ui'
 import { ask } from '../../components/Ask'
 import { HelpButton } from '../../components/Help'
+import { LANG, LOC } from '../../lib/i18n'
 
 export type Port = { host: number; guest: number; proto: 'tcp' | 'udp' }
 export type VM = { id: string; name: string; os: 'haos' | 'linux' | 'windows' | 'other'; cpus: number; memoryMB: number; diskGB: number; firmware: 'uefi' | 'bios'; net: 'bridge' | 'nat' | 'none'; ports: Port[]; iso: string; autostart: boolean; mac: string; created: number }
-export type VMStatus = VM & { state: 'running' | 'stopped' | 'creating' | 'failed'; ip: string; diskUsed: number }
+export type Snap = { name: string; created: number }
+export type VMStatus = VM & { state: 'running' | 'stopped' | 'creating' | 'failed'; ip: string; diskUsed: number; snapshots: Snap[] | null; backup: boolean }
 type Info = { available: boolean; kvm: boolean; bridge: boolean; managed: boolean; isos: { name: string; size: number }[]; vms: VMStatus[]; memoryMB: number; cpus: number }
 
 const Console = lazy(() => import('./Console'))
@@ -28,6 +30,7 @@ export default function VMsPage() {
   const [edit, setEdit] = useState<VMStatus | null>(null)
   const [consoleOf, setConsoleOf] = useState<VMStatus | null>(null)
   const [removing, setRemoving] = useState<VMStatus | null>(null)
+  const [snapsOf, setSnapsOf] = useState<string | null>(null)
   const load = useCallback(() => get<Info>('/vms').then((x) => { setInfo(x); setErr('') }).catch((e) => setErr(e.message)), [])
   useEffect(() => {
     load()
@@ -73,6 +76,7 @@ export default function VMsPage() {
                 {v.diskUsed > 0 && <span className="flex items-center gap-1"><HardDrive className="size-3.5" />{bytes(v.diskUsed)} belegt</span>}
                 {v.iso && <span className="flex items-center gap-1"><Disc3 className="size-3.5" />{v.iso}</span>}
                 {v.autostart && <span>Startet mit dem Server</span>}
+                {v.backup && <span className="text-[var(--color-accent)]">Wird gerade gesichert</span>}
                 {v.os === 'haos' && v.ip && <a href={`http://${v.ip}:8123`} target="_blank" rel="noreferrer" className="text-[var(--color-accent)]">Home Assistant öffnen</a>}
               </div>
               <div className="mt-auto flex flex-wrap gap-1.5">
@@ -85,6 +89,7 @@ export default function VMsPage() {
                   <Button size="sm" variant="primary" onClick={() => power(v, 'start')}><Play className="size-4" />Starten</Button>
                   <Button size="sm" variant="ghost" onClick={() => setEdit(v)}>Bearbeiten</Button>
                 </>}
+                {v.state !== 'creating' && <Button size="sm" variant="ghost" onClick={() => setSnapsOf(v.id)} aria-label="Snapshots" title="Snapshots"><History className="size-4" />{v.snapshots?.length ? <span className="tabular-nums">{v.snapshots.length}</span> : null}</Button>}
                 {v.state !== 'running' && v.state !== 'creating' && <Button size="sm" variant="ghost" className="ml-auto text-red-500" onClick={() => setRemoving(v)} aria-label="Löschen" title="Löschen"><Trash2 className="size-4" /></Button>}
               </div>
             </div>
@@ -99,6 +104,7 @@ export default function VMsPage() {
       <Confirm open={!!removing} onClose={() => setRemoving(null)} title={`${removing?.name} löschen?`} typeToConfirm={removing?.name}
         body="Die VM und ihre virtuelle Festplatte werden endgültig gelöscht. Das lässt sich nicht rückgängig machen." action="Endgültig löschen"
         onConfirm={async () => { if (!removing) return; await del(`/vms/${removing.id}`, { confirm: removing.name }); toast('success', 'VM gelöscht', removing.name); setRemoving(null); load() }} />
+      <Snapshots vm={info.vms.find((v) => v.id === snapsOf) ?? null} onClose={() => setSnapsOf(null)} onChange={load} />
       {consoleOf && <Suspense fallback={null}><Console vm={consoleOf} onClose={() => setConsoleOf(null)} /></Suspense>}
     </div>
   )
@@ -275,5 +281,48 @@ function BridgeSection({ info, onChange }: { info: Info; onChange: () => void })
         }}>{info.bridge ? 'Ausschalten' : 'Einschalten'}</Button>
       </div>
     </Section>
+  )
+}
+
+function Snapshots({ vm, onClose, onChange }: { vm: VMStatus | null; onClose: () => void; onChange: () => void }) {
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+  useEffect(() => { if (vm) { setErr(''); setName((LANG === 'en' ? 'State ' : 'Stand ') + new Date().toLocaleDateString(LOC, { day: '2-digit', month: '2-digit', year: 'numeric' })) } }, [vm?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const off = vm?.state !== 'running'
+  const act = async (action: 'create' | 'apply' | 'delete', n: string) => {
+    if (!vm) return
+    if (action === 'apply' && !(await ask({ title: `Zu „${n}“ zurückkehren?`, body: `Die Festplatte von ${vm.name} wird auf diesen Stand zurückgesetzt. Was seitdem in der VM passiert ist, geht verloren (andere Snapshots bleiben).`, action: 'Zurückkehren', danger: true }))) return
+    if (action === 'delete' && !(await ask({ title: `Snapshot „${n}“ löschen?`, action: 'Löschen', danger: true }))) return
+    setBusy(action + n); setErr('')
+    try {
+      await post(`/vms/${vm.id}/snapshots`, { action, name: n })
+      toast('success', vm.name, { create: 'Snapshot angelegt', apply: 'Zurückgesetzt auf „' + n + '“', delete: 'Snapshot gelöscht' }[action])
+      onChange()
+    } catch (e) { setErr((e as Error).message) } finally { setBusy('') }
+  }
+  return (
+    <Modal open={!!vm} onClose={onClose} title={vm ? `Snapshots von ${vm.name}` : ''}>
+      {vm && <div className="space-y-4 text-sm">
+        <p className="text-muted">Ein Snapshot hält den Stand der Festplatte fest – etwa vor einem Update im Gast-System. Zurückkehren dauert Sekunden. Snapshots liegen in der VM-Festplatte selbst und ersetzen keine Sicherung auf einer anderen Platte (Einstellungen → Sicherungen).</p>
+        {!off && <ErrorNote>Snapshots gehen bei ausgeschalteter VM. Bitte erst herunterfahren.</ErrorNote>}
+        {vm.snapshots?.length ? (
+          <div className="overflow-hidden rounded-2xl border border-line">
+            {[...vm.snapshots].reverse().map((x) => (
+              <div key={x.name} className="flex items-center gap-2 border-b border-line px-4 py-3 last:border-0">
+                <div className="min-w-0 flex-1"><div className="truncate">{x.name}</div><div className="text-xs text-muted">{dateTime(x.created)}</div></div>
+                <Button size="sm" variant="ghost" disabled={!off || !!busy} loading={busy === 'apply' + x.name} onClick={() => act('apply', x.name)} aria-label="Zurückkehren" title="Zurückkehren"><RotateCcw className="size-4" /><span className="hidden sm:inline">Zurückkehren</span></Button>
+                <Button size="sm" variant="ghost" className="text-red-500" disabled={!off || !!busy} loading={busy === 'delete' + x.name} onClick={() => act('delete', x.name)} aria-label="Löschen" title="Löschen"><Trash2 className="size-4" /></Button>
+              </div>
+            ))}
+          </div>
+        ) : <p className="rounded-2xl bg-chip p-4 text-muted">Noch kein Snapshot.</p>}
+        <div className="flex items-end gap-2">
+          <div className="flex-1"><Input label="Neuer Snapshot" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></div>
+          <Button variant="primary" disabled={!off || !name.trim() || !!busy} loading={busy === 'create' + name} onClick={() => act('create', name.trim())}><Plus className="size-4" />Anlegen</Button>
+        </div>
+        <ErrorNote>{err}</ErrorNote>
+      </div>}
+    </Modal>
   )
 }

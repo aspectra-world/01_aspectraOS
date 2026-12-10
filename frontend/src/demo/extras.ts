@@ -28,8 +28,8 @@ const keys = { dhl: true, track17: true }
 let pushDevs: Any[] = [{ id: 'd1', user: 1, username: 'robin', name: 'iPhone · Safari', service: 'Apple', scope: 'all', created: now() - 86400 * 9, lastOk: now() - 3600 }]
 
 let vms: Any[] = [
-  { id: 'a1b2c3d4', name: 'Home Assistant', os: 'haos', cpus: 2, memoryMB: 4096, diskGB: 32, firmware: 'uefi', net: 'bridge', ports: [], iso: '', autostart: true, mac: '52:54:00:3a:1f:09', created: now() - 86400 * 30, state: 'running', ip: '192.168.1.61', diskUsed: 7.4e9 },
-  { id: 'e5f6a7b8', name: 'Windows 11', os: 'windows', cpus: 4, memoryMB: 8192, diskGB: 80, firmware: 'uefi', net: 'nat', ports: [{ host: 3389, guest: 3389, proto: 'tcp' }], iso: 'Win11_24H2_German_x64.iso', autostart: false, mac: '52:54:00:7c:22:41', created: now() - 86400 * 4, state: 'stopped', ip: '', diskUsed: 21.3e9 },
+  { id: 'a1b2c3d4', name: 'Home Assistant', os: 'haos', cpus: 2, memoryMB: 4096, diskGB: 32, firmware: 'uefi', net: 'bridge', ports: [], iso: '', autostart: true, mac: '52:54:00:3a:1f:09', created: now() - 86400 * 30, state: 'running', ip: '192.168.1.61', diskUsed: 7.4e9, snapshots: [{ name: 'Vor HA 2026.11', created: now() - 86400 * 12 }], backup: false },
+  { id: 'e5f6a7b8', name: 'Windows 11', os: 'windows', cpus: 4, memoryMB: 8192, diskGB: 80, firmware: 'uefi', net: 'nat', ports: [{ host: 3389, guest: 3389, proto: 'tcp' }], iso: 'Win11_24H2_German_x64.iso', autostart: false, mac: '52:54:00:7c:22:41', created: now() - 86400 * 4, state: 'stopped', ip: '', diskUsed: 21.3e9, snapshots: [{ name: 'Frisch installiert', created: now() - 86400 * 4 }, { name: 'Office eingerichtet', created: now() - 86400 * 2 }], backup: false },
 ]
 let isos = [{ name: 'Win11_24H2_German_x64.iso', size: 5.8e9 }, { name: 'debian-13.2.0-amd64-netinst.iso', size: 7.5e8 }]
 let bridge = true
@@ -109,8 +109,16 @@ export function extrasRoute(method: string, p: string, body: Any, emit: (type: s
   // VMs
   if (is('GET', /^\/vms$/)) return { available: true, kvm: true, bridge, managed: true, isos, vms, memoryMB: 32768, cpus: 8 }
   if (is('POST', /^\/vms$/)) {
-    const v = { ...body, id: rid(), mac: '52:54:00:12:34:56', created: now(), state: 'running', ip: '', diskUsed: 2e9 }
+    const v = { ...body, id: rid(), mac: '52:54:00:12:34:56', created: now(), state: 'running', ip: '', diskUsed: 2e9, snapshots: [], backup: false }
     vms = [...vms, v]; emit('vms', {}); return { id: Date.now() % 100000, kind: 'vm-create', title: 'VM anlegen', status: 'done', progress: 100 }
+  }
+  if (is('POST', /^\/vms\/([a-z0-9]+)\/snapshots$/)) {
+    const v = vms.find((x) => x.id === m![1])
+    if (!v) throw new DemoErr('VM nicht gefunden')
+    if (v.state === 'running') throw new DemoErr('Snapshots gehen bei ausgeschalteter VM – bitte erst herunterfahren')
+    if (body.action === 'create') v.snapshots = [...v.snapshots, { name: body.name, created: now() }]
+    if (body.action === 'delete') v.snapshots = v.snapshots.filter((x: Any) => x.name !== body.name)
+    emit('vms', {}); return { ok: true }
   }
   if (is('PUT', /^\/vms\/bridge$/)) { bridge = !!body.on; return { ok: true } }
   if (is('PUT', /^\/vms\/([a-z0-9]+)$/)) { vms = vms.map((v) => (v.id === m![1] ? { ...v, ...body, id: v.id } : v)); return vms.find((v) => v.id === m![1]) }

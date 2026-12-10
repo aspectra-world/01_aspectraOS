@@ -417,7 +417,7 @@ let rules: Any[] = [
   { id: 'r1', name: 'Drucker nach dem Druck aus', enabled: true, trigger: { type: 'event', event: 'print.cooled' }, conditions: [], actions: [{ type: 'home', entity: 'switch.schreibtisch', service: 'turn_off' }, { type: 'notify', title: 'Drucker ausgeschaltet', body: '{body}' }] },
   { id: 'r2', name: 'Wandtablet nachts', enabled: true, trigger: { type: 'time', at: '23:00', days: [] }, conditions: [], actions: [{ type: 'wall', wall: 'dim' }] },
 ]
-let backupCfg: Any = { target: { type: 'webdav', path: 'aspectra-backup', url: 'https://cloud.example.de/remote.php/dav/files/demo', bucket: '', user: 'demo', secret: '••••', vendor: 'nextcloud' }, schedule: { enabled: true, at: '03:00', days: [] }, keep: { daily: 7, weekly: 4, monthly: 6 }, apps: [], stopApps: true, autoCheck: true, keySaved: true }
+let backupCfg: Any = { target: { type: 'webdav', path: 'aspectra-backup', url: 'https://cloud.example.de/remote.php/dav/files/demo', bucket: '', user: 'demo', secret: '••••', vendor: 'nextcloud' }, schedule: { enabled: true, at: '03:00', days: [] }, keep: { daily: 7, weekly: 4, monthly: 6 }, apps: [], vms: [], skipVms: false, stopApps: true, autoCheck: true, keySaved: true }
 const calSources: Any[] = [{ id: 'fam1', name: 'Familie', kind: 'calendar', url: 'https://cloud.example.de/••••', color: '#4e9bd6' }, { id: 'muell', name: 'Abfallkalender', kind: 'waste', url: 'https://abfall.example.de/••••' }]
 let monitors: Any[] = [{ id: 'nc01', name: 'Nextcloud', target: 'https://cloud.example.de', insecure: false }, { id: 'ha01', name: 'Home Assistant', target: 'http://192.168.1.30:8123', insecure: false }, { id: 'rt01', name: 'Router', target: 'tcp://192.168.1.1:80', insecure: false }]
 let lists: Any[] = [
@@ -442,7 +442,7 @@ function boardRoute(method: string, p: string, qs: URLSearchParams, body: Any): 
   if (is('GET', /^\/backup$/)) return { config: backupCfg, state: { lastRun: now() - 9 * 3600, lastOk: now() - 9 * 3600, lastError: '', lastAdded: 184e6, lastTotal: 41e9, lastCheck: now() - 3 * 86400, checkOk: true, checkError: '' }, installed: true, managed: true }
   if (is('PUT', /^\/backup$/)) return (backupCfg = body)
   if (is('POST', /^\/backup\/key$/)) return { key: 'demo-Schluessel-nur-in-der-Vorschau-0123456789' }
-  if (is('GET', /^\/backup\/snapshots$/)) return { snapshots: [0, 1, 2].map((i) => ({ id: `ab${i}cdef0123456789`, short_id: `ab${i}cdef0`, time: dDay(-i, 3), apps: ['immich', 'nextcloud'] })) }
+  if (is('GET', /^\/backup\/snapshots$/)) return { snapshots: [0, 1, 2].map((i) => ({ id: `ab${i}cdef0123456789`, short_id: `ab${i}cdef0`, time: dDay(-i, 3), apps: ['immich', 'nextcloud'], vms: [{ id: 'a1b2c3d4', name: 'Home Assistant' }, ...(i ? [{ id: 'e5f6a7b8', name: 'Windows 11' }] : [])] })) }
   if (is('POST', /^\/backup\/(run|check|restore)$/)) return runJob(p.endsWith('run') ? 'backup' : p.endsWith('check') ? 'backup-check' : 'backup-restore', 'backup', {}, () => {})
   if (is('GET', /^\/calendar\/sources$/)) return { sources: calSources }
   if (is('PUT', /^\/calendar\/sources$/)) return { sources: body }

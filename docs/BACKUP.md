@@ -8,6 +8,9 @@ konsistente Kopie über `VACUUM INTO`) und die Ordner der installierten Apps (`/
 Compose-Datei, `.env`, Daten). Auf Wunsch nur ausgewählte Apps. Mit „Apps anhalten“ (Standard) werden
 die Apps während des Lesens gestoppt, damit Datenbanken darin sauber sind.
 
+Dazu die **virtuellen Maschinen** (alle, ausgewählte oder keine): Einstellungen, Festplatte und
+UEFI-Variablen. Laufende VMs laufen dabei weiter, siehe [VMS.md](VMS.md#snapshots-und-sicherung).
+
 **Ziele:**
 - *USB-Platte / NAS:* ein eingehängter Ordner (absoluter Pfad).
 - *WebDAV / Nextcloud:* über rclone; Nextcloud-App-Passwort verwenden.
@@ -42,3 +45,6 @@ systemctl start aspectrad
 
 Systeme vor 0.10.0 haben restic noch nicht: die Seite bietet „restic installieren“ (apt) an.
 Ereignisse „Backup erfolgreich/fehlgeschlagen“ gehen an die Benachrichtigungen.
+
+**VM wiederherstellen:** Snapshots anzeigen → Wiederherstellen → VM. Die VM muss ausgeschaltet sein
+und wird komplett ersetzt; eine gelöschte VM kommt zurück.

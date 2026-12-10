@@ -294,6 +294,22 @@ func (s *Server) vmPower(w http.ResponseWriter, r *http.Request, sess *auth.Sess
 	return ok(w, map[string]bool{"ok": true})
 }
 
+func (s *Server) vmSnapshot(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	var in struct {
+		Action string `json:"action"` // create | apply | delete
+		Name   string `json:"name"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	err := s.VMs.Snapshot(r.Context(), r.PathValue("id"), in.Action, in.Name)
+	s.Audit.Record(user(sess), "vm.snapshot."+in.Action, r.PathValue("id"), err, in.Name)
+	if err != nil {
+		return bad(err.Error())
+	}
+	return ok(w, map[string]bool{"ok": true})
+}
+
 func (s *Server) vmDelete(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
 	var in struct {
 		Confirm string `json:"confirm"`

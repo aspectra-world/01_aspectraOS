@@ -18,6 +18,7 @@ import (
 	"aspectra.local/aspectrad/internal/hub"
 	"aspectra.local/aspectrad/internal/jobs"
 	"aspectra.local/aspectrad/internal/store"
+	"aspectra.local/aspectrad/internal/vm"
 )
 
 // fakeRestic keeps "snapshots" as copies of the backed up paths in memory.
@@ -320,5 +321,99 @@ func TestPartialBackupIsAWarning(t *testing.T) {
 	}
 	if c := e.s.Public(); c.Apps == nil || c.Schedule.Days == nil {
 		t.Error("null lists in the public config")
+	}
+}
+
+// heldVMs wraps vm.Service and records when a VM is held and released.
+type heldVMs struct {
+	*vm.Service
+	log *[]string
+}
+
+func (h heldVMs) Hold(ctx context.Context, id string, logf func(string, ...any)) (func(context.Context) error, error) {
+	release, err := h.Service.Hold(ctx, id, logf)
+	if err != nil {
+		return nil, err
+	}
+	*h.log = append(*h.log, "hold "+id)
+	return func(ctx context.Context) error { *h.log = append(*h.log, "release "+id); return release(ctx) }, nil
+}
+
+func TestVMBackupAndRestore(t *testing.T) {
+	e := setup(t)
+	vmDir := filepath.Join(e.s.d.DataDir, "vms")
+	vs := &vm.Service{Dir: vmDir, Jobs: e.jm}
+	for id, name := range map[string]string{"a1b2c3d4": "Home Assistant", "e5f6a7b8": "Windows, 11"} {
+		os.MkdirAll(filepath.Join(vmDir, id), 0o700)
+		os.WriteFile(filepath.Join(vmDir, id, "vm.json"), []byte(`{"id":"`+id+`","name":"`+name+`","os":"other","cpus":1,"memoryMB":512,"diskGB":1}`), 0o600)
+		os.WriteFile(filepath.Join(vmDir, id, "disk.qcow2"), []byte("disk of "+name), 0o600)
+		os.WriteFile(filepath.Join(vmDir, id, "qmp.sock"), nil, 0o600)
+	}
+	var log []string
+	e.s.d.VMs = heldVMs{vs, &log}
+	if _, err := e.s.Save(Config{Target: Target{Type: "local", Path: t.TempDir()}, VMs: []string{"a1b2c3d4"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Save(Config{Target: Target{Type: "local", Path: t.TempDir()}, VMs: []string{"../x"}}); err == nil {
+		t.Error("bad VM id accepted")
+	}
+	info, _ := e.s.Run("manual", "admin")
+	if got := wait(t, e.jm, info.ID); got.Status != "succeeded" {
+		_, l, _ := e.jm.Get(info.ID)
+		t.Fatalf("backup: %+v\n%s", got, l)
+	}
+	var call string
+	for _, c := range e.f.calls {
+		if strings.HasPrefix(c, "backup") {
+			call = c
+		}
+	}
+	if !strings.Contains(call, "--tag vm:a1b2c3d4:Home+Assistant") || !strings.Contains(call, filepath.Join(vmDir, "a1b2c3d4")) ||
+		strings.Contains(call, "e5f6a7b8") || !strings.Contains(call, "--exclude *.sock") {
+		t.Errorf("backup call %q", call)
+	}
+	if strings.Join(log, ",") != "hold a1b2c3d4,release a1b2c3d4" {
+		t.Errorf("hold/release %v", log)
+	}
+	// all VMs when none are picked, none with SkipVMs
+	e.s.Save(Config{Target: Target{Type: "local", Path: t.TempDir()}})
+	if got := e.s.vms(e.s.Config()); len(got) != 2 {
+		t.Errorf("all VMs: %v", got)
+	}
+	e.s.Save(Config{Target: Target{Type: "local", Path: t.TempDir()}, SkipVMs: true})
+	if got := e.s.vms(e.s.Config()); len(got) != 0 {
+		t.Errorf("skip VMs: %v", got)
+	}
+
+	// restore: replaces the (broken) VM, and brings back a deleted one
+	os.WriteFile(filepath.Join(vmDir, "a1b2c3d4", "disk.qcow2"), []byte("broken"), 0o600)
+	info, err := e.s.RestoreVM("abcdef0123456789", "a1b2c3d4", "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := wait(t, e.jm, info.ID); got.Status != "succeeded" {
+		_, l, _ := e.jm.Get(info.ID)
+		t.Fatalf("restore: %+v\n%s", got, l)
+	}
+	if b, _ := os.ReadFile(filepath.Join(vmDir, "a1b2c3d4", "disk.qcow2")); string(b) != "disk of Home Assistant" {
+		t.Errorf("restored disk %q", b)
+	}
+	os.RemoveAll(filepath.Join(vmDir, "a1b2c3d4"))
+	info, _ = e.s.RestoreVM("abcdef0123456789", "a1b2c3d4", "admin")
+	if got := wait(t, e.jm, info.ID); got.Status != "succeeded" {
+		t.Fatalf("restore deleted VM: %+v", got)
+	}
+	if refs := vs.Refs(); len(refs) != 2 {
+		t.Errorf("VMs after restore %v", refs)
+	}
+	if ents, _ := os.ReadDir(vmDir); len(ents) != 2 {
+		t.Errorf("leftovers in %s: %v", vmDir, ents)
+	}
+	info, _ = e.s.RestoreVM("abcdef0123456789", "e5f6a7b8", "admin") // not in this backup
+	if got := wait(t, e.jm, info.ID); got.Status != "failed" {
+		t.Errorf("restore of a VM not in the backup: %+v", got)
+	}
+	if _, err := e.s.RestoreVM("abcdef0123456789", "../x", "admin"); err == nil {
+		t.Error("bad VM id accepted")
 	}
 }

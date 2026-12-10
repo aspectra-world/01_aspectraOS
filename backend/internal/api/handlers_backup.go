@@ -63,9 +63,17 @@ func (s *Server) backupSnapshots(w http.ResponseWriter, r *http.Request, _ *auth
 }
 
 func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
-	var in struct{ Snapshot, App string }
+	var in struct{ Snapshot, App, VM string }
 	if err := decode(r, &in); err != nil {
 		return err
+	}
+	if in.VM != "" { // a virtual machine
+		job, err := s.Backup.RestoreVM(in.Snapshot, in.VM, user(sess))
+		s.Audit.Record(user(sess), "backup.restore-vm", in.VM, err, in.Snapshot)
+		if err != nil {
+			return bad(err.Error())
+		}
+		return ok(w, job)
 	}
 	job, err := s.Backup.RestoreApp(in.Snapshot, in.App, user(sess))
 	s.Audit.Record(user(sess), "backup.restore", in.App, err, in.Snapshot)

@@ -344,6 +344,45 @@ for _ in range(20):
     time.sleep(3)
 result("VM mit Autostart läuft nach dem Anlegen (UEFI)", aid and vm_state(aid) == "running", vm_state(aid) if aid else "nicht angelegt")
 
+# VM backup with restic (the VM keeps running), snapshots, restore of a deleted VM
+def vm_info(vid):
+    s, vi = c.req("GET", "/vms")
+    return next((v for v in vi.get("vms", []) if v["id"] == vid), None) if s == 200 else None
+
+
+if aid:
+    s, b = c.req("PUT", "/backup", {"target": {"type": "local", "path": "/mnt/aspectra/daten/restic"}, "keep": {"daily": 7}, "keySaved": True})
+    result("Sicherung auf die zweite Platte eingerichtet", s == 200, (s, b))
+    s, j = c.req("POST", "/backup/run")
+    job = wait_job(j["id"], 20) if s == 200 else {"status": f"start {s}: {j}"}
+    s2, bst = c.req("GET", "/backup")
+    v = vm_info(aid) or {}
+    result("Sicherung mit laufender VM (VM läuft weiter, Festplatte zurückgeführt)",
+           job.get("status") == "succeeded" and not bst["state"].get("warning") and v.get("state") == "running" and not v.get("backup"),
+           {"job": job, "state": bst.get("state"), "vm": v.get("state")})
+    s, sn = c.req("GET", "/backup/snapshots")
+    snap = (sn.get("snapshots") or [{}])[0] if s == 200 else {}
+    result("Snapshot der Sicherung enthält die VM", any(x["id"] == aid and x["name"] == "autostart" for x in snap.get("vms") or []), (s, snap))
+    c.req("POST", f"/vms/{aid}/stop")
+    time.sleep(3)
+    ok1 = c.req("POST", f"/vms/{aid}/snapshots", {"action": "create", "name": "vor Test"})[0] == 200
+    ok2 = any(x["name"] == "vor Test" for x in (vm_info(aid) or {}).get("snapshots") or [])
+    ok3 = c.req("POST", f"/vms/{aid}/snapshots", {"action": "apply", "name": "vor Test"})[0] == 200
+    ok4 = c.req("POST", f"/vms/{aid}/snapshots", {"action": "delete", "name": "vor Test"})[0] == 200
+    result("VM-Snapshot anlegen, zurückkehren, löschen (qemu-img)", ok1 and ok2 and ok3 and ok4, (ok1, ok2, ok3, ok4, vm_info(aid)))
+    s, b = c.req("DELETE", f"/vms/{aid}", {"confirm": "autostart"})
+    gone = vm_info(aid) is None
+    s, j = c.req("POST", "/backup/restore", {"snapshot": snap.get("id", ""), "vm": aid})
+    job = wait_job(j["id"], 20) if s == 200 else {"status": f"start {s}: {j}"}
+    v = vm_info(aid) or {}
+    result("Gelöschte VM aus der Sicherung wiederhergestellt", gone and job.get("status") == "succeeded" and v.get("name") == "autostart", {"gone": gone, "job": job, "vm": v})
+    s, b = c.req("POST", f"/vms/{aid}/start")
+    for _ in range(20):
+        if vm_state(aid) == "running":
+            break
+        time.sleep(3)
+    result("Wiederhergestellte VM startet", vm_state(aid) == "running", (s, b, vm_state(aid)))
+
 # parcels, floor plan, timer
 s, pa = c.req("POST", "/parcels", {"code": "00340434161234567890", "name": "QEMU-Paket"})
 result("Paket zur Verfolgung hinzugefügt", s == 200 and pa.get("id"), (s, pa))

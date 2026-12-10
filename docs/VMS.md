@@ -24,4 +24,21 @@
 - VMs mit Autostart starten 20 Sekunden nach aspectrad.
 - Festplatten können nur wachsen; Löschen verlangt den eingetippten Namen.
 
+## Snapshots und Sicherung
+
+- **Snapshots** sind qcow2-interne Snapshots der Festplatte (`qemu-img snapshot`), angelegt,
+  zurückgesetzt und gelöscht bei ausgeschalteter VM (`POST /api/vms/<id>/snapshots` mit
+  `action` = create | apply | delete). Höchstens 20 pro VM. Eine Festplatte mit Snapshots lässt sich
+  nicht vergrößern (Einschränkung von qemu-img).
+- **Sicherung** (Einstellungen → Sicherungen): restic sichert `<Datenordner>/vms/<id>/` (Einstellungen,
+  Festplatte, UEFI-Variablen) mit, alle oder ausgewählte VMs. Laufende VMs laufen weiter: QEMU schreibt
+  während der Sicherung in eine Zwischendatei (`blockdev-snapshot-sync` → `backup-overlay.qcow2`),
+  danach wird sie per `block-commit` zurückgeführt. Mit Gast-Agent werden die Dateisysteme des Gasts
+  für den Moment des Umschaltens eingefroren (`guest-fsfreeze`), sonst ist der Stand wie nach einem
+  Stromausfall. Bricht aspectrad dazwischen ab, führt der nächste Start der VM die Zwischendatei zurück.
+- Während der Sicherung lässt sich die VM nicht starten, ändern oder löschen.
+- **Wiederherstellen:** Snapshots anzeigen → Wiederherstellen → VM. Eine vorhandene VM muss aus sein
+  und wird ersetzt; eine gelöschte kommt zurück, auch auf einem neu installierten System mit demselben
+  Ziel und Schlüssel. Tags im Repository: `vm:<id>:<Name>`.
+
 Daten: `<Datenordner>/vms/<id>/` (Festplatte, UEFI-Variablen), ISOs in `<Datenordner>/vms/isos/`.

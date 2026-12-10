@@ -165,6 +165,11 @@ func main() {
 	pr.OnEvent = func(kind, level, title, body, key string) {
 		bus.Publish(events.Event{Kind: kind, Level: level, Title: title, Body: body, Key: key})
 	}
+	vms := &vm.Service{Dir: filepath.Join(dataDir, "vms"), Jobs: jm, Hub: h, Log: slog.Default(), Managed: managed, Bridge: system.BridgeOn,
+		Exec: system.Run, HostMem: func() (int, int) {
+			s := sampler.Last()
+			return int(s.MemTotal >> 20), runtime.NumCPU()
+		}}
 	bk := backup.New(st, slog.Default(), backup.Deps{DB: st.DB, Jobs: jm, Bus: bus, DataDir: dataDir,
 		Apps: func() []string {
 			ids := make([]string, 0)
@@ -174,7 +179,7 @@ func main() {
 			sort.Strings(ids)
 			return ids
 		},
-		AppDir: am.AppDir, Compose: am.Compose})
+		AppDir: am.AppDir, Compose: am.Compose, VMs: vms})
 	cal := calendar.New(st)
 	ls := lists.New(st)
 	ls.OnChange = func(l lists.List, deleted bool) { h.Publish("lists", map[string]any{"list": l, "deleted": deleted}) }
@@ -198,11 +203,6 @@ func main() {
 	clock := &household.Clock{St: st, Hub: h, Bus: bus}
 	parcels := &household.Parcels{St: st, Hub: h, Bus: bus}
 	push := &webpush.Service{St: st, Log: slog.Default()}
-	vms := &vm.Service{Dir: filepath.Join(dataDir, "vms"), Jobs: jm, Hub: h, Log: slog.Default(), Managed: managed, Bridge: system.BridgeOn,
-		Exec: system.Run, HostMem: func() (int, int) {
-			s := sampler.Last()
-			return int(s.MemTotal >> 20), runtime.NumCPU()
-		}}
 	tlsAddr := env("ASPECTRA_TLS_LISTEN", ":443")
 	tm := &tlsmgr.Manager{Store: st, Dir: filepath.Join(dataDir, "tls"), HTTPSPort: portOf(tlsAddr, 443), Hosts: tlsmgr.DefaultHosts, Log: slog.Default()}
 	tm.Init()

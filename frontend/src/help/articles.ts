@@ -159,7 +159,7 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 - When the doorbell rings, the camera picture appears with a chime on every tablet.`,
   },
   {
-    id: 'vms', group: G.server, title: { de: 'Virtuelle Maschinen', en: 'Virtual machines' }, keywords: 'vm virtuelle maschine qemu kvm home assistant os haos windows linux iso konsole', path: '/docker', admin: true,
+    id: 'vms', group: G.server, title: { de: 'Virtuelle Maschinen', en: 'Virtual machines' }, keywords: 'vm virtuelle maschine qemu kvm home assistant os haos windows linux iso konsole snapshot sicherung backup', path: '/docker', admin: true,
     de: `Unter Docker → **VMs** laufen ganze Betriebssysteme auf deinem Server – zum Beispiel Home Assistant OS, ein Windows oder ein zweites Linux.
 
 1. Beim ersten Mal **QEMU installieren** (etwa 150 MB).
@@ -169,7 +169,9 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 - **Netzwerk:** „Eigene IP im Heimnetz“ (Netzwerkbrücke, unten einschalten) – nötig, damit Home Assistant Geräte findet. „Hinter dem Server“ mit Portweiterleitungen geht ohne Brücke.
 - **Herunterfahren** fährt sauber herunter, das Quadrat schaltet hart aus.
 - Hardware-Virtualisierung (VT-x/AMD-V) im BIOS einschalten, sonst ist es sehr langsam.
-- VMs mit „Mit dem Server starten“ laufen nach einem Neustart wieder.`,
+- VMs mit „Mit dem Server starten“ laufen nach einem Neustart wieder.
+- **Snapshots** (Uhr-Symbol an der VM): halten den Stand der Festplatte fest, etwa vor einem Update im Gast-System. Zurückkehren dauert Sekunden. Geht bei ausgeschalteter VM. Eine Festplatte mit Snapshots lässt sich nicht vergrößern.
+- **Sicherung:** Einstellungen → Sicherungen sichert auch die VMs auf eine andere Platte, ein NAS oder in die Cloud – während sie weiterlaufen. Mit dem QEMU-Gast-Agent in der VM (bei Home Assistant OS schon dabei) ist der Stand so sauber wie nach dem Herunterfahren.`,
     en: `Under Docker → **VMs**, complete operating systems run on your server – for example Home Assistant OS, Windows or a second Linux.
 
 1. The first time, **install QEMU** (about 150 MB).
@@ -179,7 +181,9 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 - **Network:** "Own IP in the home network" (network bridge, switch it on below) – needed so Home Assistant finds devices. "Behind the server" with port forwarding works without the bridge.
 - **Shut down** shuts down cleanly, the square switches off hard.
 - Switch on hardware virtualisation (VT-x/AMD-V) in the BIOS, otherwise it is very slow.
-- VMs with "Start with the server" run again after a restart.`,
+- VMs with "Start with the server" run again after a restart.
+- **Snapshots** (clock icon on the VM): keep the state of the disk, for example before an update in the guest system. Going back takes seconds. Works while the VM is off. A disk with snapshots cannot be enlarged.
+- **Backup:** Settings → Backups also backs up the VMs to another disk, a NAS or the cloud – while they keep running. With the QEMU guest agent in the VM (included in Home Assistant OS) the state is as clean as after a shutdown.`,
   },
   {
     id: 'notify', group: G.start, title: { de: 'Benachrichtigungen & Ereignisse', en: 'Notifications & events' }, keywords: 'ntfy gotify mail webhook ereignisse benachrichtigungen meldungen', path: '/settings/notify', admin: true,
@@ -241,9 +245,15 @@ Conditions like "someone is at home" or "only at night" narrow them down.`,
 - **History**: CPU, RAM, temperature and network over days and weeks.`,
   },
   {
-    id: 'backups', group: G.server, title: { de: 'Sicherungen', en: 'Backups' }, keywords: 'backup sicherung restic wiederherstellen', path: '/settings/backups', admin: true,
-    de: `Einstellungen → **Sicherungen** sichert Einstellungen und App-Daten verschlüsselt (restic) – auf eine USB-Platte oder ein NAS, einen restic-REST-Server, S3 (z. B. Backblaze) oder WebDAV/Nextcloud. Mit Zeitplan und Wiederherstellen einzelner Stände.`,
-    en: `Settings → **Backups** saves settings and app data encrypted (restic) – to a USB disk or NAS, a restic REST server, S3 (e.g. Backblaze) or WebDAV/Nextcloud. With a schedule and restoring individual snapshots.`,
+    id: 'backups', group: G.server, title: { de: 'Sicherungen', en: 'Backups' }, keywords: 'backup sicherung restic wiederherstellen vm virtuelle maschine', path: '/settings/backups', admin: true,
+    de: `Einstellungen → **Sicherungen** sichert Einstellungen, App-Daten und virtuelle Maschinen verschlüsselt (restic) – auf eine USB-Platte oder ein NAS, einen restic-REST-Server, S3 (z. B. Backblaze) oder WebDAV/Nextcloud. Mit Zeitplan und Wiederherstellen einzelner Stände.
+
+- **Was wird gesichert:** alle oder ausgewählte Apps und VMs. VMs laufen dabei weiter.
+- **Wiederherstellen:** Snapshots anzeigen → Wiederherstellen → App oder VM wählen. Eine VM muss dafür ausgeschaltet sein und wird komplett ersetzt; eine gelöschte VM kommt zurück – auch auf einem neu installierten aspectraOS mit demselben Backup-Ziel und Schlüssel.`,
+    en: `Settings → **Backups** saves settings, app data and virtual machines encrypted (restic) – to a USB disk or NAS, a restic REST server, S3 (e.g. Backblaze) or WebDAV/Nextcloud. With a schedule and restoring individual snapshots.
+
+- **What is backed up:** all or selected apps and VMs. VMs keep running meanwhile.
+- **Restore:** show snapshots → Restore → pick an app or VM. A VM has to be off and is replaced completely; a deleted VM comes back – also on a freshly installed aspectraOS with the same backup target and key.`,
   },
   {
     id: 'remote', group: G.server, title: { de: 'Fernzugriff & HTTPS', en: 'Remote access & HTTPS' }, keywords: 'fernzugriff vpn wireguard unterwegs https zertifikat ssl', path: '/settings/remote', admin: true,

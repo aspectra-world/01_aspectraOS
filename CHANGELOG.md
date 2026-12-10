@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.0 – 2026-12-10
+
+### Deutsch
+- **Sicherung für virtuelle Maschinen:** *Einstellungen → Sicherungen* sichert jetzt auch VMs – Festplatte, Einstellungen und UEFI-Variablen, alle oder ausgewählte. Laufende VMs laufen dabei weiter: QEMU schreibt kurz in eine Zwischendatei, danach wird sie zurückgeführt. Mit dem QEMU-Gast-Agent in der VM (bei Home Assistant OS schon dabei) ist der Stand so sauber wie nach dem Herunterfahren.
+- **VM wiederherstellen:** aus jedem Snapshot der Sicherung; eine ausgeschaltete VM wird ersetzt, eine gelöschte kommt zurück – auch auf einem neu installierten aspectraOS.
+- **VM-Snapshots** (Uhr-Symbol an der VM): den Stand der Festplatte festhalten, etwa vor einem Update im Gast-System, und in Sekunden dorthin zurückkehren. Geht bei ausgeschalteter VM.
+
+### English
+- **Backups of virtual machines:** *Settings → Backups* now also backs up VMs – disk, settings and UEFI variables, all or selected ones. Running VMs keep running: QEMU briefly writes into a temporary file, which is merged back afterwards. With the QEMU guest agent in the VM (included in Home Assistant OS) the state is as clean as after a shutdown.
+- **Restore a VM:** from any snapshot of the backup; a VM that is off is replaced, a deleted one comes back – also on a freshly installed aspectraOS.
+- **VM snapshots** (clock icon on the VM): keep the state of the disk, for example before an update in the guest system, and go back to it in seconds. Works while the VM is off.
+
 ## 0.11.1 – 2026-12-10
 
 ### Deutsch

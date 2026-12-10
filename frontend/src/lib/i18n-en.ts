@@ -1,6 +1,19 @@
 // Generated: German UI text → English. Edit translations here.
 // Keys are the German texts as they appear in the DOM (whitespace collapsed).
 export const exact: Record<string, string> = {
+". Eine App wird angehalten, ihre Daten werden ersetzt; die bisherigen bleiben daneben als Kopie liegen. Eine VM muss ausgeschaltet sein und wird komplett ersetzt – eine gelöschte VM kommt zurück.": ". An app is stopped and its data replaced; the previous data stays next to it as a copy. A VM has to be off and is replaced completely – a deleted VM comes back.",
+"Virtuelle Maschinen (Festplatte, Einstellungen und UEFI-Variablen). Sie laufen während der Sicherung weiter; mit dem QEMU-Gast-Agent in der VM ist der Stand so sauber wie nach dem Herunterfahren.": "Virtual machines (disk, settings and UEFI variables). They keep running during the backup; with the QEMU guest agent in the VM the state is as clean as after a shutdown.",
+"Alle VMs": "All VMs",
+"Keine VMs": "No VMs",
+"Wird gerade gesichert": "Being backed up right now",
+"Snapshots": "Snapshots",
+"Ein Snapshot hält den Stand der Festplatte fest – etwa vor einem Update im Gast-System. Zurückkehren dauert Sekunden. Snapshots liegen in der VM-Festplatte selbst und ersetzen keine Sicherung auf einer anderen Platte (Einstellungen → Sicherungen).": "A snapshot keeps the state of the disk – for example before an update in the guest system. Going back takes seconds. Snapshots live inside the VM disk itself and do not replace a backup on another disk (Settings → Backups).",
+"Snapshots gehen bei ausgeschalteter VM. Bitte erst herunterfahren.": "Snapshots work while the VM is off. Please shut it down first.",
+"Noch kein Snapshot.": "No snapshot yet.",
+"Neuer Snapshot": "New snapshot",
+"Zurückkehren": "Go back",
+"Snapshot angelegt": "Snapshot created",
+"Snapshot gelöscht": "Snapshot deleted",
 "Server nicht erreichbar": "Server not reachable",
 "aspectraOS antwortet gerade nicht. Startet das System vielleicht neu?": "aspectraOS is not answering right now. Is the system restarting?",
 "Erneut versuchen": "Try again",
@@ -671,7 +684,7 @@ export const exact: Record<string, string> = {
 "Neustart eingeleitet": "Restart started",
 "Wird heruntergefahren": "Shutting down",
 "Keine Einträge": "No entries",
-"Verschlüsselte, platzsparende Sicherungen von aspectraOS und den App-Daten auf USB-Platte, NAS, Nextcloud oder S3.": "Encrypted, space-saving backups of aspectraOS and the app data to a USB disk, NAS, Nextcloud or S3.",
+"Verschlüsselte, platzsparende Sicherungen von aspectraOS, den App-Daten und virtuellen Maschinen auf USB-Platte, NAS, Nextcloud oder S3.": "Encrypted, space-saving backups of aspectraOS, the app data and virtual machines to a USB disk, NAS, Nextcloud or S3.",
 "Sicherungen vor App-Updates": "Backups before app updates",
 "Vor jedem App-Update sichert aspectraOS zusätzlich Compose-Konfiguration, Umgebung und Image-Digests lokal. Pro App bleiben die letzten 5 erhalten.": "Before every app update aspectraOS also backs up the Compose configuration, environment and image digests locally. The last 5 per app are kept.",
 "Belegt": "Used",
@@ -3575,5 +3588,41 @@ export const patterns: [string, string][] = [
 [
 "{0} entfernen",
 "Remove {0}"
+],
+[
+"VM „{0}“ wiederherstellen?",
+"Restore VM \"{0}\"?"
+],
+[
+"VM {0}",
+"VM {0}"
+],
+[
+"Festplatte und Einstellungen der VM werden durch den Stand vom {0} ersetzt. Was seitdem in der VM passiert ist, geht verloren.",
+"The VM's disk and settings are replaced by the version of {0}. Whatever happened in the VM since is lost."
+],
+[
+"Die VM kommt mit dem Stand vom {0} zurück.",
+"The VM comes back as of {0}."
+],
+[
+"Snapshots von {0}",
+"Snapshots of {0}"
+],
+[
+"Zu „{0}“ zurückkehren?",
+"Go back to \"{0}\"?"
+],
+[
+"Die Festplatte von {0} wird auf diesen Stand zurückgesetzt. Was seitdem in der VM passiert ist, geht verloren (andere Snapshots bleiben).",
+"The disk of {0} is reset to this state. Whatever happened in the VM since is lost (other snapshots stay)."
+],
+[
+"Snapshot „{0}“ löschen?",
+"Delete snapshot \"{0}\"?"
+],
+[
+"Zurückgesetzt auf „{0}“",
+"Reset to \"{0}\""
 ]
 ]
