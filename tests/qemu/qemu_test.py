@@ -6,7 +6,8 @@ Phases (each reported PASS/FAIL in /out/report.txt):
   3. Unattended installation onto an empty virtual disk
   4. First boot from disk via UEFI: DHCP, web UI reachable, API smoke/security tests
   5. Docker runs on the installed system; image pull works
-  6. Reboot via web UI; users/sessions/data persist; services come back
+  5b. 0.11 features: shares, UPS, packages, VMs (console), push, parcels, floor plan, timer
+  6. Reboot via web UI; users/sessions/data/VMs/push persist; services come back
   7. Boot from disk via legacy BIOS
 """
 import socket
@@ -241,6 +242,134 @@ result("Systemupdate über die Oberfläche (apt außerhalb der Daemon-Sandbox)",
 s, logs = c.req("GET", "/system/logs?unit=aspectrad&lines=50")
 result("Systemlogs abrufbar (journald)", s == 200 and "aspectrad" in logs["log"], str(logs)[:200])
 
+
+# ---------------------------------------------------------------- 5b features of 0.11 on the real OS
+def wait_job(jid, minutes):
+    for _ in range(int(minutes * 60 * SLOW / 5)):
+        time.sleep(5)
+        s2, b = c.req("GET", f"/jobs/{jid}")
+        if s2 == 200 and b["job"]["status"] not in ("running", "queued"):
+            return dict(b["job"], log=(b.get("log") or "")[-800:])
+    return {"status": "timeout"}
+
+
+def install(pkgset):
+    s, j = c.req("POST", f"/system/packages/{pkgset}")
+    return wait_job(j["id"], 30) if s == 200 else {"status": f"start {s}: {j}"}
+
+
+def ws_first_frame(path):
+    """opens a websocket with the session cookie, returns the first binary payload"""
+    cookie = "; ".join(f"{k.name}={k.value}" for k in c.jar)
+    sk = socket.create_connection(("127.0.0.1", 18080), timeout=60)
+    key = __import__("base64").b64encode(os.urandom(16)).decode()
+    sk.sendall((f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:18080\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\nCookie: {cookie}\r\n\r\n").encode())
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        d = sk.recv(4096)
+        if not d:
+            break
+        buf += d
+    head, _, rest = buf.partition(b"\r\n\r\n")
+    if b" 101 " not in head.split(b"\r\n")[0]:
+        sk.close()
+        return head.split(b"\r\n")[0].decode(errors="replace")
+    while len(rest) < 2 + 12:
+        d = sk.recv(4096)
+        if not d:
+            break
+        rest += d
+    sk.close()
+    n = rest[1] & 0x7F
+    return rest[2:2 + min(n, 12)]
+
+
+# shares (Samba + NFS from the image)
+fp = "/mnt/aspectra/daten"
+s, sh = c.req("PUT", "/shares", [{"name": "daten", "path": fp, "smb": True, "nfs": True, "nfsClients": "10.0.2.0/24"}])
+st = sh.get("status", {}) if isinstance(sh, dict) else {}
+result("Netzwerkfreigabe (SMB + NFS) eingerichtet, Dienste laufen", s == 200 and st.get("smb") and st.get("nfs"), (s, sh))
+s, ups = c.req("GET", "/ups")
+result("USV-Software (NUT) ist installiert", s == 200 and ups.get("installed"), (s, ups))
+for pkgset in ("shares", "ups"):
+    job = install(pkgset)
+    result(f"Paketsatz „{pkgset}“ lässt sich (nach-)installieren", job.get("status") == "succeeded", job)
+s, sh = c.req("GET", "/shares")
+result("Freigaben laufen nach dem Nachinstallieren von Paketen weiter", s == 200 and sh["status"].get("smb") and sh["status"].get("nfs"), (s, sh))
+
+# virtual machines
+job = install("vm")
+result("QEMU für VMs über die Oberfläche installiert", job.get("status") == "succeeded", job)
+s, vi = c.req("GET", "/vms")
+result("VM-Verwaltung meldet QEMU als verfügbar", s == 200 and vi.get("available"), (s, vi))
+vm_ids = {}
+for name, fw, auto in (("qemu-test", "bios", False), ("autostart", "uefi", True)):
+    s, j = c.req("POST", "/vms", {"name": name, "os": "other", "cpus": 1, "memoryMB": 256, "diskGB": 1, "firmware": fw, "net": "nat", "autostart": auto})
+    job = wait_job(j["id"], 5) if s == 200 else {"status": f"start {s}: {j}"}
+    s, vi = c.req("GET", "/vms")
+    vm_ids[name] = next((v["id"] for v in vi.get("vms", []) if v["name"] == name), None) if s == 200 else None
+    result(f"VM „{name}“ ({fw}) angelegt", job.get("status") == "succeeded" and vm_ids[name], job)
+
+
+def vm_state(vid):
+    s, vi = c.req("GET", "/vms")
+    return next((v["state"] for v in vi.get("vms", []) if v["id"] == vid), None) if s == 200 else None
+
+
+vid = vm_ids.get("qemu-test")
+if vid:
+    s, b = c.req("POST", f"/vms/{vid}/start")
+    for _ in range(20):
+        if vm_state(vid) == "running":
+            break
+        time.sleep(3)
+    time.sleep(5)
+    result("VM startet (systemd-Unit läuft)", s == 200 and vm_state(vid) == "running", (s, b, vm_state(vid)))
+    banner = ws_first_frame(f"/api/vms/{vid}/console")
+    result("VM-Konsole liefert den VNC-Bildschirm über WebSocket", isinstance(banner, bytes) and banner.startswith(b"RFB 003."), banner)
+    s, b = c.req("POST", f"/vms/{vid}/reset")
+    result("VM-Neustart über QMP", s == 200, (s, b))
+    s, b = c.req("POST", f"/vms/{vid}/stop")
+    time.sleep(3)
+    result("VM ausschalten", s == 200 and vm_state(vid) == "stopped", (s, b, vm_state(vid)))
+    if c.req("DELETE", f"/vms/{vid}", {"confirm": "falsch"})[0] != 400:
+        result("Löschen einer VM verlangt ihren Namen", False, "")
+    s, b = c.req("DELETE", f"/vms/{vid}", {"confirm": "qemu-test"})
+    result("VM gelöscht", s == 200 and vm_state(vid) is None, (s, b))
+aid = vm_ids.get("autostart")
+for _ in range(20):
+    if aid and vm_state(aid) == "running":
+        break
+    time.sleep(3)
+result("VM mit Autostart läuft nach dem Anlegen (UEFI)", aid and vm_state(aid) == "running", vm_state(aid) if aid else "nicht angelegt")
+
+# parcels, floor plan, timer
+s, pa = c.req("POST", "/parcels", {"code": "00340434161234567890", "name": "QEMU-Paket"})
+result("Paket zur Verfolgung hinzugefügt", s == 200 and pa.get("id"), (s, pa))
+plan = {"levels": ["Erdgeschoss"], "wallHeight": 2.5,
+        "rooms": [{"id": "r1", "name": "Wohnzimmer", "level": 0, "x": 0, "z": 0, "w": 5, "d": 4, "floor": "wood"}],
+        "items": [{"id": "i1", "kind": "sofa", "level": 0, "x": 1, "z": 1, "rot": 90, "w": 2.2, "d": 0.9, "h": 0.8}], "devices": []}
+s, fpl = c.req("PUT", "/home/floorplan", plan)
+result("3D-Grundriss gespeichert", s == 200 and len(fpl.get("items", [])) == 1, (s, fpl))
+s, t = c.req("POST", "/clock/timers", {"label": "QEMU", "seconds": 2})
+time.sleep(8)
+s2, cl = c.req("GET", "/clock")
+result("Timer läuft ab und klingelt", s == 200 and any(x["id"] == t["id"] and x["ringing"] for x in cl.get("timers", [])), (s, t, s2, cl))
+
+# push: subscription with a valid P-256 key (the curve's base point); sending is covered by unit tests.
+# Last and scope "home": the fake FCM endpoint answers 404 to any push, and such devices are dropped.
+G = bytes.fromhex("046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")
+b64u = lambda b: __import__("base64").urlsafe_b64encode(b).decode().rstrip("=")
+s, pi = c.req("GET", "/push")
+push_key = pi.get("key") if s == 200 else None
+result("Push: VAPID-Schlüssel wird erzeugt", bool(push_key), (s, pi))
+s, dev = c.req("POST", "/push", {"endpoint": "https://fcm.googleapis.com/fcm/send/qemu-test", "keys": {"p256dh": b64u(G), "auth": b64u(os.urandom(16))}, "name": "QEMU-Handy", "scope": "home"})
+result("Push: Gerät wird angemeldet", s == 200 and dev.get("id"), (s, dev))
+s, bad_dev = c.req("POST", "/push", {"endpoint": "https://evil.example.com/x", "keys": {"p256dh": b64u(G), "auth": b64u(os.urandom(16))}})
+result("Push: unbekannter Push-Dienst wird abgelehnt", s == 400, (s, bad_dev))
+
+
 # ---------------------------------------------------------------- 6 reboot + persistence
 s, _ = c.req("POST", "/system/power", {"action": "reboot", "confirm": "reboot"})
 result("Neustart über Weboberfläche ausgelöst", s == 200, s)
@@ -262,6 +391,20 @@ if c:
     result("Docker-Daten persistent", s == 200 and any("zot-minimal" in t for i in imgs for t in i["RepoTags"]), "")
     mps, _ = disk_mount("vdb")
     result("Formatierte Festplatte nach Neustart wieder eingehängt", "/mnt/aspectra/daten" in mps, mps)
+    s, sh = c.req("GET", "/shares")
+    result("Freigaben laufen nach Neustart", s == 200 and sh["status"].get("smb") and sh["status"].get("nfs"), (s, sh))
+    if aid:
+        for _ in range(30):
+            if vm_state(aid) == "running":
+                break
+            time.sleep(3)
+        result("VM mit Autostart läuft nach Neustart", vm_state(aid) == "running", vm_state(aid))
+    s, pi = c.req("GET", "/push")
+    result("Push: Schlüssel und Gerät nach Neustart erhalten", s == 200 and pi.get("key") == push_key and any(d["name"] == "QEMU-Handy" for d in pi.get("devices", [])), (s, pi))
+    s, pl = c.req("GET", "/parcels")
+    result("Pakete nach Neustart erhalten", s == 200 and "00340434161234567890" in json.dumps(pl), (s, str(pl)[:300]))
+    s, fpl = c.req("GET", "/home/floorplan")
+    result("Grundriss nach Neustart erhalten", s == 200 and fpl.get("rooms", [{}])[0].get("name") == "Wohnzimmer", (s, fpl))
     s, a = c.req("GET", "/system/audit")
     result("Audit-Log persistent", s == 200 and any(e["action"] == "system.power" for e in a), "")
 

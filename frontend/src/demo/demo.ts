@@ -2,6 +2,7 @@
 // Only bundled when VITE_DEMO=1 (make preview); never part of the real UI.
 import catalogJson from './catalog.json'
 import { DemoErr, extrasRoute } from './extras'
+import { systemRoute } from './system'
 
 const icons = import.meta.glob('../../../catalog/apps/*/icon.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const iconFor = (id: string) => {
@@ -497,6 +498,10 @@ function route(method: string, path: string, body: Any): unknown {
     const r = boardRoute(method, bp, new URLSearchParams(bq), body)
     if (r !== undefined) return r
   }
+  {
+    const [bp, bq = ''] = path.split('?')
+    try { const r = systemRoute(method, bp, body, new URLSearchParams(bq)); if (r !== undefined) return r } catch (e) { if (e instanceof DemoErr) throw new DemoError(e.message); throw e }
+  }
   if (path.startsWith('/home/')) { const r = homeRoute(method, path, body); if (r !== undefined) return r }
   {
     const sm = path.match(/^\/desktop\/servers\/([a-z0-9]+)\/stats$/)
@@ -678,6 +683,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return new Response(JSON.stringify(route(method, url.slice(4), body)), { status: 200, headers: { 'Content-Type': 'application/json' } })
   } catch (e) {
     if (e instanceof DemoError) return new Response(JSON.stringify({ error: e.message }), { status: 400 })
+    console.debug('[demo] keine Beispieldaten für', method, url)
     return new Response(JSON.stringify({ error: 'Im Demo-Modus nicht verfügbar' }), { status: 404 })
   }
 }

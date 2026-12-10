@@ -13,7 +13,7 @@ import { Dock, useDockLayout } from './Dock'
 import { updatePrefs, usePrefs } from '../lib/prefs'
 import { setEditMode, useEditMode } from '../lib/edit'
 import { Spotlight, openSpotlight } from './Spotlight'
-import { HelpPanel, openHelp } from './Help'
+import { openHelp, useHelp } from '../lib/help'
 
 const AppStore = lazy(() => import('../pages/AppStore'))
 const DockerPage = lazy(() => import('../pages/Docker'))
@@ -26,6 +26,7 @@ const WallPage = lazy(() => import('../pages/wall'))
 const DoorbellPopup = lazy(() => import('../pages/wall/HouseWidgets').then((m) => ({ default: m.DoorbellPopup })))
 const HomeGrid = lazy(() => import('../pages/wall/HomeGrid'))
 const SettingsPage = lazy(() => import('../pages/Settings'))
+const HelpPanel = lazy(() => import('./Help'))
 
 export type ShellCtx = { user: User; onUserChange: (u: User) => void }
 
@@ -33,6 +34,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
   const path = usePath()
   const dockAt = useDockLayout()
   const section = '/' + (path.split('/')[1] ?? '')
+  const help = useHelp()
   const ctx = { user, onUserChange }
   let page: ReactNode = null
   let title = ''
@@ -128,7 +130,7 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
       <Suspense fallback={null}><DoorbellPopup /></Suspense>
       <Toasts />
       <Spotlight user={user} />
-      <HelpPanel admin={user.role === 'admin'} />
+      {help.used && <Suspense fallback={null}><HelpPanel admin={user.role === 'admin'} /></Suspense>}
     </div>
   )
 }

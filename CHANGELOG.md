@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.1 – 2026-12-10
+
+### Deutsch
+- **Netzwerkfreigaben bleiben an:** Wurde die USV-Software (NUT) nachinstalliert, schaltete aspectraOS dabei auch laufende SMB- und NFS-Freigaben ab – sie fehlten dann auch nach jedem Neustart. Umgekehrt stoppte das Nachinstallieren der Freigaben eine eingerichtete USV. Jetzt richtet aspectraOS nach einer Installation nur den jeweiligen Bereich wieder so ein, wie er eingestellt ist.
+- **Schnellerer Start:** Die Oberfläche lädt beim Start 2 statt rund 30 Skriptdateien, die Symbole kommen gebündelt nach. Die Hilfe wird erst beim ersten Öffnen geladen.
+- **Design-Vorschau vollständig:** Speicher, USV, Verlauf und die Zuhause-Einstellungen zeigen in der Vorschau jetzt Beispieldaten statt „nicht verfügbar“.
+- **Mehr automatische Tests:** Der ISO-Test in QEMU prüft jetzt auch Freigaben, USV, das Nachinstallieren von Paketen, virtuelle Maschinen (anlegen, starten, Konsole, Neustart, löschen, Autostart nach einem Neustart), Push-Anmeldung, Pakete, Grundriss und Timer – und dass alles einen Neustart übersteht.
+
+### English
+- **Network shares stay on:** installing the UPS software (NUT) afterwards also switched off running SMB and NFS shares – they were then missing after every restart as well. The other way round, installing the shares stopped a configured UPS. Now aspectraOS sets up only the area that was installed again, the way it is configured.
+- **Faster start:** the interface loads 2 instead of about 30 script files at start, icons follow in one bundle. The help is loaded only when it is opened for the first time.
+- **Design preview complete:** storage, UPS, history and the home settings now show sample data in the preview instead of "not available".
+- **More automated tests:** the ISO test in QEMU now also checks shares, UPS, installing packages afterwards, virtual machines (create, start, console, reset, delete, autostart after a restart), push sign-up, parcels, floor plan and timers – and that all of it survives a restart.
+
 ## 0.11.0 – 2026-12-07
 
 ### Deutsch

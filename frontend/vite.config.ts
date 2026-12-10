@@ -20,6 +20,7 @@ export default defineConfig(({ mode }) => ({
     outDir: mode === 'demo' ? 'dist-preview' : 'dist',
     chunkSizeWarningLimit: mode === 'demo' ? 4000 : 900,
     assetsInlineLimit: mode === 'demo' ? 100_000_000 : undefined,
-    rollupOptions: mode === 'demo' ? { output: { codeSplitting: false } } : undefined,
+    // everything the start screen needs goes into one chunk instead of ~30 tiny shared ones
+    rollupOptions: { output: { codeSplitting: mode === 'demo' ? false : { groups: [{ name: 'start', tags: ['$initial'], priority: 2 }, { name: 'icons', test: /lucide-react/, priority: 1 }] } } },
   },
 }))

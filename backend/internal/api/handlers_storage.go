@@ -144,13 +144,14 @@ func (s *Server) installPackages(w http.ResponseWriter, r *http.Request, sess *a
 		if err != nil {
 			return err
 		}
-		if set == "shares" || set == "ups" { // services stay off until something is set up
-			for _, u := range []string{"smbd", "nmbd", "wsdd2", "nfs-server", "nut-server", "nut-monitor"} {
-				system.Run(ctx, time.Minute, "systemctl", "disable", "--now", u)
-			}
-			if set == "shares" {
-				s.Shares.Apply(ctx)
-			}
+		// apt starts the new services: put them back to what is configured
+		// (only this set's services – the other set may be in use)
+		switch set {
+		case "shares":
+			return s.Shares.Apply(ctx)
+		case "ups":
+			system.Run(ctx, time.Minute, "systemctl", "disable", "--now", "nut-monitor") // aspectrad watches the UPS itself
+			return s.UPS.Reapply(ctx)
 		}
 		return nil
 	})

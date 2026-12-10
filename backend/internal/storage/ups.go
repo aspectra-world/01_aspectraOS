@@ -129,6 +129,9 @@ func (u *UPS) Save(ctx context.Context, c UPSConfig) (UPSConfig, error) {
 	return c, nil
 }
 
+// Reapply sets the NUT services up again from the saved configuration (after installing NUT).
+func (u *UPS) Reapply(ctx context.Context) error { return u.setupLocal(ctx, u.Config()) }
+
 // setupLocal writes the NUT driver/server configuration for a USB UPS (or switches it off).
 func (u *UPS) setupLocal(ctx context.Context, c UPSConfig) error {
 	run := func(name string, args ...string) {

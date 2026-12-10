@@ -1,22 +1,14 @@
 // The help panel: searchable articles about every part of aspectraOS. Opens from
 // the "?" at the top, from "?" buttons next to settings and from Spotlight.
-// The articles are loaded only when the panel opens.
+// The panel and its articles are loaded only when the help opens (state: lib/help).
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, CircleHelp, Search, X } from 'lucide-react'
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { cachedArticles, closeHelp as close, loadArticles, openHelp, useHelp } from '../lib/help'
 import { LANG } from '../lib/i18n'
 import { navigate } from '../lib/router'
 import type { Article } from '../help/articles'
 import { cx, Spinner } from './ui'
-
-let state: { open: boolean; topic: string } = { open: false, topic: '' }
-const subs = new Set<() => void>()
-const emit = (s: typeof state) => { state = s; subs.forEach((f) => f()) }
-export const openHelp = (topic = '') => emit({ open: true, topic })
-const close = () => emit({ ...state, open: false })
-
-let cache: Article[] | null = null
-export const loadArticles = () => (cache ? Promise.resolve(cache) : import('../help/articles').then((m) => (cache = m.ARTICLES)))
 
 const T = LANG === 'en'
   ? { title: 'Help', search: 'Search help', none: 'Nothing found.', open: 'Open', back: 'All topics', closeL: 'Close help' }
@@ -50,9 +42,9 @@ function Body({ text }: { text: string }) {
   )
 }
 
-export function HelpPanel({ admin }: { admin: boolean }) {
-  const s = useSyncExternalStore((l) => { subs.add(l); return () => subs.delete(l) }, () => state)
-  const [arts, setArts] = useState<Article[] | null>(cache)
+export default function HelpPanel({ admin }: { admin: boolean }) {
+  const s = useHelp()
+  const [arts, setArts] = useState<Article[] | null>(cachedArticles)
   const [q, setQ] = useState('')
   const [cur, setCur] = useState('')
   const input = useRef<HTMLInputElement>(null)
