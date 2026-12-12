@@ -4,7 +4,7 @@ import { api, apiSrc, upload, type User } from '../lib/api'
 import { toast } from '../lib/live'
 import { Button, cx, ErrorNote, Modal } from './ui'
 
-/** Profile picture, or the initials on a gradient when there is none. */
+/** Profile picture, or the initials on a quiet disc when there is none. */
 export function Avatar({ user, className }: { user: Pick<User, 'id' | 'displayName' | 'avatar'>; className?: string }) {
   const [broken, setBroken] = useState(false)
   useEffect(() => setBroken(false), [user.avatar])
@@ -13,7 +13,7 @@ export function Avatar({ user, className }: { user: Pick<User, 'id' | 'displayNa
   }
   const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?'
   return (
-    <span className={cx('grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-[var(--color-accent)] to-sky-400 font-semibold text-white', className)}>
+    <span className={cx('grid shrink-0 place-items-center rounded-full bg-[color-mix(in_oklab,var(--fg)_16%,transparent)] font-medium text-[var(--fg)]', className)}>
       {initials}
     </span>
   )

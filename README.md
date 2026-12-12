@@ -166,6 +166,13 @@ Für Änderungen an der Oberfläche muss keine ISO gebaut werden:
 - [docs/APP_SOURCES.md](docs/APP_SOURCES.md) – eigene App-Store-Quellen (aspectraOS- und CasaOS-Format)
 - [CHANGELOG.md](CHANGELOG.md)
 
+## Lizenz
+
+aspectraOS ist freie Software unter der **GNU Affero General Public License v3.0**
+([LICENSE](LICENSE)). Du darfst den Code nutzen, verändern und weitergeben. Wer eine veränderte
+Fassung weitergibt oder anderen übers Netz zur Nutzung anbietet, muss deren Quellcode unter derselben
+Lizenz offenlegen. Mitgelieferte Schriften stehen unter ihren eigenen Lizenzen (`frontend/public/fonts/LICENSE-*`).
+
 ## Lizenz der Apps
 
 Der App-Katalog verweist nur auf die offiziellen Images der jeweiligen Projekte; deren

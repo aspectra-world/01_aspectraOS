@@ -191,10 +191,11 @@ export function Confirm({ open, onClose, title, body, action, danger = true, typ
 }
 
 export function Progress({ value, tone = 'accent' }: { value: number; tone?: 'accent' | 'ok' | 'warn' | 'bad' }) {
-  const c = { accent: 'from-[#4e9bd6] to-[#b5a9eb]', ok: 'from-emerald-400 to-teal-400', warn: 'from-amber-400 to-orange-400', bad: 'from-red-400 to-rose-500' }[tone]
+  const c = { accent: 'bg-[var(--color-accent)]', ok: 'bg-emerald-400', warn: 'bg-amber-400', bad: 'bg-red-400' }[tone]
+  // the bar slides in from the left (transform only), so the rounded end keeps its shape
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
-      <motion.div className={cx('h-full rounded-full bg-gradient-to-r', c)} initial={false} animate={{ width: `${Math.max(2, Math.min(100, value))}%` }} transition={{ type: 'spring', stiffness: 120, damping: 24 }} />
+      <motion.div className={cx('h-full w-full rounded-full', c)} initial={false} animate={{ x: `${Math.max(2, Math.min(100, value)) - 100}%` }} transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }} />
     </div>
   )
 }

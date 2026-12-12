@@ -96,7 +96,7 @@ export function DeviceTile({ d, admin, onOpen, index = 0, compact }: { d: Device
       </div>
       {readOnly && power && <div className="pointer-events-none absolute right-4 top-4 text-right text-[20px] font-semibold tabular-nums tracking-tight">{sensorText(power)}</div>}
       <div className="pointer-events-none relative min-w-0">
-        <div className="truncate text-[14px] font-semibold leading-tight">{d.name}</div>
+        <div className="truncate text-[14px] font-medium leading-tight">{d.name}</div>
         <div className="mt-0.5 truncate text-[12.5px] tabular-nums text-muted">{summary(d)}</div>
       </div>
     </motion.div>

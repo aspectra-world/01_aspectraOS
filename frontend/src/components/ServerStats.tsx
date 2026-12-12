@@ -40,7 +40,7 @@ export function ServerStats({ user }: { user: User }) {
           Wähle die Server, deren CPU, Arbeitsspeicher und Speicher du hier sehen möchtest.
         </button>
       )) : onlyLocal ? <LocalWidgets /> : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={cx('grid grid-cols-1 gap-3 sm:grid-cols-2', sel.length >= 3 && 'lg:grid-cols-3')}>
           {sel.map((id, i) => id === LOCAL ? <LocalCard key={id} index={i} /> : <RemoteCard key={id} id={id} index={i} />)}
         </div>
       )}
@@ -68,7 +68,7 @@ function LocalWidgets() {
           initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.05, type: 'spring', stiffness: 300, damping: 30 }}
           className="glass relative overflow-hidden rounded-3xl p-4 text-left ring-hover sm:p-5">
           <div className="flex items-center gap-2 text-[13px] text-muted"><w.icon className="size-4" />{w.label}</div>
-          <div className="mt-3 text-[22px] font-semibold tabular-nums tracking-tight sm:text-2xl">{w.value}</div>
+          <div className="mt-3 text-[22px] font-medium tabular-nums sm:text-2xl">{w.value}</div>
           <div className="mt-0.5 truncate text-xs text-muted tabular-nums">{w.sub}</div>
           {w.p !== undefined && <div className="mt-3"><Progress value={w.p} tone={tone(w.p)} /></div>}
           {w.spark && <Spark points={w.spark} />}
@@ -81,13 +81,17 @@ function LocalWidgets() {
 const tone = (p: number) => (p > 90 ? 'bad' : p > 75 ? 'warn' : 'accent')
 
 export function Spark({ points, className }: { points: number[]; className?: string }) {
-  if (points.length < 2) return <div className={cx('mt-3 h-1.5', className)} />
+  // no history yet: a quiet baseline of the same height, so sibling cards stay aligned
+  if (points.length < 2) return (
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={cx('mt-2 h-6 w-full', className)}>
+      <line x1="0" x2="100" y1="28" y2="28" stroke="var(--line)" strokeWidth="1" vectorEffect="non-scaling-stroke" strokeDasharray="3 4" />
+    </svg>
+  )
   const max = Math.max(...points, 1)
   const d = points.map((p, i) => `${(i / (points.length - 1)) * 100},${28 - (p / max) * 26}`).join(' ')
   return (
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" className={cx('mt-2 h-6 w-full', className)}>
-      <polyline points={d} fill="none" stroke="url(#sg)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      <defs><linearGradient id="sg" x1="0" x2="1"><stop offset="0" stopColor="#4e9bd6" /><stop offset="1" stopColor="#b5a9eb" /></linearGradient></defs>
+      <polyline points={d} fill="none" stroke="var(--color-accent)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -127,7 +131,7 @@ function Card({ name, state, stats: s, network, cores, error, cpuHistory, index,
       className="glass flex flex-col rounded-3xl p-4 text-left ring-hover sm:p-5">
       <div className="flex items-center gap-2.5">
         <StatusDot state={state} />
-        <div className="min-w-0 flex-1 truncate font-semibold">{name}</div>
+        <div className="min-w-0 flex-1 truncate font-medium">{name}</div>
         {s && !error && <span className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-muted">
           {s.tempC ? <><Thermometer className="size-3.5" />{Math.round(s.tempC)} °C · </> : null}{duration(s.uptime)}
         </span>}

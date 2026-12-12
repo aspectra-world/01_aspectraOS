@@ -49,10 +49,10 @@
   --glass: #10141c;
   --glass-strong: #10141c;
   --panel: linear-gradient(180deg, #141924 0%, #10141c 60%);
-  --panel-edge: inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --panel-edge: inset 0 0 0 1px rgb(255 255 255 / 0.07);
   --line: rgb(255 255 255 / 0.07);
   --chip: rgb(255 255 255 / 0.05);
-  --shadow: 0 14px 34px rgb(0 0 0 / 0.4);
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.28);
   --app-tile: linear-gradient(180deg, #161b26 0%, #10141c 100%);
   --app-tile-edge: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.08);
   color-scheme: dark;
@@ -82,10 +82,9 @@ body {
 /* headings in the display face */
 h1, h2, .font-display { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.015em; }
 /* small mono label with a Blue-Bell dot above a section */
-.kicker { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .02em; }
-.kicker::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: var(--color-accent); }
+.kicker { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-sans); font-size: 13px; font-weight: 500; color: var(--muted); }
 .wordmark { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.02em; }
-.wordmark b { font-weight: 500; background: linear-gradient(90deg, #4e9bd6, #b5a9eb); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wordmark b { font-weight: 500; color: var(--color-accent); }
 /* real utilities (not plain classes), so variants like md:, hover: and dark: can override them */
 @utility text-muted { color: var(--muted); }
 @utility border-line { border-color: var(--line); }
@@ -108,7 +107,7 @@ h1, h2, .font-display { font-family: var(--font-display); font-weight: 500; lett
 .home-range { -webkit-appearance: none; appearance: none; background: var(--chip); border-radius: 999px; height: 12px; margin: 12px 0; cursor: pointer; touch-action: pan-y; }
 .home-range::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); border: 0; }
 .home-range::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); border: 0; }
-.home-range:not([style]) { background: linear-gradient(90deg, var(--color-accent), var(--color-accent-2)); }
+.home-range:not([style]) { background: var(--color-accent); }
 
 /* ---------- task bar (components/Dock.tsx) ---------- */
 .dock-shelf {
@@ -190,9 +189,10 @@ h1, h2, .font-display { font-family: var(--font-display); font-weight: 500; lett
 :root[data-wp-tone='light'] .on-wp { --fg: #161a22; --muted: #545c6b; color: var(--fg); }
 .on-wp :is(.glass, .glass-strong) { --fg: var(--theme-fg); --muted: var(--theme-muted); color: var(--fg); }
 
-/* tile (aspectra, default): coloured glyph on a dark tile with a light edge; hover lights the edge, the open app gets an orbit arc */
-.dock[data-dock-style='tile'] .dock-btn { background: var(--app-tile); box-shadow: var(--app-tile-edge); color: var(--t1); }
-.dock[data-dock-style='tile'] .dock-item:hover .dock-btn { box-shadow: var(--app-tile-edge), var(--hover-ring); }
+/* tile (aspectra, default): quiet glyph on a dark tile with a light edge; hover lights the edge, the open app gets an orbit arc */
+.dock[data-dock-style='tile'] .dock-btn { background: var(--app-tile); box-shadow: var(--app-tile-edge); color: var(--muted); transition: color .15s ease, box-shadow .15s ease; }
+.dock[data-dock-style='tile'] .dock-item:hover .dock-btn { box-shadow: var(--app-tile-edge), var(--hover-ring); color: var(--fg); }
+.dock[data-dock-style='tile'] .is-on .dock-btn { color: var(--fg); }
 .dock[data-dock-style='tile'] .dock-dot {
   bottom: -7px; width: 62%; height: 7px; border-radius: 0 0 50% 50% / 0 0 100% 100%; background: none;
   border-bottom: 2px solid var(--color-accent); transform: scaleX(.5);

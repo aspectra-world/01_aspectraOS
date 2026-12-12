@@ -160,6 +160,8 @@ function TopBar({ user, onLogout, home }: { user: User; onLogout: () => void; ho
         </button>
         {!connected && <span className="flex items-center gap-2 rounded-full bg-amber-500/15 px-3 py-1 text-xs text-amber-600 dark:text-amber-300"><Loader2 className="size-3 animate-spin" />Verbinde …</span>}
       </div>
+      {/* the tools share one quiet shelf instead of a row of separate circles */}
+      <div className="glass flex items-center gap-0.5 rounded-full p-0.5">
       <IconBtn label="Suchen (Strg+K)" onClick={openSpotlight}><Search className="size-[18px]" /></IconBtn>
       <IconBtn label="Hilfe" onClick={() => openHelp()}><CircleHelp className="size-[18px]" /></IconBtn>
       {home && <IconBtn label={editing ? 'Bearbeiten beenden' : 'Homescreen bearbeiten'} active={editing} onClick={() => setEditMode(!editing)}>
@@ -177,6 +179,7 @@ function TopBar({ user, onLogout, home }: { user: User; onLogout: () => void; ho
         document.documentElement.classList.toggle('dark', d)
         localStorage.setItem('aspectra-theme', d ? 'dark' : 'light')
       }}>{dark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}</IconBtn>
+      </div>
       <button onClick={() => setOpen(open === 'user' ? 'none' : 'user')} className="glass ml-1 flex h-9 items-center gap-2 rounded-full pl-1 pr-3 text-sm font-medium">
         <Avatar user={user} className="size-7 text-[11px]" />
         <span className="hidden sm:inline">{user.displayName}</span>
@@ -252,9 +255,9 @@ function MenuItem({ onClick, icon, children }: { onClick: () => void; icon: Reac
 function IconBtn({ label, onClick, children, badge, active }: { label: string; onClick: () => void; children: ReactNode; badge?: number; active?: boolean }) {
   return (
     <button onClick={onClick} aria-label={label} title={label} aria-pressed={active}
-      className={cx('glass relative grid size-9 place-items-center rounded-full transition', active ? 'bg-[var(--color-accent)]! text-white' : 'text-[var(--fg)]/80 hover:text-[var(--fg)]')}>
+      className={cx('relative grid size-8 place-items-center rounded-full transition-colors', active ? 'bg-[var(--color-accent)] text-white' : 'text-[var(--fg)]/75 hover:bg-chip hover:text-[var(--fg)]')}>
       {children}
-      {badge !== undefined && <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-[var(--color-accent)] px-1 text-[10px] font-semibold text-white">{badge}</span>}
+      {badge !== undefined && <span className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-[var(--color-accent)] px-1 text-[10px] font-medium tabular-nums text-white">{badge}</span>}
     </button>
   )
 }

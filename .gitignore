@@ -17,3 +17,5 @@ tests/qemu/out/
 frontend/*.tsbuildinfo
 backend/printersim
 brag-output/work/
+brag-output-*/work/
+brag-output-*/composition/.hyperframes/

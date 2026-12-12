@@ -15,7 +15,7 @@ import { type Board, type Ctx, type Widget, WallDeviceSheet, WIDGETS, WidgetBody
 /** The first home board, built from the sections the user had before (0.7). */
 function fromSections(admin: boolean): Board {
   const p = getPrefs()
-  const widgets: Widget[] = [{ id: rid(), type: 'clock', w: 4, h: 1, cfg: { greeting: '1', bg: 'none' } }]
+  const widgets: Widget[] = [{ id: rid(), type: 'clock', w: 4, h: 1, cfg: { greeting: '', bg: 'none' } }]
   if (!p.clock) widgets[0] = { id: rid(), type: 'greeting', w: 4, h: 1, cfg: { bg: 'none' } }
   const order = [...p.sections, ...['servers', 'home', 'containers', 'apps'].filter((x) => !p.sections.includes(x))]
   for (const s of order) {

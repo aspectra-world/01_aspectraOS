@@ -89,7 +89,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: Ctx }) {
     case 'server': return <div className="h-full [&>button]:h-full [&>button]:w-full">{w.cfg.id ? <ServerCard id={w.cfg.id} /> : <Missing text="Server wählen" />}</div>
     case 'servers': return <ServerStats user={ctx.user} />
     case 'pinned': return <HomeBoard user={ctx.user} />
-    case 'containers': return <div className="scroll-thin h-full overflow-y-auto px-1 [&>section]:mt-0">{ctx.user.role === 'admin' ? <ContainerBoard /> : <Missing text="Nur für Administratoren" />}</div>
+    case 'containers': return <div className="scroll-thin -mx-1 h-full overflow-y-auto px-1 [&>section]:mt-0">{ctx.user.role === 'admin' ? <ContainerBoard /> : <Missing text="Nur für Administratoren" />}</div>
     case 'apps': return <AppsW big={w.cfg.big === '1'} />
     case 'printing': return <PrinterWidget id={w.cfg.id} stats={w.cfg.stats !== '0'} camera={w.cfg.camera === '1'} big={w.w >= 2 && w.h >= 2} />
     case 'timer': return <TimerWidget tall={w.h >= 2} editing={ctx.editing} />

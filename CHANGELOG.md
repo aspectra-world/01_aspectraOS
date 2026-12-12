@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.12.2 – 2026-12-12
+
+### Deutsch
+- **Ruhigerer Homescreen:**
+  - Das Dock zeigt die App-Symbole in Textfarbe. Nur die offene App ist hell und hat ihren Orbit-Bogen. Die bunten Dock-Stile gibt es weiter unter *Einstellungen → Personalisierung*.
+  - Fortschrittsbalken und die CPU-Kurve sind einfarbig im Akzentblau statt mit Verlauf, ebenso „OS“ im Schriftzug.
+  - Die Werkzeuge oben rechts (Suche, Hilfe, Bearbeiten, Aufgaben, Benachrichtigungen, Hell/Dunkel) sitzen auf einer gemeinsamen Leiste.
+  - Profilbilder ohne Foto zeigen die Initialen auf einer ruhigen Fläche statt auf einem blauen Verlauf.
+- Server-Karten und angepinnte Geräte füllen die volle Breite, so enden alle Abschnitte auf derselben Linie. Eine Server-Karte ohne CPU-Verlauf zeigt eine Grundlinie statt einer Lücke.
+- Abschnittsüberschriften ohne Deko-Punkt. Karten auf dunklem Hintergrund mit feiner Kante und weicherem Schatten.
+- Neue Homescreens starten ohne Begrüßung unter der Uhr. Sie lässt sich in den Einstellungen des Uhr-Widgets wieder einschalten.
+
+### English
+- **Calmer home screen:**
+  - The dock shows app icons in the text colour. Only the open app is bright and keeps its orbit arc. The colourful dock styles are still available under *Settings → Personalisation*.
+  - Progress bars and the CPU line are solid accent blue instead of a gradient, and so is "OS" in the wordmark.
+  - The tools at the top right (search, help, edit, tasks, notifications, light/dark) sit on one shared bar.
+  - Profile pictures without a photo show the initials on a quiet disc instead of a blue gradient.
+- Server cards and pinned devices fill the full width, so all sections end on the same line. A server card without CPU history shows a baseline instead of a gap.
+- Section headings without the decorative dot. Cards on dark backgrounds get a fine edge and a softer shadow.
+- New home screens start without the greeting under the clock. It can be turned back on in the clock widget's settings.
+
 ## 0.12.1 – 2026-12-10
 
 ### Deutsch
