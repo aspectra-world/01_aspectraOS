@@ -6,6 +6,8 @@ import { ago } from '../lib/format'
 import { toast, trackJob, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
 import type { ShellCtx } from '../components/Shell'
+import { DOCK_APPS } from '../components/Dock'
+import { APP_OF_PATH, canOpen, isReady, useAccess } from '../lib/access'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Field, Input, Modal, Progress, Section, Spinner, StatusDot, Tabs, Toggle } from '../components/ui'
 
 const categories: Record<string, string> = { all: 'Alle', files: 'Dateien & Fotos', media: 'Medien', home: 'Smart Home', network: 'Netzwerk', tools: 'Werkzeuge' }
@@ -26,6 +28,39 @@ export default function AppStore({ user }: ShellCtx) {
   const app = id ? apps.find((a) => a.id === id) : undefined
   if (id && app) return <AppDetail app={app} admin={user.role === 'admin'} />
   return <Catalog apps={apps} admin={user.role === 'admin'} errors={errors} onSourcesChanged={() => setReload((n) => n + 1)} />
+}
+
+const BUILTIN_TAG: Record<string, string> = {
+  '/photos': 'Deine Immich-Mediathek mit Timeline, Alben und Personen',
+  '/files': 'Deine Nextcloud oder ein WebDAV-Speicher',
+  '/printing': 'Bambu-Lab-Drucker mit Kamera, Archiv und Filament',
+  '/smarthome': 'Geräte aus Home Assistant steuern',
+}
+
+/** The apps of aspectraOS itself that are not set up yet – they join the task bar once they are. */
+function BuiltIn({ admin }: { admin: boolean }) {
+  const access = useAccess()
+  // Printing and Home are set up by administrators; Photos by everyone only in personal mode
+  const own = (p: string) => admin || p === '/files' || (p === '/photos' && access?.photosMode === 'personal')
+  const open = DOCK_APPS.filter((d) => APP_OF_PATH[d.path] && canOpen(access, d.path) && !isReady(access, d.path) && own(d.path))
+  if (!access || open.length === 0) return null
+  return (
+    <Section title="In aspectraOS enthalten">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {open.map((d) => (
+          <button key={d.path} onClick={() => navigate(d.path)} className="glass flex items-center gap-4 rounded-2xl p-4 text-left ring-hover">
+            <span className="grid size-12 shrink-0 place-items-center rounded-[14px] bg-chip text-[var(--fg)]"><d.icon className="size-5" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{d.label}</span>
+              <span className="block truncate text-sm text-muted">{BUILTIN_TAG[d.path]}</span>
+            </span>
+            <span className="shrink-0 text-sm font-medium text-[var(--color-accent)]">Einrichten</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-muted">Eingerichtete Apps erscheinen in der Taskleiste.</p>
+    </Section>
+  )
 }
 
 function Catalog({ apps, admin, errors, onSourcesChanged }: { apps: App[]; admin: boolean; errors: Record<string, string>; onSourcesChanged: () => void }) {
@@ -80,6 +115,8 @@ function Catalog({ apps, admin, errors, onSourcesChanged }: { apps: App[]; admin
           </div>
         </Section>
       )}
+
+      {!q && cat === 'all' && src === 'all' && <BuiltIn admin={admin} />}
 
       {!q && cat === 'all' && src === 'all' && installed.length > 0 && (
         <Section title="Installiert">

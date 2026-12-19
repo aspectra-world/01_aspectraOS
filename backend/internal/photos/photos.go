@@ -78,6 +78,13 @@ func (s *Service) config(ctx context.Context) Config {
 	return c
 }
 
+// Configured: a connection with URL and API key exists for the user in ctx
+// (the shared one, or in personal mode their own). No network call.
+func (s *Service) Configured(ctx context.Context) bool {
+	c := s.config(ctx)
+	return c.URL != "" && c.APIKey != ""
+}
+
 // AdoptShared makes the shared connection a user's own (when switching to
 // personal mode, the administrator who set it up keeps their photos).
 func (s *Service) AdoptShared(uid int64) {

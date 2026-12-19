@@ -1,15 +1,22 @@
 // The task bar: apps as raised (3D), glass or flat buttons, at the bottom or a
 // side, optionally hiding itself. Which apps it shows is up to each user.
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, FolderOpen, Home, HousePlug, Image, LayoutGrid, Monitor, Printer, RefreshCw, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
+import { Boxes, FolderOpen, Home, HousePlug, Image, LayoutGrid, Monitor, Printer, RefreshCw, Server, Settings as SettingsIcon, SlidersHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { User } from '../lib/api'
 import { usePrefs, type Prefs } from '../lib/prefs'
 import { navigate } from '../lib/router'
-import { type Access, canOpen, useAccess } from '../lib/access'
+import { type Access, canOpen, isReady, loadAccess, useAccess } from '../lib/access'
 import { cx } from './ui'
 
-export type DockApp = { path: string; label: string; icon: typeof Home; admin: boolean; tint: [string, string]; fixed?: boolean }
+export type DockApp = { path: string; label: string; icon: typeof Home; admin: boolean; tint: [string, string]; fixed?: boolean; also?: string[] }
+
+/** The administrator's tools, one app „Server“ in the task bar with a tab each. */
+export const SERVER_TABS = [
+  { path: '/docker', label: 'Docker', icon: Boxes },
+  { path: '/vms', label: 'VMs', icon: Monitor },
+  { path: '/updates', label: 'Updates', icon: RefreshCw },
+] as const
 
 /** Every app of the task bar, with the colours of its raised button. */
 export const DOCK_APPS: DockApp[] = [
@@ -19,9 +26,7 @@ export const DOCK_APPS: DockApp[] = [
   { path: '/photos', label: 'Fotos', icon: Image, admin: false, tint: ['#ffb057', '#f0566e'] },
   { path: '/printing', label: 'Printing', icon: Printer, admin: false, tint: ['#ff9d4d', '#e0571f'] },
   { path: '/smarthome', label: 'aspectra Home', icon: HousePlug, admin: false, tint: ['#3fd6b4', '#13897d'] },
-  { path: '/docker', label: 'Docker', icon: Boxes, admin: true, tint: ['#4fc3ff', '#1576d6'] },
-  { path: '/vms', label: 'VMs', icon: Monitor, admin: true, tint: ['#b5a9eb', '#6a5bc4'] },
-  { path: '/updates', label: 'Updates', icon: RefreshCw, admin: true, tint: ['#6ee08a', '#1f9d55'] },
+  { path: '/docker', label: 'Server', icon: Server, admin: true, tint: ['#4fc3ff', '#1576d6'], also: ['/vms', '/updates'] },
   { path: '/settings', label: 'Einstellungen', icon: SettingsIcon, admin: false, tint: ['#a3abbb', '#5d6577'], fixed: true },
 ]
 
@@ -43,15 +48,21 @@ export function useDockLayout(p: Prefs = usePrefs()) {
   return { pos: wide ? p.dockPosition : 'bottom', autoHide: p.dockAutoHide && mouse && wide, labels: p.dockLabels } as const
 }
 
-export function dockApps(user: User, hidden: string[], access: Access | null = null) {
-  return DOCK_APPS.filter((d) => (!d.admin || user.role === 'admin') && (d.fixed || !hidden.includes(d.path)) && canOpen(access, d.path))
+/** The apps in the task bar: allowed, not hidden by the user, and set up (an app being set up right now stays). */
+export function dockApps(user: User, hidden: string[], access: Access | null = null, active = '') {
+  return DOCK_APPS.filter((d) => (!d.admin || user.role === 'admin') && (d.fixed || !hidden.includes(d.path)) && canOpen(access, d.path)
+    && (isReady(access, d.path) || active === d.path))
 }
+
+export const isActive = (d: DockApp, active: string) => active === d.path || !!d.also?.includes(active)
 
 export function Dock({ user, active }: { user: User; active: string }) {
   const p = usePrefs()
   const { pos, autoHide, labels } = useDockLayout(p)
   const access = useAccess()
-  const items = dockApps(user, p.dockHidden, access)
+  const items = dockApps(user, p.dockHidden, access, active)
+  // what is set up can change in any app (a printer added, Immich connected): look again on every switch
+  useEffect(() => { loadAccess() }, [active])
   const [shown, setShown] = useState(!autoHide)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -77,7 +88,7 @@ export function Dock({ user, active }: { user: User; active: string }) {
           pos === 'left' && 'inset-y-0 left-0 items-center pl-4',
           pos === 'right' && 'inset-y-0 right-0 items-center pr-4')}>
         <div className={cx('dock-shelf pointer-events-auto flex items-center', vertical ? 'flex-col' : 'flex-row')}>
-          {items.map((d) => <DockButton key={d.path} app={d} on={active === d.path} labels={labels} vertical={vertical} still={p.dockStyle === 'tile'} />)}
+          {items.map((d) => <DockButton key={d.path} app={d} on={isActive(d, active)} labels={labels} vertical={vertical} still={p.dockStyle === 'tile'} />)}
         </div>
       </motion.nav>
       <AnimatePresence>

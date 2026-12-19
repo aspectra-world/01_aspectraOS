@@ -7,7 +7,8 @@ import { apiSrc, appURL, get, type App, type User } from '../lib/api'
 import { setEditMode } from '../lib/edit'
 import { navigate } from '../lib/router'
 import { canOpen, useAccess } from '../lib/access'
-import { DOCK_APPS } from './Dock'
+import { DOCK_APPS, SERVER_TABS } from './Dock'
+import { SETTINGS } from '../lib/settingsIndex'
 import { loadArticles, openHelp } from '../lib/help'
 import type { Article } from '../help/articles'
 import { LANG } from '../lib/i18n'
@@ -20,11 +21,6 @@ export const openSpotlight = () => set(true)
 
 type Item = { id: string; group: string; label: string; sub?: string; icon: React.ReactNode; run: () => void; keywords?: string }
 
-const SETTINGS = [
-  ['account', 'Konto & Sicherheit', 'passwort profilbild 2fa totp passkey zwei schritte authenticator'], ['personalization', 'Personalisierung', 'hintergrund farbe taskleiste dock'],
-  ['users', 'Benutzer', 'konto rolle'], ['access', 'Apps & Freigaben', 'rechte sichtbar familie immich'], ['network', 'Netzwerk', 'ip dhcp hostname'], ['remote', 'Fernzugriff', 'vpn wireguard qr unterwegs'], ['notify', 'Benachrichtigungen', 'ntfy gotify mail push handy'], ['automations', 'Automationen', 'regeln wenn dann'], ['guests', 'Gastzugang', 'babysitter gast link besuch'], ['home', 'Zuhause', 'türklingel klingel strompreis tibber awattar personen anwesenheit'], ['board', 'Kalender & Dienste', 'ical müll abfuhr uptime erreichbarkeit google nextcloud'], ['storage', 'Speicher', 'festplatte disk smart freigabe smb nfs samba time machine netzlaufwerk docker aufräumen prune'], ['ups', 'USV', 'stromausfall batterie nut ups'], ['history', 'Verlauf', 'auslastung cpu ram temperatur diagramm statistik'],
-  ['backups', 'Sicherungen', 'backup'], ['system', 'System', 'neustart https ssl zertifikat'], ['logs', 'Logs & Audit', 'protokoll'],
-]
 
 type HADevice = { id: string; name: string; area: string; kind: string; status: string }
 type C = { id: string; name: string; image: string; state: string }
@@ -63,6 +59,7 @@ export function Spotlight({ user }: { user: User }) {
   const go = (path: string) => () => { set(false); navigate(path) }
   const all = useMemo<Item[]>(() => [
     ...DOCK_APPS.filter((a) => (!a.admin || admin) && canOpen(access, a.path)).map((a) => ({ id: 'app' + a.path, group: 'Apps', label: a.label, icon: <a.icon className="size-4" />, run: go(a.path) })),
+    ...(admin ? SERVER_TABS.map((t) => ({ id: 'srv' + t.path, group: 'Apps', label: t.label, sub: 'Server', icon: <t.icon className="size-4" />, run: go(t.path) })) : []),
     ...apps.map((a) => ({ id: 'inst' + a.id, group: 'Installierte Apps', label: a.name, sub: a.tagline, icon: <img src={apiSrc(`/apps/${a.id}/icon`)} alt="" className="size-5 rounded-md" />,
       run: () => { set(false); if (a.status?.state === 'running' && a.port) window.open(appURL(a), '_blank', 'noopener'); else navigate('/store/' + a.id) } })),
     ...devices.map((d) => ({ id: 'ha' + d.id, group: 'Zuhause', label: d.name, sub: 'aspectra Home', icon: <HousePlug className="size-4" />, run: go('/smarthome') })),

@@ -1,4 +1,4 @@
-import { Activity, Archive, House as HouseIcon, BatteryCharging, Bell, CalendarDays, DoorOpen, FileDown, Globe, Workflow, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
+import { Search as SearchIcon, Activity, Archive, House as HouseIcon, BatteryCharging, Bell, CalendarDays, DoorOpen, FileDown, Globe, Workflow, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, del, get, post, put, type Job, type SystemInfo, type User } from '../lib/api'
 import { bytes, dateTime, duration, pct } from '../lib/format'
@@ -9,6 +9,8 @@ import { Badge, Button, Confirm, cx, ErrorNote, Field, Input, Modal, Progress, S
 import { Avatar, AvatarControls } from '../components/Avatar'
 import { WallpaperThumb } from '../components/wallpaper/Wallpaper'
 import { DOCK_APPS } from '../components/Dock'
+import { SETTINGS_GROUPS, searchWords } from '../lib/settingsIndex'
+import { isReady, useAccess } from '../lib/access'
 import { HttpsSettings } from './HttpsSettings'
 import { AccessSettings } from './AccessSettings'
 import { NotifySettings } from './NotifySettings'
@@ -49,15 +51,37 @@ export default function SettingsPage({ user, onUserChange }: ShellCtx) {
   const path = usePath()
   const items = sections.filter((s) => !s.admin || user.role === 'admin')
   const current = items.find((s) => s.id === path.split('/')[2]) ?? items[0]
+  const [q, setQ] = useState('')
+  const ql = q.trim().toLowerCase()
+  const match = (s: (typeof items)[number]) => !ql || `${s.label} ${searchWords(s.id)}`.toLowerCase().includes(ql)
+  // five groups instead of one long list; the search narrows them as you type
+  const groups = SETTINGS_GROUPS.map((g) => ({ ...g, items: g.sections.map((id) => items.find((s) => s.id === id)).filter((s) => !!s).filter(match) })).filter((g) => g.items.length > 0)
+  const first = groups[0]?.items[0]
+  // on the phone the sections are one row: keep the open one in view
+  useEffect(() => { document.querySelector('nav[aria-label="Einstellungen"] [aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }) }, [current.id])
   return (
     <div className="flex flex-col gap-6 md:flex-row">
-      <nav className="scroll-thin flex shrink-0 gap-1 overflow-x-auto md:w-52 md:flex-col">
-        {items.map((s) => (
-          <button key={s.id} onClick={() => navigate('/settings/' + s.id, true)}
-            className={cx('flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition', current.id === s.id ? 'bg-[var(--fg)] text-[var(--bg)]' : 'text-muted hover:bg-chip hover:text-[var(--fg)]')}>
-            <s.icon className="size-4" />{s.label}
-          </button>
-        ))}
+      <nav className="shrink-0 md:w-52" aria-label="Einstellungen">
+        <label className="relative mb-3 block">
+          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen" aria-label="Einstellungen durchsuchen"
+            onKeyDown={(e) => { if (e.key === 'Enter' && first) { navigate('/settings/' + first.id, true); setQ('') } if (e.key === 'Escape') setQ('') }}
+            className="h-9 w-full rounded-xl border border-line bg-chip pl-9 pr-3 text-sm outline-none focus:border-[var(--color-accent)]" />
+        </label>
+        {groups.length === 0 && <p className="px-3 py-2 text-sm text-muted">Nichts gefunden</p>}
+        <div className="scroll-thin flex gap-1 overflow-x-auto md:flex-col md:gap-0">
+          {groups.map((g, gi) => (
+            <div key={g.id} className={cx('flex shrink-0 gap-1 md:flex-col md:gap-0.5', gi > 0 && 'border-l border-line pl-1 md:mt-5 md:border-l-0 md:pl-0')}>
+              <div className="hidden px-3 pb-1.5 text-xs font-medium text-muted md:block">{g.label}</div>
+              {g.items.map((s) => (
+                <button key={s.id} onClick={() => { navigate('/settings/' + s.id, true); setQ('') }} aria-current={current.id === s.id ? 'page' : undefined}
+                  className={cx('flex h-9 shrink-0 items-center gap-2.5 rounded-xl px-3 text-sm font-medium transition-colors', current.id === s.id ? 'bg-[var(--fg)] text-[var(--bg)]' : 'text-muted hover:bg-chip hover:text-[var(--fg)]')}>
+                  <s.icon className="size-4" />{s.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
       </nav>
       <div className="min-w-0 flex-1">
         {current.id === 'account' && <Account user={user} onUserChange={onUserChange} />}
@@ -516,6 +540,7 @@ const DOCK_STYLES = [
 
 function TaskbarSettings({ p, set, admin }: { p: Prefs; set: (patch: Partial<Prefs>) => void; admin: boolean }) {
   const apps = DOCK_APPS.filter((d) => !d.admin || admin)
+  const access = useAccess()
   return (
     <>
       <Section title="Taskleiste">
@@ -570,13 +595,14 @@ function TaskbarSettings({ p, set, admin }: { p: Prefs; set: (patch: Partial<Pre
               <div key={a.path} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <span className="grid size-8 place-items-center rounded-[10px] text-white" style={{ background: `linear-gradient(160deg, ${a.tint[0]}, ${a.tint[1]})` }}><a.icon className="size-4" /></span>
                 <span className="min-w-0 flex-1 truncate font-medium">{a.label}</span>
+                {!isReady(access, a.path) && <button onClick={() => navigate(a.path)} className="shrink-0 text-xs font-medium text-[var(--color-accent)]">Einrichten</button>}
                 {a.fixed ? <span className="text-xs text-muted">immer da</span>
                   : <Toggle checked={on} label={`${a.label} in der Taskleiste`} onChange={(v) => set({ dockHidden: v ? p.dockHidden.filter((x) => x !== a.path) : [...p.dockHidden, a.path] })} />}
               </div>
             )
           })}
         </div>
-        <p className="text-xs text-muted">Ausgeblendete Apps bleiben installiert und über ihre Adresse erreichbar. Tipp: Rechtsklick auf die Taskleiste öffnet diese Einstellungen.</p>
+        <p className="text-xs text-muted">Apps, die noch nicht eingerichtet sind, erscheinen erst danach in der Taskleiste. Ausgeblendete Apps bleiben installiert und über ihre Adresse erreichbar. Tipp: Rechtsklick auf die Taskleiste öffnet diese Einstellungen.</p>
       </Section>
 
       {admin && (

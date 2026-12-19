@@ -5,11 +5,11 @@ import { get, post, type Notification, type User } from '../lib/api'
 import { ago } from '../lib/format'
 import { dismissToast, jobLabel, toast, useLive } from '../lib/live'
 import { navigate, usePath } from '../lib/router'
-import { cx, Empty, ErrorBoundary, Progress, Spinner } from './ui'
+import { cx, Empty, ErrorBoundary, Progress, Spinner, Tabs } from './ui'
 import { canOpen, useAccess } from '../lib/access'
 import { Avatar } from './Avatar'
 import { Logo } from './Logo'
-import { Dock, useDockLayout } from './Dock'
+import { Dock, SERVER_TABS, useDockLayout } from './Dock'
 import { updatePrefs, usePrefs } from '../lib/prefs'
 import { setEditMode, useEditMode } from '../lib/edit'
 import { Spotlight, openSpotlight } from './Spotlight'
@@ -41,9 +41,10 @@ export function Shell({ user, onLogout, onUserChange }: { user: User; onLogout: 
   let title = ''
   switch (section) {
     case '/store': page = <AppStore {...ctx} />; title = 'App Store'; break
-    case '/docker': page = user.role === 'admin' ? <DockerPage /> : null; title = 'Docker'; break
-    case '/vms': page = user.role === 'admin' ? <VMsPage /> : null; title = 'Virtuelle Maschinen'; break
-    case '/updates': page = user.role === 'admin' ? <UpdatesPage /> : null; title = 'Updates'; break
+    // Docker, VMs and Updates are one app „Server“ with a tab each; the old addresses stay
+    case '/docker': page = user.role === 'admin' ? <ServerTabs at={section}><DockerPage /></ServerTabs> : null; title = 'Server'; break
+    case '/vms': page = user.role === 'admin' ? <ServerTabs at={section}><VMsPage /></ServerTabs> : null; title = 'Server'; break
+    case '/updates': page = user.role === 'admin' ? <ServerTabs at={section}><UpdatesPage /></ServerTabs> : null; title = 'Server'; break
     case '/photos': page = <PhotosPage {...ctx} />; title = 'aspectra Photos'; break
     case '/files': page = <FilesPage {...ctx} />; title = 'Dateien'; break
     case '/printing': page = <PrintingPage {...ctx} />; title = 'aspectra Printing'; break
@@ -245,6 +246,15 @@ function TopBar({ user, onLogout, home }: { user: User; onLogout: () => void; ho
         )}
       </AnimatePresence>
     </header>
+  )
+}
+
+function ServerTabs({ at, children }: { at: string; children: ReactNode }) {
+  return (
+    <>
+      <div className="mb-5"><Tabs value={at} onChange={(p) => navigate(p, true)} items={SERVER_TABS.map((t) => ({ id: t.path, label: t.label }))} /></div>
+      {children}
+    </>
   )
 }
 

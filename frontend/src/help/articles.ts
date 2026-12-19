@@ -14,12 +14,14 @@ const G = {
 
 export const ARTICLES: Article[] = [
   {
-    id: 'start', group: G.start, title: { de: 'Erste Schritte', en: 'Getting started' }, keywords: 'homescreen dock suche spotlight bearbeiten widgets start',
+    id: 'start', group: G.start, title: { de: 'Erste Schritte', en: 'Getting started' }, keywords: 'homescreen dock taskleiste suche spotlight bearbeiten widgets start einstellungen server',
     de: `Der Homescreen zeigt deine Apps, Geräte und Widgets. Unten (am Handy) bzw. am Rand liegt das Dock mit den aspectraOS-Apps.
 
 - **Suchen:** Strg/⌘+K oder „/“ öffnet die Suche – Apps, Einstellungen, Geräte, Container und diese Hilfe.
 - **Homescreen bearbeiten:** Stift oben rechts. Widgets hinzufügen, verschieben, in der Größe ändern.
 - **Hilfe:** das Fragezeichen oben rechts oder neben einer Einstellung.
+- **Dock:** Fotos, Dateien, Printing und aspectra Home erscheinen dort, sobald sie eingerichtet sind. Bis dahin findest du sie im App Store unter „In aspectraOS enthalten“ und in der Suche. Docker, VMs und Updates liegen gemeinsam in der App **Server**.
+- **Einstellungen:** in fünf Gruppen (Ich, Haushalt, Zuhause, Server, System), mit Suchfeld oben.
 
 Alles läuft auf deinem eigenen Server – ohne Konto bei einem Anbieter.`,
     en: `The home screen shows your apps, devices and widgets. The dock with the aspectraOS apps sits at the bottom (on the phone) or at the side.
@@ -27,6 +29,8 @@ Alles läuft auf deinem eigenen Server – ohne Konto bei einem Anbieter.`,
 - **Search:** Ctrl/⌘+K or "/" opens search – apps, settings, devices, containers and this help.
 - **Edit the home screen:** pencil at the top right. Add, move and resize widgets.
 - **Help:** the question mark at the top right or next to a setting.
+- **Dock:** Photos, Files, Printing and aspectra Home appear there once they are set up. Until then you find them in the App Store under "Included in aspectraOS" and in search. Docker, VMs and Updates share the **Server** app.
+- **Settings:** in five groups (Me, Household, Home, Server, System), with a search field at the top.
 
 Everything runs on your own server – no account with any provider.`,
   },

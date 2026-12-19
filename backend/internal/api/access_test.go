@@ -86,8 +86,19 @@ func TestAppAccessAndPersonalImmich(t *testing.T) {
 	if _, st := mia.do("GET", "/api/photos/status", "", nil); st["user"] != "Mia" {
 		t.Errorf("user lost their account: %v", st)
 	}
+	// the task bar shows Photos to whoever has a connection; Home, Printing and Files are not set up here
+	ready := func(c *client) map[string]any { _, me := c.do("GET", "/api/access/me", "", nil); r, _ := me["ready"].(map[string]any); return r }
+	if r := ready(mia); r["photos"] != true || r["smarthome"] != false || r["printing"] != false || r["files"] != false {
+		t.Errorf("ready with own connection: %v", r)
+	}
 	if code, _ := mia.do("DELETE", "/api/photos/config", "", nil); code != 200 {
 		t.Errorf("disconnect own: %d", code)
+	}
+	if r := ready(mia); r["photos"] != false {
+		t.Errorf("ready after disconnect: %v", r)
+	}
+	if r := ready(admin); r["photos"] != true {
+		t.Errorf("admin ready: %v", r)
 	}
 	if _, st := admin.do("GET", "/api/photos/status", "", nil); st["user"] != "Robin" {
 		t.Errorf("user's disconnect hit the admin: %v", st)

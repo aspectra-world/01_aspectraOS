@@ -75,7 +75,26 @@ func (s *Server) accessMe(w http.ResponseWriter, r *http.Request, sess *auth.Ses
 	if s.Photos != nil {
 		mode = s.Photos.Mode()
 	}
-	return ok(w, map[string]any{"apps": apps, "photosMode": mode})
+	return ok(w, map[string]any{"apps": apps, "photosMode": mode, "ready": s.ready(r, sess)})
+}
+
+// ready: which built-in apps are set up for this user – the task bar shows the
+// others only once they are (Photos, Files, Printing and Home start hidden).
+func (s *Server) ready(r *http.Request, sess *auth.Session) map[string]bool {
+	out := map[string]bool{"photos": false, "files": false, "printing": false, "smarthome": false}
+	if s.Photos != nil {
+		out["photos"] = s.Photos.Configured(r.Context())
+	}
+	if s.Files != nil {
+		_, out["files"] = s.Files.Status(uid(sess))
+	}
+	if s.Printing != nil && s.Printing.Printers != nil {
+		out["printing"] = len(s.Printing.Printers.List()) > 0
+	}
+	if s.Home != nil {
+		out["smarthome"] = s.Home.Status().Configured
+	}
+	return out
 }
 
 func (s *Server) getAccess(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {

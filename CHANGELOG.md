@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.3 – 2026-12-19
+
+### Deutsch
+- **Aufgeräumtes Dock:**
+  - Fotos, Dateien, Printing und aspectra Home erscheinen erst im Dock, wenn sie eingerichtet sind. Das heißt: Immich verbunden, eigene Nextcloud oder WebDAV verbunden, ein Drucker eingetragen bzw. Home Assistant verbunden.
+  - Bis dahin stehen sie im App Store unter „In aspectraOS enthalten“ mit „Einrichten“. Die Suche findet sie ebenfalls.
+- **Neue App „Server“:** Docker, VMs und Updates sind jetzt eine App mit drei Reitern statt drei Symbole im Dock. Die bisherigen Adressen (`/docker`, `/vms`, `/updates`) funktionieren weiter. Die Suche findet Docker, VMs und Updates auch einzeln.
+- **Einstellungen in fünf Gruppen:** Ich, Haushalt, Zuhause, Server und System. Oben steht ein Suchfeld, das auch Stichwörter wie „WireGuard“, „SMB“ oder „Passkey“ kennt. Mit Enter öffnet sich der erste Treffer.
+- Unter *Einstellungen → Personalisierung → Apps in der Taskleiste* steht bei noch nicht eingerichteten Apps ein Link „Einrichten“.
+
+### English
+- **Tidier dock:**
+  - Photos, Files, Printing and aspectra Home only appear in the dock once they are set up: Immich connected, your own Nextcloud or WebDAV connected, a printer added or Home Assistant connected.
+  - Until then they are listed in the App Store under "Included in aspectraOS" with "Set up", and search finds them too.
+- **New "Server" app:** Docker, VMs and Updates are now one app with three tabs instead of three icons in the dock. The old addresses (`/docker`, `/vms`, `/updates`) keep working, and search still finds Docker, VMs and Updates on their own.
+- **Settings in five groups:** Me, Household, Home, Server and System. A search field at the top also knows keywords like "WireGuard", "SMB" or "passkey". Enter opens the first match.
+- Under *Settings → Personalisation → Apps in the task bar*, apps that are not set up yet get a "Set up" link.
+
 ## 0.12.2 – 2026-12-12
 
 ### Deutsch

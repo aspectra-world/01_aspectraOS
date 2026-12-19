@@ -1,6 +1,18 @@
 // Generated: German UI text → English. Edit translations here.
 // Keys are the German texts as they appear in the DOM (whitespace collapsed).
 export const exact: Record<string, string> = {
+"Server": "Server",
+"Ich": "Me",
+"Haushalt": "Household",
+"Einstellungen durchsuchen": "Search settings",
+"In aspectraOS enthalten": "Included in aspectraOS",
+"Einrichten": "Set up",
+"Eingerichtete Apps erscheinen in der Taskleiste.": "Apps appear in the task bar once they are set up.",
+"Deine Immich-Mediathek mit Timeline, Alben und Personen": "Your Immich library with timeline, albums and people",
+"Deine Nextcloud oder ein WebDAV-Speicher": "Your Nextcloud or a WebDAV storage",
+"Bambu-Lab-Drucker mit Kamera, Archiv und Filament": "Bambu Lab printers with camera, archive and filament",
+"Geräte aus Home Assistant steuern": "Control devices from Home Assistant",
+"Apps, die noch nicht eingerichtet sind, erscheinen erst danach in der Taskleiste. Ausgeblendete Apps bleiben installiert und über ihre Adresse erreichbar. Tipp: Rechtsklick auf die Taskleiste öffnet diese Einstellungen.": "Apps that are not set up yet appear in the task bar once they are. Hidden apps stay installed and can be opened by their address. Tip: right-click the task bar to open these settings.",
 ". Eine App wird angehalten, ihre Daten werden ersetzt; die bisherigen bleiben daneben als Kopie liegen. Eine VM muss ausgeschaltet sein und wird komplett ersetzt – eine gelöschte VM kommt zurück.": ". An app is stopped and its data replaced; the previous data stays next to it as a copy. A VM has to be off and is replaced completely – a deleted VM comes back.",
 "Virtuelle Maschinen (Festplatte, Einstellungen und UEFI-Variablen). Sie laufen während der Sicherung weiter; mit dem QEMU-Gast-Agent in der VM ist der Stand so sauber wie nach dem Herunterfahren.": "Virtual machines (disk, settings and UEFI variables). They keep running during the backup; with the QEMU guest agent in the VM the state is as clean as after a shutdown.",
 "Alle VMs": "All VMs",

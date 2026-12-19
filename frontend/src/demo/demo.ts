@@ -533,7 +533,7 @@ function route(method: string, path: string, body: Any): unknown {
   if (is('PUT', /^\/profile\/home$/)) return (homeBoard = body)
   if (is('GET', /^\/profile\/wall$/)) return wallBoards
   if (is('PUT', /^\/profile\/wall$/)) return (wallBoards = body as unknown as Any[])
-  if (is('GET', /^\/access\/me$/)) return { apps: { photos: true, printing: true, smarthome: true, files: true }, photosMode: accessRules.photosMode }
+  if (is('GET', /^\/access\/me$/)) return { apps: { photos: true, printing: true, smarthome: true, files: true }, photosMode: accessRules.photosMode, ready: { photos: true, printing: true, smarthome: true, files: true } }
   if (is('GET', /^\/access$/)) return accessRules
   if (is('PUT', /^\/access$/)) return (accessRules = body)
   if (is('GET', /^\/remote$/)) return remoteState
