@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"rsc.io/qr"
@@ -256,21 +257,90 @@ func (s *Server) guestBoard(w http.ResponseWriter, r *http.Request, sess *auth.S
 		return &HTTPError{http.StatusForbidden, "Nur für Gäste"}
 	}
 	out := map[string]any{"guest": g}
-	if g.Scope.Kind == "wall" {
-		for _, b := range s.wallBoards(g.Scope.Owner) {
-			if b.ID == g.Scope.Board {
-				ws := []wallWidget{}
-				for _, x := range b.Widgets {
-					if guestWidgets[x.Type] {
-						ws = append(ws, x)
-					}
-				}
-				b.Widgets = ws
-				out["board"] = b
-			}
-		}
+	if b, found := s.guestWall(g); found {
+		out["board"] = b
 	}
 	return ok(w, out)
+}
+
+// guestWall: the wall board of a wall guest, only with widgets a guest may see.
+func (s *Server) guestWall(g *auth.Guest) (wallBoard, bool) {
+	if g.Scope.Kind != "wall" {
+		return wallBoard{}, false
+	}
+	for _, b := range s.wallBoards(g.Scope.Owner) {
+		if b.ID != g.Scope.Board {
+			continue
+		}
+		ws := []wallWidget{}
+		for _, x := range b.Widgets {
+			if guestWidgets[x.Type] {
+				ws = append(ws, x)
+			}
+		}
+		b.Widgets = ws
+		return b, true
+	}
+	return wallBoard{}, false
+}
+
+// guestNeeds: the household routes a guest may call only when their wall shows a matching
+// widget; "*" is any wall guest. A guest for chosen devices gets none of them. Routes in
+// guestRoutes but not here (sign-in, the board itself, aspectra Home) check the guest themselves.
+var guestNeeds = map[string][]string{
+	"GET /api/weather":                     {"weather"},
+	"GET /api/calendar/events":             {"calendar", "nova", "waste"},
+	"GET /api/lists":                       {"list"},
+	"POST /api/lists/{id}/items":           {"list"},
+	"PATCH /api/lists/{id}/items/{item}":   {"list"},
+	"POST /api/lists/{id}/clear":           {"list"},
+	"GET /api/chores":                      {"chores"},
+	"POST /api/chores/{id}/done":           {"chores"},
+	"GET /api/meals":                       {"meals"},
+	"GET /api/power/price":                 {"power"},
+	"GET /api/transit/departures":          {"departures"},
+	"GET /api/clock":                       {"*"},
+	"POST /api/clock/timers":               {"*"},
+	"POST /api/clock/timers/{id}/{action}": {"*"},
+	"POST /api/clock/alarms/{id}/{action}": {"*"},
+}
+
+// guestMay: whether the guest's wall carries what the route returns or changes.
+func (s *Server) guestMay(g *auth.Guest, r *http.Request) bool {
+	needs, scoped := guestNeeds[r.Pattern]
+	if !scoped {
+		return true
+	}
+	b, found := s.guestWall(g)
+	if !found {
+		return false
+	}
+	has := map[string]bool{"*": true}
+	for _, x := range b.Widgets {
+		has[x.Type] = true
+	}
+	if !slices.ContainsFunc(needs, func(n string) bool { return has[n] }) {
+		return false
+	}
+	switch {
+	case r.Pattern == "GET /api/calendar/events" && !has["calendar"] && !has["nova"]:
+		// only the waste widget: bin dates, no appointments
+		return r.URL.Query().Get("kind") == "waste"
+	case strings.Contains(r.Pattern, " /api/lists/{id}/"):
+		return guestLists(b)[r.PathValue("id")]
+	}
+	return true
+}
+
+// guestLists: the lists on a guest's wall.
+func guestLists(b wallBoard) map[string]bool {
+	ids := map[string]bool{}
+	for _, x := range b.Widgets {
+		if x.Type == "list" && x.Cfg["list"] != "" {
+			ids[x.Cfg["list"]] = true
+		}
+	}
+	return ids
 }
 
 // guestDevices: the devices a guest may see and switch.
@@ -354,5 +424,4 @@ var guestRoutes = map[string]bool{
 	"GET /api/profile/prefs": true,
 	"GET /api/chores":        true, "POST /api/chores/{id}/done": true, "GET /api/meals": true, "GET /api/power/price": true, "GET /api/transit/departures": true,
 	"GET /api/clock": true, "POST /api/clock/timers": true, "POST /api/clock/timers/{id}/{action}": true, "POST /api/clock/alarms/{id}/{action}": true,
-	"GET /api/parcels": true, "GET /api/home/floorplan": true,
 }

@@ -154,6 +154,10 @@ func (s *Server) wrap(h handler, needAuth, needAdmin bool) http.HandlerFunc {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "CSRF-Prüfung fehlgeschlagen – Seite neu laden"})
 				return
 			}
+			if sess.Guest != nil && !s.guestMay(sess.Guest, r) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Nicht Teil dieses Gastzugangs"})
+				return
+			}
 			if needAdmin && !sess.User.IsAdmin() && sess.Guest == nil {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Nur für Administratoren"})
 				return

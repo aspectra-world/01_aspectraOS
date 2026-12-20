@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,8 +69,15 @@ func listErr(err error) error {
 	return nil
 }
 
-func (s *Server) getLists(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
-	return ok(w, map[string]any{"lists": s.Lists.All()})
+func (s *Server) getLists(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	all := s.Lists.All()
+	if sess != nil && sess.Guest != nil {
+		// a guest sees only the lists on their wall
+		b, _ := s.guestWall(sess.Guest)
+		mine := guestLists(b)
+		all = slices.DeleteFunc(all, func(l lists.List) bool { return !mine[l.ID] })
+	}
+	return ok(w, map[string]any{"lists": all})
 }
 
 func (s *Server) createList(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {

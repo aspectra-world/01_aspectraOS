@@ -1,5 +1,15 @@
 # Changelog
 
+## Unveröffentlicht
+
+### Deutsch
+- **Gastzugang enger:** Gäste bekommen nur noch die Daten der Widgets auf ihrer Ansicht. Listen nur die dort gewählten (auch beim Abhaken und Leeren), Termine nur mit Kalender- oder Nova-Widget, sonst höchstens die Müllabfuhr. Putzplan, Essensplan, Strompreis, Abfahrten und Wetter nur mit ihrem Widget. Pakete und Grundriss sind für Gäste ganz gesperrt. Gäste für einzelne Geräte bekommen keine Haushaltsdaten.
+- **„Nur Heimnetz und VPN“ hinter Proxy und Tunnel:** Kommt eine Anfrage über einen Reverse Proxy oder Cloudflare Tunnel, muss auch jede Besucheradresse erlaubt sein, die er nennt. Vorher galt jeder Besucher als Heimnetz, weil der Proxy selbst im Heimnetz steht. *Fernzugriff* weist auf eine Verbindung über einen Proxy hin.
+
+### English
+- **Tighter guest access:** guests only get the data of the widgets on their board. Lists only the ones chosen there (also for ticking off and clearing), appointments only with a calendar or Nova widget, otherwise at most the waste collection. Chores, meals, power price, departures and weather only with their widget. Parcels and the floor plan are closed to guests. Guests for chosen devices get no household data.
+- **"Home network and VPN only" behind a proxy or tunnel:** a request through a reverse proxy or Cloudflare Tunnel is allowed only if every visitor address it names is allowed too. Before, every visitor counted as home network, because the proxy itself sits there. *Remote access* points out a connection through a proxy.
+
 ## 0.12.3 – 2026-12-19
 
 ### Deutsch

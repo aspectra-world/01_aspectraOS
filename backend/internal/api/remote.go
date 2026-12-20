@@ -59,6 +59,87 @@ func clientIP(r *http.Request) net.IP {
 	return net.ParseIP(host)
 }
 
+// viaProxy: the addresses a reverse proxy or tunnel names for the visitor, when the request
+// came through one; proxied is false for a direct connection. A proxy in the home network
+// (nginx, Nginx Proxy Manager, Traefik, cloudflared …) connects from a private address, so
+// without this every visitor from the internet would count as home network. Every proxy on
+// the way adds the address it saw, so each named address has to be allowed: a forged entry
+// can only make the check stricter. A header with nothing usable in it yields a nil entry.
+func viaProxy(r *http.Request) (ips []net.IP, proxied bool) {
+	h := r.Header
+	if h.Get("Cf-Ray") != "" || h.Get("Cf-Connecting-Ip") != "" {
+		proxied = true
+		ips = append(ips, parseHost(h.Get("Cf-Connecting-Ip")))
+	}
+	for _, v := range h.Values("X-Forwarded-For") {
+		proxied = true
+		for _, part := range strings.Split(v, ",") {
+			ips = append(ips, parseHost(part))
+		}
+	}
+	for _, v := range h.Values("X-Real-Ip") {
+		proxied = true
+		ips = append(ips, parseHost(v))
+	}
+	for _, v := range h.Values("Forwarded") {
+		proxied = true
+		for _, elem := range strings.Split(v, ",") {
+			var ip net.IP
+			for _, pair := range strings.Split(elem, ";") {
+				if k, val, ok := strings.Cut(strings.TrimSpace(pair), "="); ok && strings.EqualFold(k, "for") {
+					ip = parseHost(strings.Trim(val, `"`))
+				}
+			}
+			ips = append(ips, ip)
+		}
+	}
+	if h.Get("Via") != "" && !proxied {
+		proxied = true
+		ips = append(ips, nil) // a proxy that names nobody
+	}
+	return ips, proxied
+}
+
+// parseHost reads "1.2.3.4", "1.2.3.4:56", "[::1]:56" or "::1".
+func parseHost(v string) net.IP {
+	v = strings.TrimSpace(v)
+	if host, _, err := net.SplitHostPort(v); err == nil {
+		v = host
+	}
+	return net.ParseIP(strings.Trim(v, "[]"))
+}
+
+// homeAllows: the connection and every visitor address a proxy names must be allowed.
+func (c remoteCfg) homeAllows(r *http.Request) bool {
+	if !c.allows(clientIP(r)) {
+		return false
+	}
+	ips, _ := viaProxy(r)
+	for _, ip := range ips {
+		if !c.allows(ip) {
+			return false
+		}
+	}
+	return true
+}
+
+// visitorIP: who is really on the other end, as far as the server can tell: the first
+// address a proxy names that is not allowed, else the one furthest out, else the connection.
+func (c remoteCfg) visitorIP(r *http.Request) net.IP {
+	ips, _ := viaProxy(r)
+	for _, ip := range ips {
+		if ip != nil && !c.allows(ip) {
+			return ip
+		}
+	}
+	for _, ip := range ips {
+		if ip != nil {
+			return ip
+		}
+	}
+	return clientIP(r)
+}
+
 func (c remoteCfg) allows(ip net.IP) bool {
 	if ip == nil {
 		return false
@@ -79,7 +160,7 @@ func (c remoteCfg) allows(ip net.IP) bool {
 // localOnly refuses visitors from the internet when "only home network and VPN" is on.
 func (s *Server) localOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if c := s.remoteConfig(); c.LocalOnly && !c.allows(clientIP(r)) && !strings.HasPrefix(r.URL.Path, "/.well-known/acme-challenge/") {
+		if c := s.remoteConfig(); c.LocalOnly && !c.homeAllows(r) && !strings.HasPrefix(r.URL.Path, "/.well-known/acme-challenge/") {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusForbidden)
 			fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><title>aspectraOS</title><body style="font-family:system-ui;background:#07080c;color:#eee;display:grid;place-items:center;height:100vh;margin:0"><div style="max-width:28rem;text-align:center"><h1 style="font-weight:600">Nur im Heimnetz</h1><p style="color:#9097a8">Dieser aspectraOS-Server ist nur aus dem Heimnetz oder über das VPN erreichbar. Verbinde dich mit deinem WireGuard-VPN und versuche es erneut.</p></div>`)
@@ -112,7 +193,8 @@ type address struct {
 
 func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
 	c := s.remoteConfig()
-	ip := clientIP(r)
+	ip := c.visitorIP(r)
+	_, proxied := viaProxy(r)
 	addrs := []address{}
 	httpsOn := false
 	if s.TLS != nil {
@@ -131,7 +213,7 @@ func (s *Server) remoteStatus(w http.ResponseWriter, r *http.Request, _ *auth.Se
 		}
 	}
 	return ok(w, map[string]any{"localOnly": c.LocalOnly, "extraNets": c.ExtraNets, "clientIP": ip.String(), "origin": origin(ip),
-		"clientAllowed": c.allows(ip), "addresses": addrs, "https": httpsOn})
+		"clientAllowed": c.homeAllows(r), "proxied": proxied, "addresses": addrs, "https": httpsOn})
 }
 
 func portSuffix(p, def int) string {
@@ -166,8 +248,8 @@ func (s *Server) putRemote(w http.ResponseWriter, r *http.Request, sess *auth.Se
 	}
 	in.ExtraNets = nets
 	// never lock out the administrator who is switching it on
-	if in.LocalOnly && !in.allows(clientIP(r)) {
-		return conflict(fmt.Sprintf("Du bist gerade über %s (%s) verbunden und würdest dich aussperren. Verbinde dich über Heimnetz oder VPN oder trage dein Netz zusätzlich ein.", origin(clientIP(r)), clientIP(r)))
+	if in.LocalOnly && !in.homeAllows(r) {
+		return conflict(fmt.Sprintf("Du bist gerade über %s (%s) verbunden und würdest dich aussperren. Verbinde dich über Heimnetz oder VPN oder trage dein Netz zusätzlich ein.", origin(in.visitorIP(r)), in.visitorIP(r)))
 	}
 	b, _ := json.Marshal(in)
 	if err := s.Store.SetSetting("remote.access", string(b)); err != nil {

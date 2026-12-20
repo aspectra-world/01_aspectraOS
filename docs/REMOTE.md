@@ -10,8 +10,12 @@ erreicht aspectraOS direkt. *Einstellungen → Fernzugriff* (Administratoren) hi
 - **Nur aus Heimnetz und VPN erreichbar:** aspectraOS beantwortet dann nur Anfragen aus privaten
   Netzen (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 für Tailscale/CGNAT, fc00::/7,
   Loopback, Link-Local) und optional weiteren Netzen in CIDR-Schreibweise. Alles andere bekommt
-  eine Seite „Nur im Heimnetz“. Grundlage ist die echte Absenderadresse der Verbindung,
-  `X-Forwarded-For` wird nicht beachtet. Ausnahme: Let's-Encrypt-Prüfungen
+  eine Seite „Nur im Heimnetz“. Grundlage ist die echte Absenderadresse der Verbindung. Kommt die
+  Anfrage über einen Reverse Proxy oder Tunnel (Nginx Proxy Manager, Traefik, Cloudflare Tunnel …),
+  muss zusätzlich jede Adresse erlaubt sein, die er nennt (`CF-Connecting-IP`, `X-Forwarded-For`,
+  `X-Real-IP`, `Forwarded`); nennt er keine lesbare, wird abgewiesen. Ein Proxy im Heimnetz macht
+  Besucher aus dem Internet also nicht zu „Heimnetz“. *Fernzugriff* zeigt einen Hinweis, wenn die
+  eigene Verbindung über einen Proxy läuft. Ausnahme: Let's-Encrypt-Prüfungen
   (`/.well-known/acme-challenge/`). Einschalten geht nur, wenn dein eigenes Gerät danach noch
   hineinkommt. Apps mit eigenem Port (Immich, Jellyfin …) sind davon nicht betroffen.
 - **HTTPS über das VPN:** Unter *System → HTTPS* lassen sich weitere Namen ins eigene Zertifikat

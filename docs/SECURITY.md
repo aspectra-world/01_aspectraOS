@@ -26,10 +26,13 @@ genau diesen Namen. Auf dem Anmeldebildschirm „Mit Passkey anmelden“.
 - **Bereich:** eine Wandtablet-Ansicht (sie sieht und schaltet, was darauf ist) oder einzelne Geräte.
 - **Gültigkeit:** 4 Stunden bis 30 Tage; „Beenden“ sperrt den Link sofort, auch auf offenen Geräten.
 - Gäste haben eigene Cookies (`aspectra_guest`), ersetzen also nie die Sitzung eines Familienmitglieds.
-- Der Server lässt für Gäste nur eine feste Liste von Endpunkten zu (Gerätesteuerung nur im Bereich,
-  Wetter, Kalender, Listen); alles andere antwortet 401. Server-, Docker-, Drucker-, App-, Musik- und
-  Container-Widgets werden aus der Gast-Ansicht entfernt. Der Token steht nach dem Öffnen nicht mehr
-  in der Adresszeile.
+- Der Server lässt für Gäste nur eine feste Liste von Endpunkten zu; alles andere antwortet 401.
+  Server-, Docker-, Drucker-, App-, Musik-, Paket- und Grundriss-Widgets werden aus der Gast-Ansicht
+  entfernt. Der Token steht nach dem Öffnen nicht mehr in der Adresszeile.
+- Gäste bekommen nur die Daten der Widgets, die auf ihrer Ansicht stehen, sonst 403: Listen nur die
+  dort gewählten, Termine nur mit Kalender- oder Nova-Widget (mit nur der Müllabfuhr nur die
+  Abholtermine), Putzplan, Essensplan, Strompreis, Abfahrten und Wetter nur mit ihrem Widget.
+  Gäste für einzelne Geräte sehen und schalten nur diese Geräte.
 
 ## Zertifikate über DNS-01
 

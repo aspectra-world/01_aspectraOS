@@ -1,6 +1,6 @@
 // Settings → Fernzugriff: reaching aspectraOS through the WireGuard VPN of the
 // router – which addresses work (with QR code), and "only home network and VPN".
-import { Copy, ExternalLink, QrCode, ShieldCheck, Wifi } from 'lucide-react'
+import { Copy, ExternalLink, QrCode, Route, ShieldCheck, Wifi } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, get, put } from '../lib/api'
 import { toast } from '../lib/live'
@@ -8,7 +8,7 @@ import { navigate } from '../lib/router'
 import { Badge, Button, ErrorNote, Modal, Section, Spinner, Toggle } from '../components/ui'
 
 type Addr = { host: string; http: string; https?: string }
-type Remote = { localOnly: boolean; extraNets: string[]; clientIP: string; origin: string; clientAllowed: boolean; addresses: Addr[]; https: boolean }
+type Remote = { localOnly: boolean; extraNets: string[]; clientIP: string; origin: string; clientAllowed: boolean; proxied?: boolean; addresses: Addr[]; https: boolean }
 
 export function RemoteSettings() {
   const [r, setR] = useState<Remote | null>(null)
@@ -39,6 +39,15 @@ export function RemoteSettings() {
           <div className="text-muted">Adresse deines Geräts: <span className="font-mono">{r.clientIP}</span></div>
         </div>
       </div>
+      {r.proxied && (
+        <div className="flex items-start gap-3 rounded-2xl bg-amber-500/15 p-4 text-sm">
+          <Route className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-300" />
+          <div>
+            <div className="font-medium">Diese Verbindung läuft über einen Proxy oder Tunnel</div>
+            <div className="text-muted">Etwa Nginx Proxy Manager, Traefik oder Cloudflare Tunnel. Was davor hängt, ist für alle erreichbar, die die Adresse kennen. aspectraOS steuert Docker, Dateien und dein Zuhause – besser nur über das VPN öffnen. „Nur Heimnetz und VPN“ prüft auch die Adresse, die der Proxy nennt, und weist Besucher aus dem Internet ab.</div>
+          </div>
+        </div>
+      )}
 
       <Section title="So erreichst du aspectraOS">
         <p className="text-sm text-muted">Über das WireGuard-VPN deines Routers bist du unterwegs im Heimnetz. Öffne dann eine dieser Adressen – am zuverlässigsten die IP-Adresse. Mit dem QR-Code geht es am Handy am schnellsten.</p>
