@@ -275,11 +275,14 @@ function IconBtn({ label, onClick, children, badge, active }: { label: string; o
 function Desktop({ user, dimmed }: { user: User; dimmed: boolean }) {
   const dockAt = useDockLayout()
   const editing = useEditMode()
+  const [scrolled, setScrolled] = useState(false)
   return (
-    <main style={dockAt.labels ? { ['--dock-fade' as string]: '175px' } : undefined}
-      className={cx('scroll-thin flex-1 overflow-y-auto px-5 pt-6 transition duration-500 sm:px-10', dimmed && 'scale-[0.985] opacity-60',
+    <main style={dockAt.labels ? { ['--dock-fade' as string]: '175px' } : undefined} data-scrolled={scrolled || undefined}
+      onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
+      className={cx('home-scroll scroll-thin flex-1 overflow-y-auto px-5 pt-6 transition-[transform,opacity] duration-500 sm:px-10', dimmed && 'scale-[0.985] opacity-60',
         dockAt.pos === 'bottom' ? (dockAt.labels ? 'pb-40' : 'pb-32') : 'pb-16', dockAt.pos === 'bottom' && !dockAt.autoHide && 'fade-under-dock',
         dockAt.pos === 'left' && !dockAt.autoHide && 'sm:pl-28', dockAt.pos === 'right' && !dockAt.autoHide && 'sm:pr-28')}>
+      <div className="home-scroll-blur -mx-5 -mt-6 sm:-mx-10" aria-hidden="true" />
       <div className="mx-auto max-w-5xl">
         <Suspense fallback={<div className="grid h-40 place-items-center"><Spinner /></div>}>
           <HomeGrid user={user} editing={editing} />

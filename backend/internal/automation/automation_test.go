@@ -132,6 +132,8 @@ func TestValidation(t *testing.T) {
 		"entity": {ID: "a", Name: "x", Trigger: Trigger{Type: "time", At: "10:00"}, Actions: []Action{{Type: "home", Entity: "../x", Service: "turn_on"}}},
 		"ctr":    {ID: "a", Name: "x", Trigger: Trigger{Type: "time", At: "10:00"}, Actions: []Action{{Type: "container", Container: "x", Op: "rm"}}},
 		"wait":   {ID: "a", Name: "x", Trigger: Trigger{Type: "time", At: "10:00"}, Actions: []Action{{Type: "wait", Seconds: 99999}}},
+		"update": {ID: "a", Name: "x", Trigger: Trigger{Type: "time", At: "03:00"}, Actions: []Action{{Type: "containers_update"}}},
+		"target": {ID: "a", Name: "x", Trigger: Trigger{Type: "time", At: "03:00"}, Actions: []Action{{Type: "containers_update", Targets: []string{"../etc"}}}},
 	}
 	for name, r := range bad {
 		if e.Save([]Rule{r}) == nil {
@@ -161,5 +163,28 @@ func TestHouseholdConditions(t *testing.T) {
 	}
 	if e.Save([]Rule{{ID: "x", Name: "x", Trigger: Trigger{Type: "time", At: "10:00"}, Conditions: []Condition{{Type: "price_below"}}, Actions: []Action{{Type: "wall", Wall: "dim"}}}}) == nil {
 		t.Error("price_below without limit accepted")
+	}
+}
+
+func TestNightlyContainerUpdate(t *testing.T) {
+	e, _, _ := setup(t)
+	var checked int
+	var got []string
+	var all bool
+	e.Deps.CheckUpdates = func(context.Context) error { checked++; return nil }
+	e.Deps.UpdateContainers = func(_ context.Context, a bool, ts []string) (string, error) {
+		all, got = a, ts
+		return "1 von 1 aktualisiert", nil
+	}
+	at := time.Date(2026, 12, 21, 3, 0, 0, 0, time.Local)
+	e.Now = func() time.Time { return at }
+	if err := e.Save([]Rule{{ID: "nacht", Name: "Nachts aktualisieren", Enabled: true, Trigger: Trigger{Type: "time", At: "03:00"},
+		Actions: []Action{{Type: "updates_check"}, {Type: "containers_update", Targets: []string{"local/web", "nas01/jellyfin"}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	e.tick()
+	waitFor(t, "ran", func() bool { return e.Runs()["nacht"].Result != "" })
+	if r := e.Runs()["nacht"].Result; r != "ok" || checked != 1 || all || strings.Join(got, ",") != "local/web,nas01/jellyfin" {
+		t.Fatalf("result %q checked %d all %v targets %v", r, checked, all, got)
 	}
 }

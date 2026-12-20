@@ -337,9 +337,30 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
 		// not tied to the request: a dropped connection must not abort a half-done swap
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		defer cancel()
-		res := Update(ctx, docker.New(s.Socket), cid, s.Self)
+		// ?progress=1: one JSON line per step ({"progress":…}), the result last ({"result":…})
+		var report Progress
+		enc := json.NewEncoder(w)
+		if r.URL.Query().Get("progress") == "1" {
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			fl, _ := w.(http.Flusher)
+			last := -1
+			report = func(step string, pct int) {
+				if pct == last {
+					return
+				}
+				last = pct
+				if enc.Encode(map[string]any{"progress": UpdateStep{Step: step, Pct: pct}}) == nil && fl != nil {
+					fl.Flush()
+				}
+			}
+		}
+		res := UpdateProgress(ctx, docker.New(s.Socket), cid, s.Self, report)
 		s.Log.Info("update done", "container", cid, "updated", res.Updated, "rolledBack", res.RolledBack, "error", res.Error)
-		json.NewEncoder(w).Encode(res)
+		if report != nil {
+			enc.Encode(map[string]any{"result": res})
+		} else {
+			enc.Encode(res)
+		}
 	case r.Method == http.MethodPost && r.URL.Path == "/aspectra/v1/self-update":
 		s.updMu.Lock()
 		defer s.updMu.Unlock()

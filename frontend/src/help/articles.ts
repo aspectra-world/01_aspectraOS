@@ -203,13 +203,17 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 - For ntfy: make up a topic, subscribe to it in the ntfy app, enter it here.`,
   },
   {
-    id: 'automations', group: G.home, title: { de: 'Automationen', en: 'Automations' }, keywords: 'automation regel wenn dann szene zeitplan', path: '/settings/automations', admin: true,
+    id: 'automations', group: G.home, title: { de: 'Automationen', en: 'Automations' }, keywords: 'automation regel wenn dann szene zeitplan container update nachts watchtower', path: '/settings/automations', admin: true,
     de: `Automationen verbinden Ereignisse mit Aktionen: **Wenn** etwas passiert (Uhrzeit, Klingel, jemand kommt heim, günstigster Strom, Paket zugestellt, Timer abgelaufen …), **dann** schalte Geräte, starte Szenen oder schicke eine Nachricht.
 
-Bedingungen wie „jemand ist zu Hause“ oder „nur nachts“ grenzen sie ein.`,
+Bedingungen wie „jemand ist zu Hause“ oder „nur nachts“ grenzen sie ein.
+
+**Container nachts aktualisieren:** Vorlage „Container nachts aktualisieren (3 Uhr)“ wählen und die Container ankreuzen – auf diesem Server und auf eingebundenen Docker-Hosts. Um 3 Uhr prüft aspectraOS, ob es neue Images gibt, und aktualisiert nur die gewählten Container mit Update, einen nach dem anderen; geht etwas schief, läuft der alte Container wieder. Statt einer Auswahl geht auch „Alle Container mit Update“. Apps aus dem App Store aktualisierst du unter Updates → Apps.`,
     en: `Automations connect events with actions: **when** something happens (a time, the doorbell, someone comes home, cheapest power, parcel delivered, timer finished …), **then** switch devices, start scenes or send a message.
 
-Conditions like "someone is at home" or "only at night" narrow them down.`,
+Conditions like "someone is at home" or "only at night" narrow them down.
+
+**Updating containers at night:** pick the template "Update containers at night (3 am)" and tick the containers – on this server and on connected Docker hosts. At 3 am aspectraOS checks for new images and updates only the chosen containers that have one, one after the other; if something goes wrong, the old container runs again. Instead of a selection you can also choose "All containers with an update". Apps from the App Store are updated under Updates → Apps.`,
   },
   {
     id: 'apps', group: G.apps, title: { de: 'Apps installieren', en: 'Installing apps' }, keywords: 'app store installieren nextcloud immich jellyfin vaultwarden', path: '/store',

@@ -87,7 +87,11 @@ func TestAppAccessAndPersonalImmich(t *testing.T) {
 		t.Errorf("user lost their account: %v", st)
 	}
 	// the task bar shows Photos to whoever has a connection; Home, Printing and Files are not set up here
-	ready := func(c *client) map[string]any { _, me := c.do("GET", "/api/access/me", "", nil); r, _ := me["ready"].(map[string]any); return r }
+	ready := func(c *client) map[string]any {
+		_, me := c.do("GET", "/api/access/me", "", nil)
+		r, _ := me["ready"].(map[string]any)
+		return r
+	}
 	if r := ready(mia); r["photos"] != true || r["smarthome"] != false || r["printing"] != false || r["files"] != false {
 		t.Errorf("ready with own connection: %v", r)
 	}

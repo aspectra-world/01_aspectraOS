@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"regexp"
 	"strings"
@@ -252,11 +253,31 @@ func checkHost(ctx context.Context, h Host) HostUpdates {
 	}
 	hu.Online, hu.AgentVersion, hu.CanUpdate = true, info.Version, hasFeature(info.Features, "update")
 	hu.CanSelf = hasFeature(info.Features, "self-update")
-	cs, err := c.Containers(ctx)
+	checked, ups, err := CheckContainers(ctx, c, nil)
 	if err != nil {
 		hu.Error = err.Error()
 		return hu
 	}
+	hu.Checked, hu.Containers = checked, ups
+	return hu
+}
+
+// CheckContainers compares the image digest of every container the engine of c
+// runs (skip leaves some out) with the registry's current one for its tag. It
+// returns how many were compared and those with an update or a check error.
+func CheckContainers(ctx context.Context, c *docker.Client, skip func(docker.ContainerSummary) bool) (int, []ContainerUpdate, error) {
+	out := []ContainerUpdate{}
+	all, err := c.Containers(ctx)
+	if err != nil {
+		return 0, out, err
+	}
+	cs := all[:0:0]
+	for _, x := range all {
+		if skip == nil || !skip(x) {
+			cs = append(cs, x)
+		}
+	}
+	checked := 0
 	// one registry lookup per image reference
 	type res struct {
 		digest string
@@ -291,9 +312,9 @@ func checkHost(ctx context.Context, h Host) HostUpdates {
 		if !ok {
 			continue // pinned by digest or started from an image id: nothing to compare
 		}
-		hu.Checked++
+		checked++
 		if rr.err != nil {
-			hu.Containers = append(hu.Containers, ContainerUpdate{ID: x.ID, Name: name, Image: x.Image, Error: "Registry nicht erreichbar: " + rr.err.Error()})
+			out = append(out, ContainerUpdate{ID: x.ID, Name: name, Image: x.Image, Error: "Registry nicht erreichbar: " + rr.err.Error()})
 			continue
 		}
 		ds, seen := local[x.ImageID]
@@ -311,10 +332,10 @@ func checkHost(ctx context.Context, h Host) HostUpdates {
 			}
 		}
 		if !current {
-			hu.Containers = append(hu.Containers, ContainerUpdate{ID: x.ID, Name: name, Image: x.Image, Update: true})
+			out = append(out, ContainerUpdate{ID: x.ID, Name: name, Image: x.Image, Update: true})
 		}
 	}
-	return hu
+	return checked, out, nil
 }
 
 func firstName(n []string) string {
@@ -334,9 +355,60 @@ func (r *Registry) UpdateContainer(ctx context.Context, hostID, containerID stri
 	if !docker.ValidID(containerID) {
 		return agent.UpdateResult{}, errors.New("ungültige Container-ID")
 	}
+	return r.updateStream(ctx, h, containerID, nil)
+}
+
+// UpdateContainerProgress is UpdateContainer with the agent's steps as they
+// happen. Agents before 0.12.5 answer with the result alone; then there are no steps.
+func (r *Registry) UpdateContainerProgress(ctx context.Context, hostID, containerID string, report agent.Progress) (agent.UpdateResult, error) {
+	h, ok := r.Get(hostID)
+	if !ok {
+		return agent.UpdateResult{}, errors.New("unbekannter Docker-Host")
+	}
+	if !docker.ValidID(containerID) {
+		return agent.UpdateResult{}, errors.New("ungültige Container-ID")
+	}
+	return r.updateStream(ctx, h, containerID, report)
+}
+
+func (r *Registry) updateStream(ctx context.Context, h Host, containerID string, report agent.Progress) (agent.UpdateResult, error) {
 	var res agent.UpdateResult
-	err := docker.NewRemote(h.URL, h.Token, h.Fingerprint).Raw(ctx, "POST", "/aspectra/v1/containers/"+containerID+"/update", nil, nil, &res)
-	return res, err
+	resp, err := docker.NewRemote(h.URL, h.Token, h.Fingerprint).Stream(ctx, "POST", "/aspectra/v1/containers/"+containerID+"/update", url.Values{"progress": {"1"}})
+	if err != nil {
+		return res, err
+	}
+	defer resp.Body.Close()
+	return decodeUpdate(resp.Body, report)
+}
+
+// decodeUpdate reads an agent's answer: progress lines and the result, or (older
+// agents) the result alone.
+func decodeUpdate(body io.Reader, report agent.Progress) (agent.UpdateResult, error) {
+	var res agent.UpdateResult
+	dec := json.NewDecoder(body)
+	for {
+		var line struct {
+			Progress *agent.UpdateStep   `json:"progress"`
+			Result   *agent.UpdateResult `json:"result"`
+		}
+		raw := json.RawMessage{}
+		if err := dec.Decode(&raw); err != nil {
+			return res, fmt.Errorf("Antwort des Agents unvollständig: %w", err)
+		}
+		if err := json.Unmarshal(raw, &line); err != nil {
+			return res, err
+		}
+		switch {
+		case line.Progress != nil:
+			if report != nil {
+				report(line.Progress.Step, line.Progress.Pct)
+			}
+		case line.Result != nil:
+			return *line.Result, nil
+		default: // an older agent: the result itself
+			return res, json.Unmarshal(raw, &res)
+		}
+	}
 }
 
 // UpdateAgent asks the host's agent to pull its newest image and replace itself.

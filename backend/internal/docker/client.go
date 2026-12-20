@@ -43,6 +43,11 @@ func New(socket string) *Client {
 // NewRemote talks to an aspectra-agent on another Docker host. The agent's
 // self-signed certificate is pinned by its SHA-256 fingerprint, so no CA is
 // involved and a different certificate is always rejected.
+// NewHTTP talks plain HTTP to baseURL (tests; agents are always reached with NewRemote).
+func NewHTTP(baseURL, token string) *Client {
+	return &Client{hc: &http.Client{}, base: strings.TrimRight(baseURL, "/"), token: token}
+}
+
 func NewRemote(baseURL, token, fingerprint string) *Client {
 	want := strings.ToLower(strings.ReplaceAll(fingerprint, ":", ""))
 	tr := &http.Transport{
@@ -422,6 +427,14 @@ func (c *Client) RemoveImage(ctx context.Context, id string) error {
 
 // Pull pulls an image and reports coarse progress lines.
 func (c *Client) Pull(ctx context.Context, ref string, progress func(string)) error {
+	return c.PullProgress(ctx, ref, progress, nil)
+}
+
+// PullProgress also reports how far the pull is, 0..1: every layer counts the
+// same, its download is 70 % of it and unpacking the rest (layers that already
+// exist count as done). Layers announce themselves while the pull runs, so the
+// value is kept from going back.
+func (c *Client) PullProgress(ctx context.Context, ref string, progress func(string), fraction func(float64)) error {
 	name, tag := SplitRef(ref)
 	resp, err := c.do(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {name}, "tag": {tag}}, nil)
 	if err != nil {
@@ -429,11 +442,16 @@ func (c *Client) Pull(ctx context.Context, ref string, progress func(string)) er
 	}
 	defer resp.Body.Close()
 	dec := json.NewDecoder(resp.Body)
+	var layers pullLayers
 	for {
 		var m struct {
-			Status string `json:"status"`
-			ID     string `json:"id"`
-			Error  string `json:"error"`
+			Status         string `json:"status"`
+			ID             string `json:"id"`
+			Error          string `json:"error"`
+			ProgressDetail struct {
+				Current int64 `json:"current"`
+				Total   int64 `json:"total"`
+			} `json:"progressDetail"`
 		}
 		if err := dec.Decode(&m); err != nil {
 			if errors.Is(err, io.EOF) {
@@ -447,7 +465,64 @@ func (c *Client) Pull(ctx context.Context, ref string, progress func(string)) er
 		if progress != nil && m.Status != "" && !strings.HasPrefix(m.Status, "Downloading") && !strings.HasPrefix(m.Status, "Extracting") {
 			progress(strings.TrimSpace(m.ID + " " + m.Status))
 		}
+		if fraction != nil {
+			if f, ok := layers.see(m.ID, m.Status, m.ProgressDetail.Current, m.ProgressDetail.Total); ok {
+				fraction(f)
+			}
+		}
 	}
+}
+
+// pullLayers adds up the per-layer messages of a pull into one fraction.
+type pullLayers struct {
+	done    map[string]float64
+	last    float64
+	started bool // Docker names every layer first; count only once the work begins
+}
+
+func (p *pullLayers) see(id, status string, cur, total int64) (float64, bool) {
+	if len(id) != 12 { // layer ids; skip the tag line, "Digest:", "Status:"
+		return 0, false
+	}
+	if p.done == nil {
+		p.done = map[string]float64{}
+	}
+	part := func(f float64) float64 {
+		if total > 0 {
+			return f * float64(min(cur, total)) / float64(total)
+		}
+		return 0
+	}
+	switch {
+	case strings.HasPrefix(status, "Pulling fs layer"), strings.HasPrefix(status, "Waiting"):
+		p.done[id] = max(p.done[id], 0)
+	case strings.HasPrefix(status, "Downloading"):
+		p.done[id] = max(p.done[id], part(0.7))
+	case strings.HasPrefix(status, "Verifying"), strings.HasPrefix(status, "Download complete"):
+		p.done[id] = max(p.done[id], 0.7)
+	case strings.HasPrefix(status, "Extracting"):
+		p.done[id] = max(p.done[id], 0.7+part(0.3))
+	case strings.HasPrefix(status, "Pull complete"), strings.HasPrefix(status, "Already exists"):
+		p.done[id] = 1
+	default:
+		return 0, false
+	}
+	if !strings.HasPrefix(status, "Pulling fs layer") && !strings.HasPrefix(status, "Waiting") && !strings.HasPrefix(status, "Already exists") {
+		p.started = true
+	}
+	if !p.started {
+		return 0, false
+	}
+	sum := 0.0
+	for _, v := range p.done {
+		sum += v
+	}
+	f := max(p.last, sum/float64(len(p.done)))
+	if f-p.last < 0.01 && f < 1 {
+		return 0, false
+	}
+	p.last = f
+	return f, true
 }
 
 // SplitRef splits "repo/name:tag" (or "@sha256:...") into name and tag/digest.
@@ -540,6 +615,38 @@ func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
 // Raw performs a request with the path used as given (no API version
 // prefix) and decodes a JSON response into out (if not nil). Used for the
 // agent's own endpoints and for passing complete objects through unchanged.
+// Stream is Raw for answers that come in pieces: it hands back the open
+// response (status already checked). Like Raw, path is taken as it is (no API
+// version added). The caller closes the body.
+func (c *Client) Stream(ctx context.Context, method, path string, q url.Values) (*http.Response, error) {
+	u := c.base + path
+	if len(q) > 0 {
+		u += "?" + q.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Docker nicht erreichbar: %w", err)
+	}
+	if resp.StatusCode >= 400 {
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		var m struct{ Message string }
+		json.Unmarshal(b, &m)
+		if m.Message == "" {
+			m.Message = strings.TrimSpace(string(b))
+		}
+		return nil, &APIError{Status: resp.StatusCode, Message: m.Message}
+	}
+	return resp, nil
+}
+
 func (c *Client) Raw(ctx context.Context, method, path string, q url.Values, body, out any) error {
 	var rd io.Reader
 	if body != nil {

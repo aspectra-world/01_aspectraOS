@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -56,6 +57,52 @@ func RunHost(ctx context.Context, timeout time.Duration, name string, args ...st
 		"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=LC_ALL=C",
 		"--", name}
 	return Run(ctx, timeout+time.Minute, "systemd-run", append(full, args...)...)
+}
+
+// RunHostLines is RunHost that also hands each output line to onLine while the
+// command runs (for progress); the whole output is returned as with RunHost.
+func RunHostLines(ctx context.Context, timeout time.Duration, onLine func(string), name string, args ...string) (string, error) {
+	cmdName, cmdArgs, wait := name, args, timeout
+	if _, err := exec.LookPath("systemd-run"); err == nil && systemdRunning() {
+		cmdName = "systemd-run"
+		cmdArgs = append([]string{"--wait", "--pipe", "--collect", "--quiet", "--service-type=exec",
+			fmt.Sprintf("--unit=aspectra-pkg-%d", time.Now().UnixNano()),
+			fmt.Sprintf("--property=RuntimeMaxSec=%d", int(timeout.Seconds())),
+			"--setenv=DEBIAN_FRONTEND=noninteractive", "--setenv=LC_ALL=C",
+			"--", name}, args...)
+		wait = timeout + time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, cmdName, cmdArgs...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive")
+	pr, pw := io.Pipe()
+	cmd.Stdout, cmd.Stderr = pw, pw
+	var out strings.Builder
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		sc := bufio.NewScanner(pr)
+		sc.Buffer(make([]byte, 64<<10), 1<<20)
+		for sc.Scan() {
+			line := sc.Text()
+			out.WriteString(line + "\n")
+			if onLine != nil {
+				onLine(line)
+			}
+		}
+		io.Copy(io.Discard, pr)
+	}()
+	err := cmd.Run()
+	pw.Close()
+	<-done
+	if ctx.Err() == context.DeadlineExceeded {
+		return out.String(), fmt.Errorf("%s: Zeitüberschreitung", name)
+	}
+	if err != nil {
+		return out.String(), fmt.Errorf("%s: %v: %s", name, err, lastLines(out.String(), 5))
+	}
+	return out.String(), nil
 }
 
 func systemdRunning() bool {

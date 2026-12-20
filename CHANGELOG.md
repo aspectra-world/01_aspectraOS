@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.12.5 – 2026-12-20
+
+### Deutsch
+- **Echter Fortschritt bei Updates:** Der Balken blieb bei Container-Updates bisher bei 20 % stehen, bis alles fertig war. Jetzt zeigt er jeden Schritt:
+  - Image laden, gemessen an den heruntergeladenen und entpackten Schichten
+  - Container anhalten, neu anlegen und warten, bis er läuft
+  - alten Container entfernen
+
+  Das gilt für Container auf diesem Server und auf eingebundenen Docker-Hosts. Für Docker-Hosts braucht es den aspectra-agent ab 0.12.5; ältere Agents funktionieren weiter, nur ohne Zwischenschritte.
+- System- und Docker-Updates über apt zeigen jetzt ebenfalls den Fortschritt beim Herunterladen und Installieren der Pakete.
+- **Container nachts automatisch aktualisieren:**
+  - Automationen haben zwei neue Aktionen: „Nach Updates suchen“ und „Container aktualisieren“.
+  - Bei „Container aktualisieren“ wählst du Container von diesem Server und von eingebundenen Docker-Hosts per Häkchen, oder „Alle Container mit Update“.
+  - Zur gewählten Zeit prüft aspectraOS und aktualisiert nur die Container mit neuem Image, einen nach dem anderen. Geht etwas schief, läuft der alte Container wieder.
+  - Dafür gibt es die Vorlage „Container nachts aktualisieren (3 Uhr)“.
+- Die Update-Prüfung schaut jetzt auch nach neuen Images für Container auf diesem Server, die nicht aus dem App Store stammen. Sie stehen unter *Server → Updates* in „Container auf diesem Server“.
+- Homescreen: Beim Scrollen verschwindet der Inhalt oben weich und leicht unscharf unter der Kopfleiste, statt hart abgeschnitten zu werden.
+
+### English
+- **Real progress for updates:** container updates used to sit at 20 % until everything was done. The bar now follows every step:
+  - pulling the image, measured by downloaded and unpacked layers
+  - stopping, re-creating and waiting until the container runs
+  - removing the old container
+
+  This works for containers on this server and on connected Docker hosts. Docker hosts need aspectra-agent 0.12.5 or later; older agents keep working, just without the steps in between.
+- System and Docker updates through apt now also show progress while downloading and installing packages.
+- **Update containers automatically at night:**
+  - Automations have two new actions: "Check for updates" and "Update containers".
+  - For "Update containers" you tick containers on this server and on connected Docker hosts, or choose "All containers with an update".
+  - At the chosen time aspectraOS checks and updates only the containers with a new image, one after the other. If something goes wrong, the old container runs again.
+  - The template "Update containers at night (3 am)" sets this up.
+- The update check now also looks for new images of containers on this server that are not from the App Store. They are listed under *Server → Updates* in "Containers on this server".
+- Home screen: when scrolling, content now fades out softly with a light blur under the header instead of being cut off.
+
 ## 0.12.4 – 2026-12-20
 
 ### Deutsch

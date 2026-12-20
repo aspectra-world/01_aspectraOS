@@ -135,6 +135,25 @@ func asList(v any) []any {
 // container with the same configuration. On any failure after the old
 // container was stopped, the old container is restored.
 func Update(ctx context.Context, dc *docker.Client, id, selfHost string) UpdateResult {
+	return UpdateProgress(ctx, dc, id, selfHost, nil)
+}
+
+// UpdateStep is one progress line of a streamed update.
+type UpdateStep struct {
+	Step string `json:"step"`
+	Pct  int    `json:"pct"`
+}
+
+// Progress reports a step of an update and where the bar stands (0..100).
+type Progress func(step string, pct int)
+
+// UpdateProgress is Update with a report of each step: loading the image is the
+// long part (5–70 %, measured by its layers), then stopping, re-creating,
+// waiting until it runs (80–95 %) and removing the old container.
+func UpdateProgress(ctx context.Context, dc *docker.Client, id, selfHost string, report Progress) UpdateResult {
+	if report == nil {
+		report = func(string, int) {}
+	}
 	var lg logger
 	res := func(r UpdateResult) UpdateResult { r.Log = lg.b.String(); return r }
 
@@ -163,7 +182,8 @@ func Update(ctx context.Context, dc *docker.Client, id, selfHost string) UpdateR
 	}
 
 	lg.f("Image laden: %s", ref)
-	if err := dc.Pull(ctx, ref, nil); err != nil {
+	report("Image laden", 5)
+	if err := dc.PullProgress(ctx, ref, nil, func(f float64) { report("Image laden", 5+int(65*f)) }); err != nil {
 		r.Error = "Image konnte nicht geladen werden: " + err.Error()
 		return res(r)
 	}
@@ -185,6 +205,7 @@ func Update(ctx context.Context, dc *docker.Client, id, selfHost string) UpdateR
 	backup := fmt.Sprintf("%s-aspectra-old-%d", name, time.Now().Unix())
 
 	lg.f("Container %s anhalten", name)
+	report("Container anhalten", 72)
 	if wasRunning {
 		if err := dc.Raw(ctx, "POST", docker.V+"/containers/"+fullID+"/stop", url.Values{"t": {"30"}}, nil, nil); err != nil {
 			r.Error = "Container ließ sich nicht stoppen: " + err.Error()
@@ -219,6 +240,7 @@ func Update(ctx context.Context, dc *docker.Client, id, selfHost string) UpdateR
 	}
 
 	lg.f("Neuen Container anlegen")
+	report("Neuen Container anlegen", 76)
 	var created struct{ Id string }
 	if err := dc.Raw(ctx, "POST", docker.V+"/containers/create", url.Values{"name": {name}}, body, &created); err != nil {
 		return restore("", fmt.Errorf("neuer Container konnte nicht angelegt werden: %w", err))
@@ -227,11 +249,13 @@ func Update(ctx context.Context, dc *docker.Client, id, selfHost string) UpdateR
 		if err := dc.Raw(ctx, "POST", docker.V+"/containers/"+created.Id+"/start", nil, nil, nil); err != nil {
 			return restore(created.Id, fmt.Errorf("neuer Container startet nicht: %w", err))
 		}
-		if err := waitHealthy(ctx, dc, created.Id, &lg); err != nil {
+		report("Warten, bis der Container läuft", 80)
+		if err := waitHealthy(ctx, dc, created.Id, &lg, func(f float64) { report("Warten, bis der Container läuft", 80+int(15*f)) }); err != nil {
 			return restore(created.Id, err)
 		}
 	}
 	lg.f("Alten Container entfernen (Volumes bleiben erhalten)")
+	report("Alten Container entfernen", 97)
 	if err := dc.Raw(ctx, "DELETE", docker.V+"/containers/"+fullID, nil, nil, nil); err != nil {
 		lg.f("Hinweis: alter Container %s blieb erhalten: %v", backup, err)
 	}
@@ -242,7 +266,7 @@ func Update(ctx context.Context, dc *docker.Client, id, selfHost string) UpdateR
 
 // waitHealthy waits until the container is running (and healthy, if it has a
 // health check) and stays up for a moment.
-func waitHealthy(ctx context.Context, dc *docker.Client, id string, lg *logger) error {
+func waitHealthy(ctx context.Context, dc *docker.Client, id string, lg *logger, step func(float64)) error {
 	deadline := time.Now().Add(120 * time.Second)
 	stable := 0
 	for time.Now().Before(deadline) {
@@ -268,6 +292,7 @@ func waitHealthy(ctx context.Context, dc *docker.Client, id string, lg *logger) 
 			return nil
 		case st.Health == nil && st.Running && !st.Restarting:
 			stable++
+			step(float64(stable) / 5)
 			if stable >= 5 { // running without restarts for ~5 s
 				lg.f("Container läuft stabil")
 				return nil

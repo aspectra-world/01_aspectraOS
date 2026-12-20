@@ -9,7 +9,7 @@ type Component = { installed: string; available: string; update: boolean; error?
 type AppUpdate = { id: string; name: string; installedVersion: string; availableVersion: string; catalogUpdate: boolean; imageUpdates: string[]; notice: string; critical: boolean; changelog: string; checkErrors: string[] }
 type HostContainer = { id: string; name: string; image: string; update: boolean; error?: string }
 type HostUpdates = { id: string; name: string; online: boolean; agentVersion: string; canUpdate: boolean; canSelfUpdate?: boolean; error?: string; containers: HostContainer[]; checked: number }
-type Result = { lastCheck: number; apps: AppUpdate[]; docker: Component; compose: Component; system: Component; systemPackages: string[]; aspectra: Component; rebootNeeded: boolean; count: number; hosts?: HostUpdates[] }
+type Result = { lastCheck: number; apps: AppUpdate[]; docker: Component; compose: Component; system: Component; systemPackages: string[]; aspectra: Component; rebootNeeded: boolean; count: number; hosts?: HostUpdates[]; local?: HostContainer[]; localError?: string }
 type Settings = { autoCheck: boolean; checkHours: number; autoApps: 'off' | 'selected' | 'all'; windowStart: string; windowEnd: string; notifySuccess: boolean; notifyFailure: boolean; autoDocker: boolean; autoSystem: boolean; paused: boolean }
 
 const updateKinds = 'app-update,docker-update,system-update,compose-update,aspectra-update,host-update'
@@ -100,6 +100,8 @@ function Overview() {
         )}
       </Section>
 
+      {(r.local ?? []).some((c) => c.update || c.error) && <LocalSection items={r.local!} busy={busy} />}
+
       {(r.hosts?.length ?? 0) > 0 && <HostsSection hosts={r.hosts!} busy={busy} server={r.aspectra.installed} />}
 
       <Section title="System">
@@ -159,6 +161,32 @@ export function AgentCommand({ intro }: { intro?: string }) {
       </div>
       <p className="text-xs text-muted">Lädt das neueste Agent-Image, entfernt den alten Container und startet den neuen mit denselben Einstellungen. Schlüssel und Zertifikat liegen im Volume <code>aspectra-agent</code> und bleiben gleich – in aspectraOS musst du nichts neu einrichten.{hostNet && ' Im Host-Netz entfällt -p 7443:7443; der Agent ist trotzdem unter Port 7443 erreichbar.'}</p>
     </div>
+  )
+}
+
+/** Containers of this server outside the App Store with a newer image. */
+function LocalSection({ items, busy }: { items: HostContainer[]; busy: (target: string) => boolean }) {
+  const ups = items.filter((c) => c.update)
+  const errs = items.filter((c) => c.error)
+  const go = async (c: HostContainer) => {
+    try { trackJob(await post<Job>(`/docker/containers/${c.id}/update`)) } catch (e) { toast('error', c.name, (e as Error).message) }
+  }
+  return (
+    <Section title="Container auf diesem Server">
+      <div className="overflow-hidden rounded-2xl border border-line">
+        {ups.map((c) => (
+          <div key={c.id} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
+            <div className="min-w-0 flex-1"><div className="truncate font-medium">{c.name}</div><div className="truncate font-mono text-xs text-muted">{c.image} · neues Image verfügbar</div></div>
+            <Button size="sm" variant="primary" disabled={busy(c.name)} onClick={() => go(c)}>Aktualisieren</Button>
+          </div>
+        ))}
+        {errs.length > 0 && (
+          <details className="px-4 py-2.5 text-xs text-muted"><summary className="cursor-pointer">{errs.length} Container konnten nicht geprüft werden</summary>
+            <ul className="mt-1.5 space-y-1">{errs.map((c) => <li key={c.id} className="font-mono">{c.name}: {c.error}</li>)}</ul></details>
+        )}
+      </div>
+      <p className="text-xs text-muted">Automatisch jede Nacht: Einstellungen → Automationen → Vorlage „Container nachts aktualisieren“.</p>
+    </Section>
   )
 }
 

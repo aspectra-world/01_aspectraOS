@@ -160,6 +160,11 @@ func main() {
 			au.Record("automation", action, target, err, detail)
 		},
 		AtHome: hm.HomeCount,
+		CheckUpdates: func(ctx context.Context) error {
+			_, err := up.Check(ctx)
+			return err
+		},
+		UpdateContainers: up.UpdateContainers,
 	})
 	bus.Subscribe(auto.Handle)
 	pr.OnEvent = func(kind, level, title, body, key string) {

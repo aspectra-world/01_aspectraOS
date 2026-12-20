@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -68,16 +69,19 @@ type Component struct {
 }
 
 type Result struct {
-	LastCheck    int64                 `json:"lastCheck"`
-	Apps         []apps.AppUpdate      `json:"apps"`
-	Docker       Component             `json:"docker"`
-	Compose      Component             `json:"compose"`
-	System       Component             `json:"system"`
-	SystemPkgs   []string              `json:"systemPackages"`
-	Aspectra     Component             `json:"aspectra"`
-	Hosts        []remotes.HostUpdates `json:"hosts"`
-	RebootNeeded bool                  `json:"rebootNeeded"`
-	Count        int                   `json:"count"`
+	LastCheck  int64                 `json:"lastCheck"`
+	Apps       []apps.AppUpdate      `json:"apps"`
+	Docker     Component             `json:"docker"`
+	Compose    Component             `json:"compose"`
+	System     Component             `json:"system"`
+	SystemPkgs []string              `json:"systemPackages"`
+	Aspectra   Component             `json:"aspectra"`
+	Hosts      []remotes.HostUpdates `json:"hosts"`
+	// containers on this server outside the App Store (those are under Apps)
+	Local        []remotes.ContainerUpdate `json:"local"`
+	LocalError   string                    `json:"localError,omitempty"`
+	RebootNeeded bool                      `json:"rebootNeeded"`
+	Count        int                       `json:"count"`
 }
 
 type Service struct {
@@ -197,6 +201,22 @@ func (s *Service) Check(ctx context.Context) (Result, error) {
 	if r.System.Update {
 		r.Count++
 	}
+	r.Local = []remotes.ContainerUpdate{}
+	if s.Docker != nil {
+		self, _ := os.Hostname()
+		_, ups, err := remotes.CheckContainers(ctx, s.Docker, func(c docker.ContainerSummary) bool {
+			return strings.HasPrefix(c.Labels["com.docker.compose.project"], "aspectra-app-") || (self != "" && strings.HasPrefix(c.ID, self))
+		})
+		if err != nil {
+			r.LocalError = err.Error()
+		}
+		r.Local = ups
+		for _, c := range ups {
+			if c.Update {
+				r.Count++
+			}
+		}
+	}
 	s.Self.Check(ctx) // cached separately; merged in Cached()
 	if s.Remotes != nil {
 		r.Hosts = s.Remotes.CheckUpdates(ctx)
@@ -279,11 +299,11 @@ func (s *Service) UpdateDocker(trigger, user string) (jobs.Info, error) {
 		if _, err := system.RunHost(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
 			return err
 		}
-		j.Step("Docker-Pakete aktualisieren", 30)
+		j.Step("Docker-Pakete herunterladen", 15)
 		system.RunHost(ctx, time.Minute, "apt-mark", append([]string{"unhold"}, dockerPkgs...)...)
 		defer system.RunHost(context.Background(), time.Minute, "apt-mark", append([]string{"hold"}, dockerPkgs...)...)
 		args := append([]string{"install", "-y", "-q", "--only-upgrade", "-o", "Dpkg::Options::=--force-confold"}, dockerPkgs...)
-		if out, err := system.RunHost(ctx, 30*time.Minute, "apt-get", args...); err != nil {
+		if out, err := aptWithStatus(ctx, j, 30*time.Minute, args...); err != nil {
 			j.Logf("%s", out)
 			return err
 		}
@@ -312,18 +332,54 @@ func (s *Service) UpdateDocker(trigger, user string) (jobs.Info, error) {
 	})
 }
 
+// aptWithStatus runs apt-get with its machine-readable status on stdout and
+// moves the job along: downloading 15–45 %, installing 45–90 %.
+func aptWithStatus(ctx context.Context, j *jobs.Job, timeout time.Duration, args ...string) (string, error) {
+	installing := false
+	full := append([]string{"-o", "APT::Status-Fd=1"}, args...)
+	return system.RunHostLines(ctx, timeout, func(line string) {
+		kind, pct, ok := aptStatus(line)
+		if !ok {
+			return
+		}
+		switch kind {
+		case "dlstatus":
+			j.Progress(15 + int(30*pct/100))
+		case "pmstatus":
+			if !installing {
+				installing = true
+				j.Step("Pakete installieren", 45)
+			}
+			j.Progress(45 + int(45*pct/100))
+		}
+	}, "apt-get", full...)
+}
+
+// aptStatus reads "dlstatus:1:42.5:…" / "pmstatus:pkg:42.5:…" lines of APT::Status-Fd.
+func aptStatus(line string) (string, float64, bool) {
+	parts := strings.SplitN(line, ":", 4)
+	if len(parts) < 4 || (parts[0] != "dlstatus" && parts[0] != "pmstatus") {
+		return "", 0, false
+	}
+	p, err := strconv.ParseFloat(parts[2], 64)
+	if err != nil {
+		return "", 0, false
+	}
+	return parts[0], min(max(p, 0), 100), true
+}
+
 func (s *Service) UpdateSystem(trigger, user string) (jobs.Info, error) {
 	if !s.Host.Managed {
 		return jobs.Info{}, system.ErrUnavailable
 	}
 	return s.Jobs.Start("system-update", "system", trigger, user, func(j *jobs.Job) error {
 		ctx := context.Background()
-		j.Step("Paketquellen aktualisieren", 10)
+		j.Step("Paketquellen aktualisieren", 5)
 		if _, err := system.RunHost(ctx, 5*time.Minute, "apt-get", "update", "-q"); err != nil {
 			return err
 		}
-		j.Step("Systempakete aktualisieren", 30)
-		out, err := system.RunHost(ctx, 60*time.Minute, "apt-get", "upgrade", "-y", "-q", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-confdef")
+		j.Step("Systempakete herunterladen", 15)
+		out, err := aptWithStatus(ctx, j, 60*time.Minute, "upgrade", "-y", "-q", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-confdef")
 		for _, l := range strings.Split(out, "\n") {
 			if strings.HasPrefix(l, "Setting up") || strings.HasPrefix(l, "Unpacking") {
 				j.Logf("%s", l)
@@ -434,6 +490,10 @@ func (s *Service) tick(ctx context.Context) {
 // aspectra-agent (pull, re-create with the same settings, health check,
 // automatic restore of the old container on failure).
 func (s *Service) UpdateHostContainer(hostID, containerID, user string) (jobs.Info, error) {
+	return s.updateHostContainer(hostID, containerID, "manual", user)
+}
+
+func (s *Service) updateHostContainer(hostID, containerID, trigger, user string) (jobs.Info, error) {
 	h, ok := s.Remotes.Get(hostID)
 	if !ok {
 		return jobs.Info{}, errors.New("unbekannter Docker-Host")
@@ -456,11 +516,11 @@ func (s *Service) UpdateHostContainer(hostID, containerID, user string) (jobs.In
 			cancel()
 		}
 	}
-	return s.Jobs.Start("host-update", h.Name+"/"+name, "manual", user, func(j *jobs.Job) error {
-		j.Step(fmt.Sprintf("%s auf %s aktualisieren (Image laden, neu erstellen, prüfen)", name, h.Name), 20)
+	return s.Jobs.Start("host-update", h.Name+"/"+name, trigger, user, func(j *jobs.Job) error {
+		j.Step(fmt.Sprintf("%s auf %s aktualisieren", name, h.Name), 2)
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 		defer cancel()
-		res, err := s.Remotes.UpdateContainer(ctx, hostID, containerID)
+		res, err := s.Remotes.UpdateContainerProgress(ctx, hostID, containerID, stepper(j))
 		for _, l := range strings.Split(strings.TrimSpace(res.Log), "\n") {
 			if l != "" {
 				j.Logf("%s", l)
@@ -493,6 +553,10 @@ var ErrManagedApp = errors.New("Dieser Container gehört zu einer App aus dem Ap
 // container: pull its image, re-create it with the same settings when the
 // image changed, wait until it runs (or is healthy), otherwise restore the old one.
 func (s *Service) UpdateLocalContainer(containerID, user string) (jobs.Info, error) {
+	return s.updateLocalContainer(containerID, "manual", user)
+}
+
+func (s *Service) updateLocalContainer(containerID, trigger, user string) (jobs.Info, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var c struct {
@@ -507,11 +571,11 @@ func (s *Service) UpdateLocalContainer(containerID, user string) (jobs.Info, err
 	}
 	name := strings.TrimPrefix(c.Name, "/")
 	self, _ := os.Hostname() // aspectrad itself, when it runs in a container (development)
-	return s.Jobs.Start("container-update", name, "manual", user, func(j *jobs.Job) error {
-		j.Step(name+" aktualisieren (Image laden, neu erstellen, prüfen)", 20)
+	return s.Jobs.Start("container-update", name, trigger, user, func(j *jobs.Job) error {
+		j.Step(name+" aktualisieren", 2)
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 		defer cancel()
-		res := agent.Update(ctx, s.Docker, containerID, self)
+		res := agent.UpdateProgress(ctx, s.Docker, containerID, self, stepper(j))
 		for _, l := range strings.Split(strings.TrimSpace(res.Log), "\n") {
 			if l != "" {
 				j.Logf("%s", l)
@@ -528,8 +592,132 @@ func (s *Service) UpdateLocalContainer(containerID, user string) (jobs.Info, err
 		if !res.Updated {
 			j.Logf("Container war bereits aktuell")
 		}
+		s.markLocalContainer(containerID)
 		return nil
 	})
+}
+
+// markLocalContainer removes an updated container of this server from the cached list.
+func (s *Service) markLocalContainer(containerID string) {
+	s.checkMu.Lock()
+	defer s.checkMu.Unlock()
+	var r Result
+	if json.Unmarshal([]byte(s.Store.Setting("updates.cache", "{}")), &r) != nil {
+		return
+	}
+	keep := []remotes.ContainerUpdate{}
+	for _, c := range r.Local {
+		if c.ID == containerID && c.Update {
+			r.Count--
+			continue
+		}
+		keep = append(keep, c)
+	}
+	r.Local = keep
+	b, _ := json.Marshal(r)
+	s.Store.SetSetting("updates.cache", string(b))
+	s.Hub.Publish("updates", s.Cached())
+}
+
+// UpdateContainers is what an automation runs at night: check again, then update
+// the containers that have a new image – all of them, or only those named in
+// targets ("local/<name>" for this server, "<host id>/<name>" for a Docker host).
+// One after the other; it returns when all are done and says how it went.
+func (s *Service) UpdateContainers(ctx context.Context, all bool, targets []string) (string, error) {
+	r, err := s.Check(ctx)
+	if err != nil {
+		return "", err
+	}
+	todo := pick(r, all, targets)
+	if len(todo) == 0 {
+		return "keine Updates", nil
+	}
+	var failed []string
+	for _, c := range todo {
+		var info jobs.Info
+		if c.host == "" {
+			info, err = s.updateLocalContainer(c.id, "automation", "automation")
+		} else {
+			info, err = s.updateHostContainer(c.host, c.id, "automation", "automation")
+		}
+		if err == nil {
+			err = s.waitJob(ctx, info.ID)
+		}
+		if err != nil {
+			failed = append(failed, c.name+": "+err.Error())
+		}
+	}
+	done := fmt.Sprintf("%d von %d aktualisiert", len(todo)-len(failed), len(todo))
+	if len(failed) > 0 {
+		return done, fmt.Errorf("%s; %s", done, strings.Join(failed, "; "))
+	}
+	return done, nil
+}
+
+type candidate struct{ host, id, name string }
+
+// pick: the containers of a check that have an update and are wanted.
+func pick(r Result, all bool, targets []string) []candidate {
+	want := map[string]bool{}
+	for _, t := range targets {
+		want[t] = true
+	}
+	var todo []candidate
+	for _, c := range r.Local {
+		if c.Update && (all || want["local/"+c.Name]) {
+			todo = append(todo, candidate{"", c.ID, c.Name})
+		}
+	}
+	for _, h := range r.Hosts {
+		if !h.CanUpdate {
+			continue
+		}
+		for _, c := range h.Containers {
+			if c.Update && (all || want[h.ID+"/"+c.Name]) {
+				todo = append(todo, candidate{h.ID, c.ID, c.Name})
+			}
+		}
+	}
+	return todo
+}
+
+// waitJob waits until a job has finished; an error when it did not succeed.
+func (s *Service) waitJob(ctx context.Context, id int64) error {
+	for {
+		in, _, err := s.Jobs.Get(id)
+		if err != nil {
+			return err
+		}
+		switch in.Status {
+		case "succeeded":
+			return nil
+		case "running", "queued", "":
+		default:
+			if in.Error != "" {
+				return errors.New(in.Error)
+			}
+			return errors.New(in.Status)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// stepper turns an update's reports into the job's steps: a new step gets a
+// log line, the same step only moves the bar.
+func stepper(j *jobs.Job) agent.Progress {
+	last := ""
+	return func(step string, pct int) {
+		if step != last {
+			last = step
+			j.Step(step, pct)
+			return
+		}
+		j.Progress(pct)
+	}
 }
 
 // markHostContainer removes an updated container from the cached update list.

@@ -40,7 +40,7 @@ type Condition struct {
 }
 
 type Action struct {
-	Type      string         `json:"type"` // home | notify | container | wall | wait
+	Type      string         `json:"type"` // home | notify | container | wall | wait | updates_check | containers_update
 	Entity    string         `json:"entity,omitempty"`
 	Service   string         `json:"service,omitempty"`
 	Data      map[string]any `json:"data,omitempty"`
@@ -50,6 +50,9 @@ type Action struct {
 	Op        string         `json:"op,omitempty"`   // start | stop | restart
 	Wall      string         `json:"wall,omitempty"` // dim | wake
 	Seconds   int            `json:"seconds,omitempty"`
+	// containers_update: all with an update, or only these ("local/<name>", "<host id>/<name>")
+	All     bool     `json:"all,omitempty"`
+	Targets []string `json:"targets,omitempty"`
 }
 
 type Rule struct {
@@ -75,6 +78,9 @@ type Deps struct {
 	Audit     func(action, target string, err error, detail string)
 	AtHome    func() int             // people at home (Home Assistant persons)
 	PriceNow  func() (float64, bool) // electricity price now, ct/kWh
+	// updates: check for new images; update containers (returns a short summary)
+	CheckUpdates     func(ctx context.Context) error
+	UpdateContainers func(ctx context.Context, all bool, targets []string) (string, error)
 }
 
 type Engine struct {
@@ -126,6 +132,7 @@ var (
 	entityRe  = regexp.MustCompile(`^[a-z_]+\.[a-z0-9_]{1,200}$`)
 	serviceRe = regexp.MustCompile(`^[a-z_]{1,40}$`)
 	ctrRe     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+	targetRe  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 	eventKind = map[string]bool{events.PrintFinished: true, events.PrintFailed: true, events.PrintCooled: true, events.ContainerDied: true,
 		events.ContainerUnhealthy: true, events.DiskFull: true, events.UpdateFailed: true, events.UpdateSucceeded: true, events.HostOffline: true,
 		events.HostOnline: true, events.BackupFailed: true, events.BackupSucceeded: true, events.Motion: true, events.MonitorDown: true, events.MonitorUp: true,
@@ -212,6 +219,19 @@ func validate(rs []Rule) error {
 			case "wait":
 				if a.Seconds < 1 || a.Seconds > 3600 {
 					return errors.New("Warten: 1 Sekunde bis 1 Stunde")
+				}
+			case "updates_check":
+			case "containers_update":
+				if !a.All && len(a.Targets) == 0 {
+					return errors.New("Aktion: Container zum Aktualisieren wählen")
+				}
+				if len(a.Targets) > 200 {
+					return errors.New("Aktion: zu viele Container")
+				}
+				for _, t := range a.Targets {
+					if !targetRe.MatchString(t) {
+						return errors.New("Aktion: ungültiger Container")
+					}
 				}
 			default:
 				return errors.New("unbekannte Aktion")
@@ -393,6 +413,22 @@ func (e *Engine) run(r Rule, ev events.Event) error {
 			case <-time.After(time.Duration(a.Seconds) * time.Second):
 			case <-ctx.Done():
 				err = ctx.Err()
+			}
+		case "updates_check":
+			if e.Deps.CheckUpdates == nil {
+				err = errors.New("Update-Prüfung nicht verfügbar")
+			} else {
+				err = e.Deps.CheckUpdates(ctx)
+			}
+		case "containers_update":
+			if e.Deps.UpdateContainers == nil {
+				err = errors.New("Container-Updates nicht verfügbar")
+			} else {
+				var sum string
+				sum, err = e.Deps.UpdateContainers(ctx, a.All, a.Targets)
+				if err == nil && e.Deps.Audit != nil {
+					e.Deps.Audit("containers.update", r.Name, nil, sum)
+				}
 			}
 		}
 		if err != nil {

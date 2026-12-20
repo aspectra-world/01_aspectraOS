@@ -77,6 +77,23 @@ func (j *Job) Step(step string, progress int) {
 	j.persist()
 }
 
+// Progress moves the bar within the current step (no log line); it never goes back.
+func (j *Job) Progress(progress int) {
+	j.mu.Lock()
+	if progress <= j.info.Progress || progress > 100 {
+		j.mu.Unlock()
+		return
+	}
+	j.info.Progress = progress
+	j.mu.Unlock()
+	j.persist()
+}
+
+// Span maps a fraction 0..1 of a step onto the bar between from and to.
+func (j *Job) Span(from, to int) func(float64) {
+	return func(f float64) { j.Progress(from + int(float64(to-from)*min(max(f, 0), 1))) }
+}
+
 func (j *Job) Logf(format string, a ...any) {
 	line := audit.Scrub(fmt.Sprintf(format, a...))
 	j.mu.Lock()

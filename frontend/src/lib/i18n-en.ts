@@ -1,6 +1,19 @@
 // Generated: German UI text → English. Edit translations here.
 // Keys are the German texts as they appear in the DOM (whitespace collapsed).
 export const exact: Record<string, string> = {
+"Nach Updates suchen": "Check for updates",
+"Container aktualisieren": "Update containers",
+"Nach neuen Versionen suchen": "Check for new versions",
+"(Apps, System, Container)": "(apps, system, containers)",
+"Nur ausgewählte Container": "Only selected containers",
+"Alle Container mit Update": "All containers with an update",
+"Prüft zuerst und aktualisiert dann jeden Container mit neuem Image, einen nach dem anderen. Apps aus dem App Store gehören zu Updates → Apps.": "Checks first, then updates every container with a new image, one after the other. Apps from the App Store belong to Updates → Apps.",
+"Nicht mehr vorhanden": "No longer there",
+"Noch kein Container gewählt.": "No container chosen yet.",
+"Container nachts aktualisieren (3 Uhr)": "Update containers at night (3 am)",
+"Container nachts aktualisieren": "Update containers at night",
+"Container auf diesem Server": "Containers on this server",
+"Automatisch jede Nacht: Einstellungen → Automationen → Vorlage „Container nachts aktualisieren“.": "Automatically every night: Settings → Automations → template \"Update containers at night\".",
 "Server": "Server",
 "Ich": "Me",
 "Haushalt": "Household",
@@ -2569,6 +2582,7 @@ export const exact: Record<string, string> = {
 
 // Texts with variable parts: {0}, {1} … stand for anything.
 export const patterns: [string, string][] = [
+["{0} ausgewählt – nur die mit neuem Image werden aktualisiert.", "{0} selected – only those with a new image are updated."],
 [
 "Dein Home-Server „{0}“ ist bereit für die Einrichtung.",
 "Your home server “{0}” is ready to be set up."

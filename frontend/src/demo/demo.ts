@@ -80,8 +80,9 @@ function updates(): Any {
     system: { installed: 'Debian 13.4', available: 'Debian 13.4', update: true },
     systemPackages: ['openssl 3.5.4-1~deb13u2', 'libc6 2.41-12+deb13u1', 'tzdata 2026c-0+deb13u1'],
     aspectra: { installed: selfVersion, available: '0.2.0', update: selfVersion !== '0.2.0' },
-    rebootNeeded: false, count: apps.length + 2 + (selfVersion !== '0.2.0' ? 1 : 0) + hostUpdates().reduce((n, h) => n + h.containers.filter((c: Any) => c.update).length, 0),
+    rebootNeeded: false, count: apps.length + 3 + (selfVersion !== '0.2.0' ? 1 : 0) + hostUpdates().reduce((n, h) => n + h.containers.filter((c: Any) => c.update).length, 0),
     hosts: hostUpdates(),
+    local: [{ id: 'b41c0e2f9a77', name: 'media-tools-ffmpeg-1', image: 'linuxserver/ffmpeg:7.1', update: true }],
   }
 }
 
@@ -416,6 +417,7 @@ let notifyCfg: Any = { channels: [{ id: 'n1', type: 'ntfy', name: 'Handy', enabl
 let rules: Any[] = [
   { id: 'r1', name: 'Drucker nach dem Druck aus', enabled: true, trigger: { type: 'event', event: 'print.cooled' }, conditions: [], actions: [{ type: 'home', entity: 'switch.schreibtisch', service: 'turn_off' }, { type: 'notify', title: 'Drucker ausgeschaltet', body: '{body}' }] },
   { id: 'r2', name: 'Wandtablet nachts', enabled: true, trigger: { type: 'time', at: '23:00', days: [] }, conditions: [], actions: [{ type: 'wall', wall: 'dim' }] },
+  { id: 'r3', name: 'Container nachts aktualisieren', enabled: true, trigger: { type: 'time', at: '03:00', days: [] }, conditions: [], actions: [{ type: 'containers_update', all: false, targets: ['local/media-tools-ffmpeg-1', 'hnas01/samba'] }] },
 ]
 let backupCfg: Any = { target: { type: 'webdav', path: 'aspectra-backup', url: 'https://cloud.example.de/remote.php/dav/files/demo', bucket: '', user: 'demo', secret: '••••', vendor: 'nextcloud' }, schedule: { enabled: true, at: '03:00', days: [] }, keep: { daily: 7, weekly: 4, monthly: 6 }, apps: [], vms: [], skipVms: false, stopApps: true, autoCheck: true, keySaved: true }
 const calSources: Any[] = [{ id: 'fam1', name: 'Familie', kind: 'calendar', url: 'https://cloud.example.de/••••', color: '#4e9bd6' }, { id: 'muell', name: 'Abfallkalender', kind: 'waste', url: 'https://abfall.example.de/••••' }]
