@@ -1,6 +1,6 @@
 # Changelog
 
-## Unveröffentlicht
+## 0.12.4 – 2026-12-20
 
 ### Deutsch
 - **Gastzugang enger:** Gäste bekommen nur noch die Daten der Widgets auf ihrer Ansicht. Listen nur die dort gewählten (auch beim Abhaken und Leeren), Termine nur mit Kalender- oder Nova-Widget, sonst höchstens die Müllabfuhr. Putzplan, Essensplan, Strompreis, Abfahrten und Wetter nur mit ihrem Widget. Pakete und Grundriss sind für Gäste ganz gesperrt. Gäste für einzelne Geräte bekommen keine Haushaltsdaten.
