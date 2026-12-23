@@ -94,7 +94,7 @@ function Card({ v, index, edit, busy, onAct, onRemove, onLeft, onRight }: {
 }) {
   const running = v.state === 'running'
   const port = v.ports.find((p) => p.PublicPort && p.Type === 'tcp')
-  const openURL = port ? `${location.protocol === 'https:' ? 'https' : 'http'}://${v.hostAddr || location.hostname}:${port.PublicPort}/` : ''
+  const openURL = port ? `${port.PrivatePort === 443 ? 'https' : 'http'}://${v.hostAddr || location.hostname}:${port.PublicPort}/` : ''
   const memP = v.memLimit ? (v.mem / v.memLimit) * 100 : 0
   const state = v.error ? 'error' : v.health === 'unhealthy' ? 'unhealthy' : v.state ?? 'stopped'
   return (
@@ -155,7 +155,7 @@ function Card({ v, index, edit, busy, onAct, onRemove, onLeft, onRight }: {
 function Chip({ v, index, busy, onAct }: { v: PinView; index: number; busy: boolean; onAct: (a: 'start' | 'stop') => void }) {
   const running = v.state === 'running'
   const port = v.ports.find((p) => p.PublicPort && p.Type === 'tcp')
-  const openURL = port && running ? `${location.protocol === 'https:' ? 'https' : 'http'}://${v.hostAddr || location.hostname}:${port.PublicPort}/` : ''
+  const openURL = port && running ? `${port.PrivatePort === 443 ? 'https' : 'http'}://${v.hostAddr || location.hostname}:${port.PublicPort}/` : ''
   const state = v.error ? 'error' : v.health === 'unhealthy' ? 'unhealthy' : v.state ?? 'stopped'
   const body = (
     <>

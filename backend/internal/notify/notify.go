@@ -65,6 +65,7 @@ var Defaults = map[string]bool{
 	events.DiskHealth: true, events.UPSOnBattery: true, events.UPSLowBattery: true, events.UPSOnline: true, events.Doorbell: true,
 	events.PresenceArrived: false, events.PresenceLeft: false, events.PriceCheapest: false, events.CleanupDone: false,
 	events.TimerDone: true, events.AlarmRing: false, events.ParcelOut: true, events.ParcelDelivered: true,
+	events.VMProblem: true,
 }
 
 // Snapshot returns a camera picture for a motion sensor's device (nil: none).

@@ -5,7 +5,8 @@
 //   - HTTPS only (TLS 1.3, self-signed certificate pinned by aspectraOS),
 //   - every request needs the agent's bearer token,
 //   - only an allowlist of read-only endpoints plus start/stop/restart is
-//     forwarded; exec, create, build, pull, delete, volumes binds … are refused.
+//     forwarded; exec, create, build, pull, delete, volumes binds … are refused,
+//   - updates, backup and restore are the agent's own, checked operations.
 package agent
 
 import (
@@ -24,6 +25,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/big"
 	"net"
@@ -201,6 +203,7 @@ type Server struct {
 	Version string
 	Self    string // own container id prefix (hostname), never updated by itself
 	Stats   func() HostStats
+	Secret  []byte // signs saved container configurations (see backup.go)
 
 	updMu sync.Mutex
 
@@ -302,6 +305,57 @@ type HostStats struct {
 	Host    string `json:"host,omitempty"`
 }
 
+var backupPath = regexp.MustCompile(`^/aspectra/v1/containers/(` + id + `)/(backup|restore)$`)
+
+// backup serves GET …/backup (a tar stream) and POST …/restore (takes one).
+func (s *Server) backup(w http.ResponseWriter, r *http.Request, ip, name, op string) {
+	if !BackupAllowed() {
+		writeErr(w, http.StatusForbidden, "Sicherungen sind an diesem Agent abgeschaltet (AGENT_DISABLE_BACKUP=1)")
+		return
+	}
+	s.updMu.Lock() // not while a container is being replaced
+	defer s.updMu.Unlock()
+	b := &Backup{DC: docker.New(s.Socket), Self: s.Self, Secret: s.Secret, Log: s.Log}
+	s.Log.Info(op, "ip", ip, "container", name)
+	switch {
+	case op == "backup" && r.Method == http.MethodGet:
+		w.Header().Set("Content-Type", "application/x-tar")
+		out := &counting{w: w}
+		if err := b.Stream(r.Context(), name, r.URL.Query().Get("stop") == "1", r.URL.Query()["skip"], out); err != nil {
+			s.Log.Warn("backup failed", "container", name, "err", err)
+			if out.n == 0 {
+				writeErr(w, http.StatusConflict, err.Error())
+				return
+			}
+			// the answer is under way: say why in the trailer and break it off, so
+			// nobody takes half a backup for a whole one
+			w.Header().Set(http.TrailerPrefix+"X-Aspectra-Error", url.QueryEscape(err.Error()))
+			return
+		}
+		w.Header().Set(http.TrailerPrefix+"X-Aspectra-Complete", "1")
+	case op == "restore" && r.Method == http.MethodPost:
+		// not tied to the request: a dropped connection fails the read and brings
+		// the old data back
+		res := b.Restore(context.Background(), name, r.Body)
+		io.Copy(io.Discard, r.Body)
+		s.Log.Info("restore done", "container", name, "recreated", res.Recreated, "error", res.Error)
+		json.NewEncoder(w).Encode(res)
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "Methode nicht erlaubt")
+	}
+}
+
+type counting struct {
+	w io.Writer
+	n int64
+}
+
+func (c *counting) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n += int64(n)
+	return n, err
+}
+
 var updatePath = regexp.MustCompile(`^/aspectra/v1/containers/(` + id + `)/update$`)
 
 // native serves the agent's own operations (not Docker API pass-through).
@@ -309,9 +363,12 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
 	w.Header().Set("Content-Type", "application/json")
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/aspectra/v1/info":
-		fs := Features
+		fs := append([]string{}, Features...)
 		if PoweroffAllowed() {
-			fs = append(append([]string{}, Features...), "poweroff")
+			fs = append(fs, "poweroff")
+		}
+		if BackupAllowed() {
+			fs = append(fs, "backup")
 		}
 		json.NewEncoder(w).Encode(map[string]any{"version": s.Version, "features": fs})
 	case r.Method == http.MethodPost && r.URL.Path == "/aspectra/v1/poweroff":
@@ -329,6 +386,16 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
 			return
 		}
 		json.NewEncoder(w).Encode(s.Stats())
+	case backupPath.MatchString(r.URL.Path):
+		mm := backupPath.FindStringSubmatch(r.URL.Path)
+		s.backup(w, r, ip, mm[1], mm[2])
+	case r.Method == http.MethodGet && r.URL.Path == "/aspectra/v1/backup" && BackupAllowed():
+		list, err := (&Backup{DC: docker.New(s.Socket), Self: s.Self}).List(r.Context())
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(list)
 	case r.Method == http.MethodPost && updatePath.MatchString(r.URL.Path):
 		cid := updatePath.FindStringSubmatch(r.URL.Path)[1]
 		s.updMu.Lock() // one re-creation at a time on this host

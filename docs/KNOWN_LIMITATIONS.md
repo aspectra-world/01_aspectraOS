@@ -73,18 +73,18 @@
 
 **aspectra Photos**
 - Im Modus „Gemeinsam“ nutzen alle Benutzer den API-Schlüssel eines Immich-Kontos; mit „Jeder sein eigenes Immich“ (Apps & Freigaben) hat jeder Benutzer seinen eigenen.
-- Freigaben gibt es für Photos, Printing und aspectra Home. Apps aus dem App Store öffnen ihre eigene Weboberfläche mit eigener Anmeldung; aspectraOS steuert dort nicht, wer sie sieht.
 - Hochladen, Bearbeiten, Alben anlegen, Personen benennen und Teilen erfolgen in der Immich-App; aspectra Photos ist eine Galerie mit Favoriten-Markierung.
 - Eine Kartenansicht gibt es nicht (Orte werden als Liste nach Ländern gezeigt), um keine externen Kartendienste einzubinden.
 - Intelligente Suche, Personen und Orte hängen von der Immich-Konfiguration (Machine Learning, Reverse Geocoding) ab.
 - Gegen eine echte Immich-Instanz wurde die Anbindung in dieser Version nicht automatisiert getestet.
 
 **Sonstiges**
-- Backups: Es gibt Konfigurations-/Datensicherungen im Rahmen von App-Updates, aber noch keine zeitgesteuerten Backups auf externe Ziele.
-- Benutzerrollen: Administrator und Benutzer; keine feineren Rechte pro App.
+- Benutzerrollen: Administrator und Benutzer. Rechte pro App (*Apps & Freigaben*) blenden eine Store-App in aspectraOS aus. Der eigene Port der App bleibt im Heimnetz erreichbar, dort zählt nur ihre eigene Anmeldung.
+- Vaultwarden braucht auf jedem Gerät das Zertifikat des Servers (oder ein eigenes bzw. Let's-Encrypt-Zertifikat), sonst warnen Browser und lehnen die Bitwarden-Apps die Verbindung ab.
 
 **0.10: Benachrichtigungen, Sicherungen, Dateien, Sicherheit**
-- Sicherungen: eine Ziel-Konfiguration; keine Sicherung einzelner Docker-Volumes außerhalb der App-Ordner (z. B. Container ohne App-Store-App). Die Wiederherstellung des ganzen Systems geht über die Konsole (docs/BACKUP.md).
+- Sicherungen: höchstens zwei Ziele. Das zweite bekommt Kopien des ersten; fällt das erste aus, entsteht auch auf dem zweiten nichts Neues. Aus VMs lassen sich keine einzelnen Dateien holen, aus Containern nur alle Daten als TAR. Debian-Pakete und das Betriebssystem gehören nicht zur Sicherung; ein Rollback setzt Einstellungen und Daten zurück, keine Paketversionen.
+- Docker-Hosts: gesichert werden Einrichtung und beschreibbare Volumes/Ordner der Container, nicht das Host-System. Nur lesend eingebundene Ordner und Systempfade bleiben außen vor. Ein fehlendes Image wird beim Wiederherstellen aus der Registry geladen.
 - Wiederherstellungstest prüft 5 % der Daten und die Datenbank, nicht jede App einzeln.
 - Uptime-Verlauf liegt nur im Speicher (nach Neustart leer).
 - Kalender: Wiederholungen mit BYSETPOS, BYWEEKNO, BYYEARDAY und stündliche Regeln werden nicht aufgelöst (nur der erste Termin). Kalender sind nicht pro Benutzer, sondern für alle.
@@ -92,7 +92,9 @@
 - Gäste bekommen keine Live-Verbindung; Gerätezustände werden alle 5 Sekunden neu geladen.
 - Passkeys brauchen HTTPS mit einem Namen; ein Wechsel des Namens (z. B. von `aspectra.local` auf die eigene Domain) erfordert neue Passkeys.
 - DNS-01: nur Cloudflare, Hetzner DNS, deSEC und DuckDNS.
-- Festplatten formatieren: immer das ganze Laufwerk mit einer ext4-Partition; kein RAID, LVM, Btrfs/ZFS oder NTFS/exFAT. Aushängen oder Entfernen eines formatierten Laufwerks geht derzeit nur über die Konsole (`/etc/fstab`, Einträge unter `/mnt/aspectra`).
+- Festplatten formatieren: immer das ganze Laufwerk mit einer ext4-Partition. Kein LVM, Btrfs/ZFS oder NTFS/exFAT. Aushängen oder Entfernen eines formatierten Laufwerks geht derzeit nur über die Konsole (`/etc/fstab`, Einträge unter `/mnt/aspectra`).
+
+- Speicherverbund: mdadm mit ext4 (zwei Laufwerke gespiegelt, sonst RAID 5 oder 6). Nachträglich vergrößern oder die Art ändern geht nicht, das Systemlaufwerk gehört nie dazu. Schleichende Bitfehler erkennt er nicht (keine Prüfsummen wie bei ZFS). Fehlt eine Platte beim Start, wartet der Server bis zu 20 Sekunden auf sie. In einer VM getestet, nicht mit echten Platten.
 
 **0.11: Grundriss, Timer, Pakete, Push, VMs, Sprache**
 - Englische Oberfläche: Übersetzung zur Laufzeit; Beschreibungen im App-Katalog, Meldungen des Servers und Daten (Raumnamen, Paketstatus) bleiben deutsch.
@@ -100,7 +102,7 @@
 - Paketstatus nur mit eigenem DHL- bzw. 17TRACK-Schlüssel (17TRACK kostenlos bis 100 Sendungen im Monat).
 - Grundriss: Räume sind Rechtecke (L-Formen aus mehreren Räumen), Möbel sind vereinfachte Formen; keine Dachschrägen.
 - Timer/Wecker klingeln nur auf geöffneten aspectraOS-Bildschirmen; Browser spielen Töne erst nach einer ersten Berührung.
-- VMs: nur x86_64-Gäste; ohne KVM sehr langsam; keine Snapshots, kein USB-/PCI-Durchreichen. Die Netzwerkbrücke gilt für die erste kabelgebundene Schnittstelle.
+- VMs: nur x86_64-Gäste; ohne KVM sehr langsam. Grafikkarten durchreichen (VFIO) ist gebaut, aber **nicht mit echter Hardware getestet**; andere PCI-Geräte gehen nicht, eingebaute Intel-/AMD-Grafik oft nicht. Beim Umzug auf einen anderen Server ist die VM aus, solange sie übertragen wird; der neue Server braucht dafür den Port 8377 im selben Netz. Snapshots im Betrieb halten die VM an, solange der Arbeitsspeicher geschrieben wird. Festplatten mit Snapshots lassen sich nicht vergrößern. Die Netzwerkbrücke gilt für die erste kabelgebundene Schnittstelle.
 - USV-Abschaltung von Docker-Hosts nur auf Hosts mit systemd und `AGENT_ALLOW_POWEROFF=1`.
 - Abfahrten: der öffentliche transport.rest-Dienst deckt nur Berlin/Brandenburg ab.
 

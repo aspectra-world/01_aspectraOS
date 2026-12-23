@@ -1,3 +1,4 @@
+import { Arrays } from './StorageArrays'
 import { Search as SearchIcon, Activity, Archive, House as HouseIcon, BatteryCharging, Bell, CalendarDays, DoorOpen, FileDown, Globe, Workflow, HardDrive, ImagePlus, Info, KeyRound, Network, Palette, Power, ScrollText, Shield, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiSrc, del, get, post, put, type Job, type SystemInfo, type User } from '../lib/api'
@@ -278,7 +279,7 @@ function Storage() {
       {d.fsSize > 0 && <span className="text-xs text-muted">{bytes(d.fsUsed)} / {bytes(d.fsSize)}</span>}
       {depth === 0 && d.type === 'disk' && (d.formattable && smart.data?.managed
         ? <Button size="sm" variant="ghost" onClick={() => { setLabel('daten'); setFmt(d) }}>Formatieren</Button>
-        : d.reason && <span className="hidden text-xs text-muted sm:inline" title={d.reason}>{d.reason === 'Auf diesem Laufwerk läuft aspectraOS' ? 'Systemlaufwerk' : 'in Benutzung'}</span>)}
+        : d.reason && <span className="hidden text-xs text-muted sm:inline" title={d.reason}>{d.reason === 'Auf diesem Laufwerk läuft aspectraOS' ? 'Systemlaufwerk' : d.reason.startsWith('Gehört zum Verbund') ? 'im Verbund' : 'in Benutzung'}</span>)}
     </div>,
     ...(d.children ?? []).flatMap((c) => flat(c, depth + 1)),
   ]
@@ -297,6 +298,7 @@ function Storage() {
         <SmartFooter data={smart.data} reload={smart.reload} />
         <p className="text-xs text-muted">Weitere Festplatten lassen sich hier für aspectraOS formatieren. Sie werden dauerhaft unter /mnt/aspectra/&lt;Name&gt; eingehängt – z. B. als Ziel für Sicherungen oder für App-Daten.</p>
       </Section>
+      {disks && <Arrays disks={disks} />}
       <SharesSection />
       <CleanupSection />
       <Confirm open={!!fmt} onClose={() => setFmt(null)} title={`${fmt?.name ?? ''} formatieren?`} action="Formatieren" typeToConfirm={fmt?.name}
@@ -393,7 +395,7 @@ function Backups() {
   const total = data.backups.reduce((a, b) => a + b.size, 0)
   return (
     <div className="space-y-6">
-      <p className="max-w-2xl text-sm text-muted">Verschlüsselte, platzsparende Sicherungen von aspectraOS, den App-Daten und virtuellen Maschinen auf USB-Platte, NAS, Nextcloud oder S3.</p>
+      <p className="max-w-2xl text-sm text-muted">Verschlüsselte, platzsparende Sicherungen von aspectraOS, Apps, virtuellen Maschinen und Docker-Hosts auf NAS, USB-Platte oder in die Cloud.</p>
       <ResticBackups />
       <h2 className="pt-4 font-display text-lg font-semibold">Sicherungen vor App-Updates</h2>
       <p className="max-w-2xl text-sm text-muted">Vor jedem App-Update sichert aspectraOS zusätzlich Compose-Konfiguration, Umgebung und Image-Digests lokal. Pro App bleiben die letzten 5 erhalten.</p>

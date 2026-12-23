@@ -17,7 +17,7 @@ export const EVENT_LABEL: Record<string, string> = {
   'update.failed': 'Update fehlgeschlagen', 'update.succeeded': 'Update erfolgreich', 'container.died': 'Container abgestürzt',
   'container.unhealthy': 'Container ungesund', 'disk.full': 'Speicher über 90 %', 'print.finished': 'Druck fertig', 'print.failed': 'Druck fehlgeschlagen',
   'host.offline': 'Docker-Host nicht erreichbar', 'host.online': 'Docker-Host wieder erreichbar', 'backup.failed': 'Backup fehlgeschlagen',
-  'backup.succeeded': 'Backup erfolgreich', 'monitor.down': 'Dienst nicht erreichbar (Uptime)', 'monitor.up': 'Dienst wieder erreichbar (Uptime)',
+  'backup.succeeded': 'Backup erfolgreich', 'vm.problem': 'VM hat ein Problem', 'monitor.down': 'Dienst nicht erreichbar (Uptime)', 'monitor.up': 'Dienst wieder erreichbar (Uptime)',
   'home.motion': 'Bewegung erkannt (gewählte Melder)',
   'disk.health': 'Festplatte meldet Probleme (SMART)', 'ups.onbattery': 'Stromausfall (USV auf Batterie)', 'ups.lowbattery': 'USV: Server fährt herunter',
   'ups.online': 'Strom wieder da', 'home.doorbell': 'Es hat geklingelt', 'presence.arrived': 'Jemand ist nach Hause gekommen',

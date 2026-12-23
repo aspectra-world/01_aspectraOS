@@ -31,6 +31,7 @@ Zugang widerrufen (neuer Token, alte Verbindungen ungültig): `docker exec aspec
 | Container starten, stoppen, neu starten | Images bauen oder löschen; Volumes/Netzwerke ändern |
 | Image-Infos und Registry-Digests lesen (Update-Prüfung) | Container frei anlegen oder Images beliebig ziehen |
 | **Update eines bestehenden Containers** (ab 0.3.0, siehe unten) | |
+| **Sicherung und Wiederherstellung** der Container (ab 0.13.0, siehe unten) | |
 | | Swarm, Plugins, Secrets, Systemeinstellungen |
 
 Die Liste ist im Agent fest hinterlegt (`backend/internal/agent`). Alles andere beantwortet er
@@ -125,6 +126,25 @@ herunterfahren. Das muss auf dem Host ausdrücklich erlaubt werden – Agent mit
 Hilfscontainer im PID-Namensraum des Hosts, der systemd um ein sauberes Herunterfahren bittet. Nur für
 Hosts mit systemd; ohne die Variable lehnt der Agent ab.
 
+## Sicherung (ab Agent 0.13.0)
+
+*Einstellungen → Sicherungen → Docker-Hosts*. Der Agent liefert je Container einen tar-Strom: die
+Konfiguration (`container.json`) und alle beschreibbaren Volumes und Ordner. aspectraOS speichert ihn mit
+restic. Gelesen wird über einen kurzlebigen Hilfscontainer aus dem Agent-Image, in dem nur die Ordner
+dieses Containers eingebunden sind. Nicht gesichert werden nur lesend eingebundene Ordner und
+ganze Systemordner des Hosts (`/etc`, `/home`, `/usr`, `/proc`, Docker-Socket …); Unterordner wie
+`/etc/pihole` oder `/home/anna/fotos` gehören dazu.
+
+Beim Wiederherstellen hält der Agent den Container an, legt die bisherigen Daten im selben Ordner beiseite
+(`.aspectra-vor-wiederherstellung`), spielt den Stand ein und startet. Scheitert etwas, kommen die
+bisherigen Daten zurück. Fehlt der Container, legt der Agent ihn aus der Konfiguration neu an, aber nur,
+wenn er diese Konfiguration selbst signiert hat.
+
+| Variable | Wirkung |
+|---|---|
+| `AGENT_DISABLE_BACKUP=1` | Sicherung und Wiederherstellung ganz abschalten |
+| `AGENT_ALLOW_RECREATE=1` | fehlende Container auch aus Sicherungen eines anderen Agents neu anlegen (Umzug auf einen neuen Host) |
+
 ## Sicherheit
 
 - **HTTPS (nur TLS 1.3)** mit selbst erzeugtem Zertifikat. Der Verbindungsschlüssel enthält den
@@ -134,6 +154,7 @@ Hosts mit systemd; ohne die Variable lehnt der Agent ab.
   die Adresse vorübergehend. Der Token wird nie an Docker weitergereicht und nie an den
   Browser gesendet.
 - Der Agent braucht Zugriff auf den Docker-Socket des Hosts. Wer den Verbindungsschlüssel hat,
-  kann Container dieses Hosts sehen (inklusive Umgebungsvariablen) und starten/stoppen.
+  kann Container dieses Hosts sehen (inklusive Umgebungsvariablen), starten/stoppen und ab 0.13.0
+  ihre Daten lesen und überschreiben (abschaltbar mit `AGENT_DISABLE_BACKUP=1`).
   Den Schlüssel wie ein Passwort behandeln.
 - Port 7443 nur im lokalen Netz bzw. per VPN erreichbar machen, nicht ins Internet freigeben.

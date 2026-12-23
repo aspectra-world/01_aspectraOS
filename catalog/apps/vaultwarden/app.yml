@@ -1,0 +1,30 @@
+manifestVersion: 1
+id: vaultwarden
+name: Vaultwarden
+version: "1.38.0"
+tagline: Passwörter auf deinem eigenen Server, passend zu den Bitwarden-Apps
+description: >-
+  Ein schlanker Server für die Bitwarden-Apps auf Handy, Rechner und im
+  Browser. Passwörter, Passkeys und geteilte Einträge für die Familie bleiben
+  bei dir zu Hause.
+category: tools
+developer: Vaultwarden-Projekt
+website: https://github.com/dani-garcia/vaultwarden/wiki
+source: https://github.com/dani-garcia/vaultwarden
+license: AGPL-3.0
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 8222
+compose: compose.yml
+requires: { memoryMB: 256, diskGB: 1 }
+https: true
+env:
+  - { key: VW_ADMIN_TOKEN, label: Admin-Passwort, description: "Für die Verwaltung unter /admin, mindestens 12 Zeichen. Nicht dein Master-Passwort.", required: true, secret: true, pattern: "^.{12,}$" }
+health: { httpPath: /alive, timeoutSec: 180 }
+critical: true
+backup: data-dir
+notes: >-
+  Vaultwarden läuft nur verschlüsselt und nutzt das Zertifikat dieses Servers.
+  Damit Browser und Bitwarden-Apps ihm vertrauen, das Zertifikat einmal pro
+  Gerät installieren (Einstellungen → HTTPS). Wenn alle in der Familie ein
+  Konto haben, unter /admin → General settings „Allow new signups“ ausschalten.

@@ -80,6 +80,7 @@ export function systemRoute(method: string, path: string, body: Any, query: URLS
   const is = (meth: string, re: RegExp) => method === meth && re.test(path)
 
   if (is('GET', /^\/storage\/smart$/)) return smart
+  if (is('GET', /^\/storage\/arrays$/)) return { installed: true, managed: true, arrays: [{ dev: 'md127', name: 'familie', level: 'raid1', mount: '/mnt/aspectra/familie', size: 4e12, used: 1.3e12, disks: 2, missing: 0, tolerates: 1, state: 'ok', percent: 0, members: [{ part: 'sdb1', disk: 'sdb', state: 'ok' }, { part: 'sdc1', disk: 'sdc', state: 'ok' }] }] }
   if (is('GET', /^\/shares$/)) return { shares, status: { installed: true, smb: shares.some((s) => s.smb), nfs: shares.some((s) => s.nfs) }, folders: shareFolders, users: ['robin', 'alex', 'family'], hostname: 'aspectra', managed: true }
   if (is('PUT', /^\/shares$/)) { shares = (body as Any[]).map((s, i) => ({ ...s, id: s.id || 's' + (i + 10) })); return { shares, status: { installed: true, smb: shares.some((s) => s.smb), nfs: shares.some((s) => s.nfs) } } }
   if (is('GET', /^\/docker\/cleanup$/)) return { config: cleanup, preview: cleanupPreview }

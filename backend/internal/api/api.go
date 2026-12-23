@@ -77,6 +77,7 @@ type Server struct {
 	Uptime     *uptime.Service
 	Files      *files.Service
 	SMART      *storage.SMART
+	RAID       *storage.RAID
 	Shares     *storage.Shares
 	UPS        *storage.UPS
 	History    *history.Recorder
@@ -314,6 +315,15 @@ func (s *Server) Handler() http.Handler {
 		adm("POST /api/backup/check", s.checkBackup)
 		adm("GET /api/backup/snapshots", s.backupSnapshots)
 		adm("POST /api/backup/restore", s.restoreBackup)
+		adm("POST /api/backup/test", s.testBackup)
+		adm("POST /api/backup/shares", s.backupShares)
+		adm("POST /api/backup/connect", s.connectBackup)
+		adm("GET /api/backup/hosts/{id}", s.backupHost)
+		adm("POST /api/backup/copy", s.copyBackup)
+		adm("GET /api/backup/files", s.backupFiles)
+		adm("GET /api/backup/download", s.backupDownload)
+		adm("POST /api/backup/points", s.savePoint)
+		adm("POST /api/backup/points/{id}/rollback", s.rollbackPoint)
 		adm("POST /api/system/restic", s.installRestic)
 	}
 	if s.Automation != nil {
@@ -398,6 +408,11 @@ func (s *Server) Handler() http.Handler {
 		adm("PUT /api/vms/{id}", s.vmUpdate)
 		adm("POST /api/vms/{id}/{action}", s.vmPower)
 		adm("POST /api/vms/{id}/snapshots", s.vmSnapshot)
+		adm("POST /api/vms/{id}/clone", s.vmClone)
+		adm("POST /api/vms/{id}/move", s.vmMove)
+		adm("PUT /api/vms/receive", s.vmReceive)
+		adm("PUT /api/vms/iommu", s.vmIOMMU)
+		adm("GET /api/vms/{id}/log", s.vmLog)
 		adm("DELETE /api/vms/{id}", s.vmDelete)
 		adm("POST /api/vms/isos", s.vmISOFromURL)
 		adm("PUT /api/vms/isos/{name}", s.vmISOUpload)
@@ -412,6 +427,10 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.SMART != nil {
 		adm("GET /api/storage/smart", s.smartStatus)
+		adm("GET /api/storage/arrays", s.arrays)
+		adm("POST /api/storage/arrays", s.createArray)
+		adm("POST /api/storage/arrays/{dev}/replace", s.replaceArrayDisk)
+		adm("POST /api/storage/arrays/{dev}/dissolve", s.dissolveArray)
 	}
 	if s.Shares != nil {
 		adm("GET /api/shares", s.getShares)

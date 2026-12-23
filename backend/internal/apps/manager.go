@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -36,7 +37,8 @@ type Manager struct {
 	Docker    *docker.Client
 	Jobs      *jobs.Manager
 	Sampler   *system.Sampler
-	ProbeHost string // host used for HTTP health probes (127.0.0.1 on the server)
+	Cert      func() (cert, key []byte, err error) // for apps with https: true
+	ProbeHost string                               // host used for HTTP health probes (127.0.0.1 on the server)
 }
 
 // Cat returns the current catalog (built-in apps plus imported store sources).
@@ -287,6 +289,7 @@ func (m *Manager) buildEnv(man *Manifest, existing, input map[string]string) (ma
 	dir := m.appDir(man.ID)
 	env["APP_ID"] = man.ID
 	env["APP_DATA_DIR"] = filepath.Join(dir, "data")
+	env["APP_TLS_DIR"] = filepath.Join(dir, "tls")
 	env["APP_PORT"] = fmt.Sprint(man.Port)
 	hosts := []string{"localhost"}
 	if hn, err := os.Hostname(); err == nil {
@@ -369,6 +372,9 @@ func (m *Manager) Install(id string, input map[string]string, user string) (jobs
 			return err
 		}
 		if err := writeEnv(filepath.Join(dir, ".env"), env); err != nil {
+			return err
+		}
+		if _, err := m.writeCert(man); err != nil {
 			return err
 		}
 		if _, err := m.compose(ctx, j, id, "config", "--quiet"); err != nil {
@@ -555,7 +561,11 @@ func (m *Manager) httpOK(man *Manifest) bool {
 		path = "/"
 	}
 	c := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := c.Get(fmt.Sprintf("http://%s%s", net.JoinHostPort(m.ProbeHost, fmt.Sprint(man.Port)), path))
+	scheme := "http"
+	if man.HTTPS { // our own certificate, asked on this machine
+		scheme, c.Transport = "https", &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true}
+	}
+	resp, err := c.Get(fmt.Sprintf(scheme+"://%s%s", net.JoinHostPort(m.ProbeHost, fmt.Sprint(man.Port)), path))
 	if err != nil {
 		return false
 	}

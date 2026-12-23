@@ -28,6 +28,14 @@ func DiskUse(d Disk) (formattable bool, reason string) {
 	var walk func(x Disk) string
 	walk = func(x Disk) string {
 		mp := x.Mountpoint
+		if strings.HasPrefix(x.Type, "raid") || mdRe.MatchString(x.Name) {
+			if strings.HasPrefix(mp, MountRoot+"/") {
+				return "Gehört zum Verbund „" + filepath.Base(mp) + "“"
+			}
+			if mp == "" && len(x.Children) == 0 {
+				return "Gehört zum Verbund „" + x.Name + "“"
+			}
+		}
 		for _, s := range systemMounts {
 			if mp == s || (s != "/" && strings.HasPrefix(mp, s+"/")) {
 				return "Auf diesem Laufwerk läuft aspectraOS"
@@ -82,38 +90,16 @@ func (f *Formatter) Format(ctx context.Context, d Disk, name string) (string, er
 	if ok, why := DiskUse(d); !ok {
 		return "", errors.New(why)
 	}
-	if !labelRe.MatchString(name) {
-		return "", errors.New("Name: 1–16 Zeichen, a–z, 0–9 und -")
-	}
-	root := f.Root
-	if root == "" {
-		root = MountRoot
-	}
-	target := filepath.Join(root, name)
-	if _, err := os.Stat(target); err == nil && !containsStr(mounts(d), target) {
-		if entries, _ := os.ReadDir(target); len(entries) > 0 {
-			return "", errors.New("Unter diesem Namen ist schon ein anderes Laufwerk eingehängt")
-		}
+	target, err := f.target(name, mounts(d))
+	if err != nil {
+		return "", err
 	}
 	dev := "/dev/" + d.Name
-	run := func(timeout time.Duration, name string, args ...string) error {
-		f.Log("$ %s %s", name, strings.Join(args, " "))
-		out, err := f.Run(ctx, timeout, name, args...)
-		if err != nil {
-			if s := strings.TrimSpace(out); s != "" {
-				f.Log("%s", s)
-			}
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		return nil
+	if err := f.free(ctx, d); err != nil {
+		return "", err
 	}
-	for _, mp := range mounts(d) {
-		if err := run(time.Minute, "umount", mp); err != nil {
-			return "", err
-		}
-		if err := f.dropFstab(mp); err != nil {
-			return "", err
-		}
+	for _, c := range d.Children { // signatures of what was there before
+		f.run(ctx, time.Minute, "wipefs", "--all", "--force", "/dev/"+c.Name)
 	}
 	steps := [][]string{
 		{"wipefs", "--all", "--force", dev},
@@ -122,38 +108,61 @@ func (f *Formatter) Format(ctx context.Context, d Disk, name string) (string, er
 		{"mkfs.ext4", "-F", "-q", "-L", name, partition(dev)},
 	}
 	for _, s := range steps {
-		if err := run(10*time.Minute, s[0], s[1:]...); err != nil {
+		if err := f.run(ctx, 10*time.Minute, s[0], s[1:]...); err != nil {
 			return "", err
 		}
 	}
-	uuid, err := f.Run(ctx, time.Minute, "blkid", "-s", "UUID", "-o", "value", partition(dev))
+	return target, f.mountForGood(ctx, partition(dev), target, "10s")
+}
+
+// target is the mount path for name; own are mounts that are about to go.
+func (f *Formatter) target(name string, own []string) (string, error) {
+	if !labelRe.MatchString(name) {
+		return "", errors.New("Name: 1–16 Zeichen, a–z, 0–9 und -")
+	}
+	root := f.Root
+	if root == "" {
+		root = MountRoot
+	}
+	target := filepath.Join(root, name)
+	if _, err := os.Stat(target); err == nil && !containsStr(own, target) {
+		if entries, _ := os.ReadDir(target); len(entries) > 0 {
+			return "", errors.New("Unter diesem Namen ist schon ein anderes Laufwerk eingehängt")
+		}
+	}
+	return target, nil
+}
+
+// mountForGood mounts dev at target now and at every start.
+func (f *Formatter) mountForGood(ctx context.Context, dev, target, wait string) error {
+	uuid, err := f.Run(ctx, time.Minute, "blkid", "-s", "UUID", "-o", "value", dev)
 	uuid = strings.TrimSpace(uuid)
 	if err != nil || !regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`).MatchString(uuid) {
-		return "", errors.New("Neue Partition hat keine UUID")
+		return errors.New("Neue Partition hat keine UUID")
 	}
 	if err := os.MkdirAll(target, 0o775); err != nil {
-		return "", err
+		return err
 	}
 	if err := f.dropFstab(target); err != nil {
-		return "", err
+		return err
 	}
-	line := fmt.Sprintf("UUID=%s %s ext4 defaults,nofail,x-systemd.device-timeout=10s 0 2\n", uuid, target)
+	line := fmt.Sprintf("UUID=%s %s ext4 defaults,nofail,x-systemd.device-timeout=%s 0 2\n", uuid, target, wait)
 	fh, err := os.OpenFile(f.Fstab, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
 	if err != nil {
-		return "", err
+		return err
 	}
 	_, err = fh.WriteString(line)
 	fh.Close()
 	if err != nil {
-		return "", err
+		return err
 	}
 	f.Log("fstab: %s", strings.TrimSpace(line))
-	run(time.Minute, "systemctl", "daemon-reload")
-	if err := run(time.Minute, "mount", target); err != nil {
-		return "", err
+	f.run(ctx, time.Minute, "systemctl", "daemon-reload")
+	if err := f.run(ctx, time.Minute, "mount", target); err != nil {
+		return err
 	}
-	run(time.Minute, "chmod", "0775", target)
-	return target, nil
+	f.run(ctx, time.Minute, "chmod", "0775", target)
+	return nil
 }
 
 // dropFstab removes the line mounting path (aspectraOS' own mounts only).

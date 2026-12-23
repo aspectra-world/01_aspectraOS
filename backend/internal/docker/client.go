@@ -619,13 +619,21 @@ func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
 // response (status already checked). Like Raw, path is taken as it is (no API
 // version added). The caller closes the body.
 func (c *Client) Stream(ctx context.Context, method, path string, q url.Values) (*http.Response, error) {
+	return c.Upload(ctx, method, path, q, nil)
+}
+
+// Upload is Stream with a request body (a tar archive).
+func (c *Client) Upload(ctx context.Context, method, path string, q url.Values, body io.Reader) (*http.Response, error) {
 	u := c.base + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u, nil)
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
 		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/x-tar")
 	}
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

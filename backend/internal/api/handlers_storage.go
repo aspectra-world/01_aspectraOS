@@ -119,7 +119,9 @@ var packageSets = map[string][]string{
 	"smart":  {"smartmontools"},
 	"shares": {"samba", "nfs-kernel-server", "wsdd2"},
 	"ups":    {"nut-server", "nut-client"},
-	"vm":     {"qemu-system-x86", "qemu-utils", "ovmf", "xz-utils"},
+	"vm":     {"qemu-system-x86", "qemu-utils", "ovmf", "xz-utils", "swtpm", "pci.ids"},
+	"raid":   {"mdadm"},
+	"nas":    {"cifs-utils", "nfs-common", "smbclient"},
 }
 
 func (s *Server) installPackages(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
@@ -147,6 +149,8 @@ func (s *Server) installPackages(w http.ResponseWriter, r *http.Request, sess *a
 		// apt starts the new services: put them back to what is configured
 		// (only this set's services – the other set may be in use)
 		switch set {
+		case "raid": // aspectrad watches the arrays itself; mdadm's own monitor wants a mail server
+			system.RunHost(ctx, time.Minute, "systemctl", "mask", "--now", "mdmonitor.service")
 		case "shares":
 			return s.Shares.Apply(ctx)
 		case "ups":

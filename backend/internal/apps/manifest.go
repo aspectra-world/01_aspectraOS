@@ -54,6 +54,7 @@ type Manifest struct {
 	Architectures   []string `yaml:"architectures" json:"architectures"`
 	Port            int      `yaml:"port" json:"port"`
 	Path            string   `yaml:"path" json:"path"`
+	HTTPS           bool     `yaml:"https" json:"https"` // serves TLS itself, with the server's certificate from ${APP_TLS_DIR}
 	Compose         string   `yaml:"compose" json:"compose"`
 	Requires        struct {
 		MemoryMB int `yaml:"memoryMB" json:"memoryMB"`

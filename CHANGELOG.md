@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.13.0 – 2026-12-24
+
+### Deutsch
+- **Sicherungen neu gebaut:** *Einstellungen → Sicherungen* führt durch Wohin, Was und Wann.
+  - Ziel direkt in der Oberfläche einrichten: NAS über SMB oder NFS, mit Freigaben-Suche und Verbindungstest. USB-Platte, Nextcloud, S3 und restic-Server gehen weiter.
+  - Neu dabei: beliebige Ordner und **Container auf Docker-Hosts mit dem aspectra-agent** (Einrichtung, Volumes und Ordner). Das braucht den Agent ab 0.13.0.
+  - Verpasste Sicherungen werden nachgeholt, wenn der Server zur eingestellten Zeit aus war.
+- **Einfach zurück:** Jede Sicherung ist ein Tag in der Liste. Von dort stellst du Apps, VMs, Ordner, Container oder aspectraOS wieder her. Der jetzige Stand wird vorher gesichert.
+- **Schneller Rollback:** aspectraOS merkt sich seine Einstellungen täglich und vor jedem Update und kehrt in Sekunden dorthin zurück.
+- **Umzug auf einen neuen Server:** vorhandene Sicherung mit dem Schlüssel verbinden und alles auf einmal wiederherstellen.
+- **Zweites Ziel:** Sicherungen zusätzlich an einen zweiten Ort kopieren, etwa vom NAS in die Cloud. Wiederherstellen geht von beiden.
+- **Einzelne Dateien** aus einer Sicherung ansehen und herunterladen, ohne etwas zurückzusetzen.
+- **Eigene Container auf diesem Server** (nicht aus dem App Store) lassen sich mitsichern und wiederherstellen.
+- **Speicherverbund (RAID):** *Einstellungen → Speicher* verbindet mehrere Laufwerke, sodass eines oder zwei ausfallen dürfen. Mit Meldung bei einem Ausfall und geführtem Ersetzen.
+- **Vier neue Apps im Store:** Paperless-ngx, Vaultwarden, Audiobookshelf und Mealie. Vaultwarden nutzt automatisch das Zertifikat dieses Servers.
+- **Rechte pro App:** *Einstellungen → Apps & Freigaben* legt für jede App aus dem Store fest, wer sie sieht.
+- **VMs stabiler:**
+  - Beim Herunterfahren des Servers fahren die VMs vorher sauber herunter.
+  - Abgestürzte VMs starten von selbst neu, mit Meldung.
+  - Ist die Festplatte des Servers voll, wird die VM angehalten und lässt sich danach fortsetzen.
+  - Vor dem Start prüft aspectraOS, ob genug Arbeitsspeicher frei ist.
+- **VMs können mehr:** Snapshots im laufenden Betrieb, Klonen, Windows 11 mit TPM und Secure Boot, schnelle virtio-Treiber für Windows, USB-Geräte durchreichen, Auslastung und Protokoll je VM, ISO auswerfen.
+- **VMs umziehen:** eine VM mit einem Code auf einen anderen aspectraOS-Server übertragen, verschlüsselt und mit allen Snapshots.
+- **Grafikkarte an eine VM weitergeben** (braucht VT-d bzw. IOMMU). Noch nicht mit echter Hardware getestet.
+- Behoben: Ist aspectraOS über HTTPS geöffnet, führen die Links zu Apps und Containern nicht mehr ins Leere.
+- Behoben: Ein schon eingebundenes Laufwerk ließ sich manchmal nicht neu formatieren, weil andere Dienste es festhielten.
+- Behoben: Wurde die Sicherung einer laufenden VM unterbrochen, konnten beim nächsten Versuch neu geschriebene Daten dieser VM verloren gehen.
+
+### English
+- **Backups rebuilt:** *Settings → Backups* walks you through where, what and when.
+  - Set up the target right in the interface: NAS over SMB or NFS, with share search and connection test. USB disk, Nextcloud, S3 and restic servers still work.
+  - New: any folders and **containers on Docker hosts with the aspectra-agent** (setup, volumes and folders). This needs agent 0.13.0 or later.
+  - Missed backups are caught up on if the server was off at the set time.
+- **Easy way back:** every backup is a day in the list. From there you restore apps, VMs, folders, containers or aspectraOS. The current state is backed up first.
+- **Quick rollback:** aspectraOS saves its settings every day and before every update and returns to them in seconds.
+- **Moving to a new server:** connect an existing backup with its key and restore everything at once.
+- **Second target:** also copy backups to a second place, from the NAS to the cloud for example. You can restore from both.
+- View and download **single files** from a backup without rolling anything back.
+- **Your own containers on this server** (not from the App Store) can be backed up and restored too.
+- **Disk array (RAID):** *Settings → Storage* joins several disks so that one or two may fail. With a message when one fails and guided replacement.
+- **Four new apps in the store:** Paperless-ngx, Vaultwarden, Audiobookshelf and Mealie. Vaultwarden uses the certificate of this server automatically.
+- **Rights per app:** *Settings → Apps & sharing* sets who sees each app from the store.
+- **More robust VMs:**
+  - When the server shuts down, the VMs shut down cleanly first.
+  - Crashed VMs restart by themselves, with a message.
+  - If the server's disk is full, the VM is paused and can be resumed afterwards.
+  - Before starting, aspectraOS checks that enough memory is free.
+- **VMs can do more:** snapshots while running, cloning, Windows 11 with TPM and Secure Boot, fast virtio drivers for Windows, passing on USB devices, usage and log per VM, ejecting the ISO.
+- **Moving VMs:** transfer a VM to another aspectraOS server with a code, encrypted and with all snapshots.
+- **Pass a graphics card to a VM** (needs VT-d or IOMMU). Not yet tested with real hardware.
+- Fixed: when aspectraOS is open over HTTPS, links to apps and containers no longer lead nowhere.
+- Fixed: a disk already in use by aspectraOS could sometimes not be formatted again because other services held on to it.
+- Fixed: if the backup of a running VM was interrupted, data newly written by that VM could be lost at the next attempt.
+
 ## 0.12.5 – 2026-12-20
 
 ### Deutsch

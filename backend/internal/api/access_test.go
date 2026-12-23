@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"aspectra.local/aspectrad/internal/auth"
 	"aspectra.local/aspectrad/internal/home"
 	"aspectra.local/aspectrad/internal/photos"
 )
@@ -133,6 +134,7 @@ func TestAppAccessAndPersonalImmich(t *testing.T) {
 		t.Errorf("chosen user: %d", code)
 	}
 	for name, body := range map[string]any{
+		"path": map[string]any{"apps": map[string]any{"app:../x": map[string]any{"who": "all"}}, "photosMode": "shared"},
 		"app":  map[string]any{"apps": map[string]any{"docker": map[string]any{"who": "all"}}, "photosMode": "shared"},
 		"who":  map[string]any{"apps": map[string]any{"photos": map[string]any{"who": "everyone"}}, "photosMode": "shared"},
 		"mode": map[string]any{"apps": map[string]any{}, "photosMode": "mixed"},
@@ -143,5 +145,21 @@ func TestAppAccessAndPersonalImmich(t *testing.T) {
 	}
 	if code, _ := mia.json("PUT", "/api/access", map[string]any{"apps": map[string]any{}, "photosMode": "shared"}); code != 403 {
 		t.Errorf("user changed access: %d", code)
+	}
+}
+
+func TestStoreAppRules(t *testing.T) {
+	_, s := testServer(t)
+	who := func(id int64, role string) *auth.Session { return &auth.Session{User: &auth.User{ID: id, Role: role}} }
+	r := accessRules{"app:immich": {Who: "users", Users: []int64{2}}, "app:pihole": {Who: "admins"}}
+	for _, c := range []struct {
+		u    *auth.Session
+		app  string
+		want bool
+	}{{who(1, "admin"), "pihole", true}, {who(2, "user"), "pihole", false}, {who(2, "user"), "immich", true}, {who(3, "user"), "immich", false},
+		{who(3, "user"), "jellyfin", true}, {nil, "jellyfin", false}, {&auth.Session{User: &auth.User{ID: 2}, Guest: &auth.Guest{}}, "immich", false}} {
+		if got := s.appAllowed(c.u, r, c.app); got != c.want {
+			t.Errorf("%+v %s: %v", c.u, c.app, got)
+		}
 	}
 }

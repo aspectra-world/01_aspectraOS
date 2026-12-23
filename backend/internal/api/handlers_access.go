@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 
+	"aspectra.local/aspectrad/internal/apps"
 	"aspectra.local/aspectrad/internal/auth"
 )
 
@@ -32,7 +34,31 @@ func (s *Server) rules() accessRules {
 			r[a] = x
 		}
 	}
+	for a, x := range r {
+		if x.Users == nil {
+			x.Users = []int64{}
+			r[a] = x
+		}
+	}
 	return r
+}
+
+// appAllowed: may this user see an app from the store? The rule hides the app in
+// aspectraOS; the app's own port stays reachable, its login still counts there.
+func (s *Server) appAllowed(sess *auth.Session, r accessRules, id string) bool {
+	if sess == nil {
+		return false
+	}
+	if sess.User.IsAdmin() {
+		return true
+	}
+	switch x := r["app:"+id]; x.Who {
+	case "admins":
+		return false
+	case "users":
+		return sess.Guest == nil && slices.Contains(x.Users, sess.User.ID)
+	}
+	return true
 }
 
 func (s *Server) allowed(sess *auth.Session, app string) bool {
@@ -67,15 +93,15 @@ func (s *Server) gate(app string, h handler) handler {
 
 // accessMe: what the signed-in user may open, for the task bar and the apps.
 func (s *Server) accessMe(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
-	apps := map[string]bool{}
+	may := map[string]bool{}
 	for _, a := range accessApps {
-		apps[a] = s.allowed(sess, a)
+		may[a] = s.allowed(sess, a)
 	}
 	mode := "shared"
 	if s.Photos != nil {
 		mode = s.Photos.Mode()
 	}
-	return ok(w, map[string]any{"apps": apps, "photosMode": mode, "ready": s.ready(r, sess)})
+	return ok(w, map[string]any{"apps": may, "photosMode": mode, "ready": s.ready(r, sess)})
 }
 
 // ready: which built-in apps are set up for this user – the task bar shows the
@@ -110,8 +136,11 @@ func (s *Server) putAccess(w http.ResponseWriter, r *http.Request, sess *auth.Se
 		return err
 	}
 	out := accessRules{}
+	if len(in.Apps) > 500 {
+		return bad("zu viele Apps")
+	}
 	for name, rule := range in.Apps {
-		if !slices.Contains(accessApps, name) {
+		if id, store := strings.CutPrefix(name, "app:"); !slices.Contains(accessApps, name) && (!store || !apps.ValidAppID(id)) {
 			return bad("unbekannte App")
 		}
 		if rule.Who != "all" && rule.Who != "admins" && rule.Who != "users" {

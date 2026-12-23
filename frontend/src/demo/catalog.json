@@ -47,6 +47,50 @@
  },
  {
   "manifestVersion": 1,
+  "id": "audiobookshelf",
+  "name": "Audiobookshelf",
+  "version": "3.0.1",
+  "tagline": "Hörbücher und Podcasts, überall an der richtigen Stelle weiterhören",
+  "description": "Spielt deine Hörbücher und Podcasts im Browser und in den Apps ab, merkt sich die Stelle auf jedem Gerät und lädt Titelbilder und Kapitel nach.",
+  "category": "media",
+  "developer": "advplyr",
+  "website": "https://www.audiobookshelf.org",
+  "source": "https://github.com/advplyr/audiobookshelf",
+  "license": "GPL-3.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": false,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 13378,
+  "path": "",
+  "https": false,
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 512,
+   "diskGB": 2
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": null,
+  "health": {
+   "httpPath": "/healthcheck",
+   "timeoutSec": 180
+  },
+  "critical": true,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Hörbücher in den Ordner „audiobooks“ der App-Daten legen, Podcasts in „podcasts“. In Audiobookshelf dann eine Bibliothek mit dem Ordner /audiobooks bzw. /podcasts anlegen.",
+  "availability": {
+   "installable": true
+  }
+ },
+ {
+  "manifestVersion": 1,
   "id": "home-assistant",
   "name": "Home Assistant",
   "version": "2026.11.3",
@@ -179,6 +223,50 @@
  },
  {
   "manifestVersion": 1,
+  "id": "mealie",
+  "name": "Mealie",
+  "version": "3.33.0",
+  "tagline": "Rezepte sammeln, Woche planen, Einkaufsliste mitnehmen",
+  "description": "Holt Rezepte per Link von fast jeder Koch-Website, plant die Mahlzeiten der Woche und schreibt daraus die Einkaufsliste für die ganze Familie.",
+  "category": "home",
+  "developer": "Mealie-Team",
+  "website": "https://mealie.io",
+  "source": "https://github.com/mealie-recipes/mealie",
+  "license": "AGPL-3.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": false,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 9925,
+  "path": "",
+  "https": false,
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 1024,
+   "diskGB": 2
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": null,
+  "health": {
+   "httpPath": "/api/app/about",
+   "timeoutSec": 240
+  },
+  "critical": true,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Erste Anmeldung mit changeme@example.com und dem Passwort MyPassword. Mealie fragt danach nach einem eigenen Konto; bitte das Passwort sofort ändern.",
+  "availability": {
+   "installable": true
+  }
+ },
+ {
+  "manifestVersion": 1,
   "id": "nextcloud",
   "name": "Nextcloud",
   "version": "32.0.3",
@@ -236,6 +324,68 @@
   "availability": {
    "installable": true,
    "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "paperless",
+  "name": "Paperless-ngx",
+  "version": "3.6.3",
+  "tagline": "Dokumente scannen, durchsuchen und nie wieder suchen",
+  "description": "Liest Briefe, Rechnungen und Scans per Texterkennung ein (Deutsch und Englisch), ordnet sie nach Absender und Art und findet sie über die Volltextsuche wieder.",
+  "category": "files",
+  "developer": "Paperless-ngx-Team",
+  "website": "https://docs.paperless-ngx.com",
+  "source": "https://github.com/paperless-ngx/paperless-ngx",
+  "license": "GPL-3.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": false,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 8010,
+  "path": "",
+  "https": false,
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 2048,
+   "diskGB": 5
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": [
+   {
+    "key": "PL_ADMIN_USER",
+    "label": "Benutzername",
+    "default": "admin",
+    "required": true,
+    "secret": false,
+    "pattern": "^[A-Za-z0-9_.@-]{1,60}$"
+   },
+   {
+    "key": "PL_ADMIN_PASSWORD",
+    "label": "Passwort",
+    "description": "Für die Anmeldung in Paperless, mindestens 10 Zeichen",
+    "default": "",
+    "required": true,
+    "secret": true,
+    "pattern": "^.{10,}$"
+   }
+  ],
+  "health": {
+   "httpPath": "/accounts/login/",
+   "timeoutSec": 600
+  },
+  "critical": true,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Dokumente in der Weboberfläche hochladen, mit einer Paperless-App vom Handy senden oder in den Ordner „consume“ der App-Daten legen.",
+  "availability": {
+   "installable": true
   }
  },
  {
@@ -379,6 +529,60 @@
   "availability": {
    "installable": true,
    "reasons": []
+  }
+ },
+ {
+  "manifestVersion": 1,
+  "id": "vaultwarden",
+  "name": "Vaultwarden",
+  "version": "1.38.0",
+  "tagline": "Passwörter auf deinem eigenen Server, passend zu den Bitwarden-Apps",
+  "description": "Ein schlanker Server für die Bitwarden-Apps auf Handy, Rechner und im Browser. Passwörter, Passkeys und geteilte Einträge für die Familie bleiben bei dir zu Hause.",
+  "category": "tools",
+  "developer": "Vaultwarden-Projekt",
+  "website": "https://github.com/dani-garcia/vaultwarden/wiki",
+  "source": "https://github.com/dani-garcia/vaultwarden",
+  "license": "AGPL-3.0",
+  "icon": "icon.svg",
+  "screenshots": null,
+  "featured": false,
+  "architectures": [
+   "amd64",
+   "arm64"
+  ],
+  "port": 8222,
+  "path": "",
+  "https": true,
+  "compose": "compose.yml",
+  "requires": {
+   "memoryMB": 256,
+   "diskGB": 1
+  },
+  "dependencies": null,
+  "conflicts": null,
+  "env": [
+   {
+    "key": "VW_ADMIN_TOKEN",
+    "label": "Admin-Passwort",
+    "description": "Für die Verwaltung unter /admin, mindestens 12 Zeichen. Nicht dein Master-Passwort.",
+    "default": "",
+    "required": true,
+    "secret": true,
+    "pattern": "^.{12,}$"
+   }
+  ],
+  "health": {
+   "httpPath": "/alive",
+   "timeoutSec": 180
+  },
+  "critical": true,
+  "backup": "data-dir",
+  "changelog": "",
+  "updateNotice": "",
+  "defaultLogin": "",
+  "notes": "Vaultwarden läuft nur verschlüsselt und nutzt das Zertifikat dieses Servers. Damit Browser und Bitwarden-Apps ihm vertrauen, das Zertifikat einmal pro Gerät installieren (Einstellungen → HTTPS). Wenn alle in der Familie ein Konto haben, unter /admin → General settings „Allow new signups“ ausschalten.",
+  "availability": {
+   "installable": true
   }
  }
 ]

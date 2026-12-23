@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -453,4 +454,91 @@ func (r *Registry) Stats(ctx context.Context, hostID string) (agent.HostStats, e
 	}
 	st.Host = h.Name
 	return st, err
+}
+
+// ---------- backup of remote hosts ----------
+
+// ErrNoBackup: the host's agent is too old for backups, or they are switched off there.
+var ErrNoBackup = errors.New("Der Agent auf diesem Host kann noch keine Sicherungen – bitte unter Docker → Hosts aktualisieren")
+
+func backupErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if docker.IsNotFound(err) && strings.Contains(err.Error(), "unbekannte Agent-Funktion") {
+		return ErrNoBackup
+	}
+	return err
+}
+
+// Names lists the hosts (id and name), without checking them.
+func (r *Registry) Names() [][2]string {
+	out := [][2]string{}
+	for _, h := range r.load() {
+		out = append(out, [2]string{h.ID, h.Name})
+	}
+	return out
+}
+
+// BackupList: the host's containers and what of them can be backed up.
+func (r *Registry) BackupList(ctx context.Context, hostID string) ([]agent.BackupContainer, error) {
+	c, err := r.Client(hostID)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var out []agent.BackupContainer
+	return out, backupErr(c.Raw(ctx, "GET", "/aspectra/v1/backup", nil, nil, &out))
+}
+
+// BackupStream opens the backup of one container. Reading it to the end returns
+// io.EOF only if the agent says it is complete.
+func (r *Registry) BackupStream(ctx context.Context, hostID, container string, stop bool, skip []string) (io.ReadCloser, error) {
+	c, err := r.Client(hostID)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{"skip": skip}
+	if stop {
+		q.Set("stop", "1")
+	}
+	resp, err := c.Stream(ctx, "GET", "/aspectra/v1/containers/"+url.PathEscape(container)+"/backup", q)
+	if err != nil {
+		return nil, backupErr(err)
+	}
+	return &checkedBody{resp}, nil
+}
+
+type checkedBody struct{ resp *http.Response }
+
+func (b *checkedBody) Close() error { return b.resp.Body.Close() }
+
+func (b *checkedBody) Read(p []byte) (int, error) {
+	n, err := b.resp.Body.Read(p)
+	if err == io.EOF && b.resp.Trailer.Get("X-Aspectra-Complete") != "1" {
+		if msg, _ := url.QueryUnescape(b.resp.Trailer.Get("X-Aspectra-Error")); msg != "" {
+			return n, errors.New(msg)
+		}
+		return n, errors.New("Übertragung vom Host abgebrochen")
+	}
+	return n, err
+}
+
+// RestoreStream sends a backup back to the host.
+func (r *Registry) RestoreStream(ctx context.Context, hostID, container string, body io.Reader) (agent.RestoreResult, error) {
+	var res agent.RestoreResult
+	c, err := r.Client(hostID)
+	if err != nil {
+		return res, err
+	}
+	resp, err := c.Upload(ctx, "POST", "/aspectra/v1/containers/"+url.PathEscape(container)+"/restore", nil, body)
+	if err != nil {
+		return res, backupErr(err)
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return res, fmt.Errorf("Antwort des Agents unvollständig: %w", err)
+	}
+	return res, nil
 }

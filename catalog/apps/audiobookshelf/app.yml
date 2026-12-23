@@ -1,0 +1,25 @@
+manifestVersion: 1
+id: audiobookshelf
+name: Audiobookshelf
+version: "3.0.1"
+tagline: Hörbücher und Podcasts, überall an der richtigen Stelle weiterhören
+description: >-
+  Spielt deine Hörbücher und Podcasts im Browser und in den Apps ab, merkt
+  sich die Stelle auf jedem Gerät und lädt Titelbilder und Kapitel nach.
+category: media
+developer: advplyr
+website: https://www.audiobookshelf.org
+source: https://github.com/advplyr/audiobookshelf
+license: GPL-3.0
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 13378
+compose: compose.yml
+requires: { memoryMB: 512, diskGB: 2 }
+health: { httpPath: /healthcheck, timeoutSec: 180 }
+critical: true
+backup: data-dir
+notes: >-
+  Hörbücher in den Ordner „audiobooks“ der App-Daten legen, Podcasts in
+  „podcasts“. In Audiobookshelf dann eine Bibliothek mit dem Ordner
+  /audiobooks bzw. /podcasts anlegen.

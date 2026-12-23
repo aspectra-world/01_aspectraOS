@@ -543,3 +543,29 @@ func DefaultHosts() []string {
 	slices.Sort(ips)
 	return append(out, ips...)
 }
+
+// AppCert is the certificate apps with their own HTTPS use: the one of the web
+// interface, or the local one when that has none.
+func (m *Manager) AppCert() (cert, key []byte, err error) {
+	c := m.config()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pair := m.cert
+	if pair == nil {
+		names := c.Names
+		if c.Domain != "" {
+			names = append([]string{c.Domain}, names...)
+		}
+		if pair, err = m.localCert(names); err != nil {
+			return nil, nil, err
+		}
+	}
+	for _, der := range pair.Certificate {
+		cert = append(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+	}
+	kb, err := x509.MarshalPKCS8PrivateKey(pair.PrivateKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cert, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kb}), nil
+}

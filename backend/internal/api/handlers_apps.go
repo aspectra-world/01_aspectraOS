@@ -47,11 +47,15 @@ func (s *Server) appView(ctx context.Context, m *apps.Manifest, inst map[string]
 	return v
 }
 
-func (s *Server) listApps(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+func (s *Server) listApps(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
 	inst := s.Apps.InstalledApps()
 	st := s.Apps.Statuses(r.Context())
 	out := []appView{}
+	rules := s.rules()
 	for _, m := range s.Apps.Cat().Sorted() {
+		if _, there := inst[m.ID]; there && !s.appAllowed(sess, rules, m.ID) {
+			continue
+		}
 		out = append(out, s.appView(r.Context(), m, inst, st, false))
 	}
 	return ok(w, map[string]any{"apps": out, "catalogErrors": s.Apps.Cat().Errors})
@@ -73,6 +77,9 @@ func (s *Server) getApp(w http.ResponseWriter, r *http.Request, sess *auth.Sessi
 	m, err := s.manifest(r)
 	if err != nil {
 		return err
+	}
+	if !s.appAllowed(sess, s.rules(), m.ID) {
+		return &HTTPError{http.StatusForbidden, "Diese App ist für dich nicht freigegeben"}
 	}
 	return ok(w, s.appView(r.Context(), m, s.Apps.InstalledApps(), s.Apps.Statuses(r.Context()), sess.User.IsAdmin()))
 }

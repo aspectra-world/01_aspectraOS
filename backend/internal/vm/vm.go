@@ -48,28 +48,51 @@ type VM struct {
 	Ports     []Port `json:"ports"`    // nat only
 	ISO       string `json:"iso"`      // file in the ISO folder, "" = none
 	Autostart bool   `json:"autostart"`
+	TPM       bool   `json:"tpm"`     // TPM 2.0 and Secure Boot (Windows 11), UEFI only
+	Virtio    bool   `json:"virtio"`  // Windows: fast virtio disk and network (needs the virtio drivers)
+	USB       []USB  `json:"usb"`     // USB devices of the server handed to the VM
+	GPU       *GPU   `json:"gpu"`     // graphics card of the server handed to the VM
+	Machine   string `json:"machine"` // pinned QEMU machine type, set at the first start
 	MAC       string `json:"mac"`
 	Created   int64  `json:"created"`
+	Moved     string `json:"moved"` // now lives on this other server; "" = here
+}
+
+// USB is a device of the server, found again by vendor:product.
+type USB struct {
+	ID   string `json:"id"` // 10c4:ea60
+	Name string `json:"name"`
 }
 
 type Status struct {
 	VM
-	State    string `json:"state"`    // running | stopped | creating | failed
+	State    string `json:"state"`    // running | paused | stopped | creating | failed
 	IP       string `json:"ip"`       // from the guest agent, if the guest has one
 	DiskUsed int64  `json:"diskUsed"` // bytes on the host
 	Snaps    []Snap `json:"snapshots"`
-	Backup   bool   `json:"backup"` // a backup is reading it right now
+	Backup   bool   `json:"backup"`  // a backup is reading it right now
+	CPU      int    `json:"cpu"`     // percent of its cores
+	Memory   int64  `json:"memory"`  // bytes it really uses on the host
+	Since    int64  `json:"since"`   // running since (unix)
+	Problem  string `json:"problem"` // why it is paused or failed
 }
 
 type Info struct {
-	Available bool     `json:"available"` // QEMU installed
-	KVM       bool     `json:"kvm"`       // hardware virtualisation
-	Bridge    bool     `json:"bridge"`    // br0 is set up
-	Managed   bool     `json:"managed"`
-	ISOs      []ISO    `json:"isos"`
-	VMs       []Status `json:"vms"`
-	MemoryMB  int      `json:"memoryMB"` // host memory
-	CPUs      int      `json:"cpus"`
+	Available bool       `json:"available"` // QEMU installed
+	KVM       bool       `json:"kvm"`       // hardware virtualisation
+	Bridge    bool       `json:"bridge"`    // br0 is set up
+	Managed   bool       `json:"managed"`
+	ISOs      []ISO      `json:"isos"`
+	VMs       []Status   `json:"vms"`
+	MemoryMB  int        `json:"memoryMB"` // host memory
+	CPUs      int        `json:"cpus"`
+	FreeMB    int        `json:"freeMB"`    // memory available right now
+	DiskFree  int64      `json:"diskFree"`  // bytes free where the VMs live
+	TPM       bool       `json:"tpm"`       // swtpm is installed (Windows 11)
+	USB       []USB      `json:"usb"`       // devices plugged into the server
+	GPUs      []HostGPU  `json:"gpus"`      // its graphics cards
+	Receiving *Receiving `json:"receiving"` // waiting for a VM from another server
+	IOMMU     bool       `json:"iommu"`     // on: cards can be passed to a VM
 }
 
 type ISO struct {
@@ -90,8 +113,13 @@ type Service struct {
 	// Exec runs a host command (systemd-run, systemctl, qemu-img, xz); tests replace it.
 	Exec     func(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error)
 	HostMem  func() (mb, cpus int)
-	creating sync.Map // id → true while the disk is created
-	held     sync.Map // id → true while a backup reads the VM
+	HostFree func() int                         // available memory in MB; nil = no check
+	Problem  func(id, name, title, body string) // a VM crashed or was paused (events)
+	usage    sync.Map                           // id → usageSample
+	creating sync.Map                           // id → true while the disk is created
+	held     sync.Map                           // id → true while a backup reads the VM
+	door     *door                              // open while a VM from another server is awaited
+	doorMu   sync.Mutex                         // its own: mu is held for minutes by snapshots
 	mu       sync.Mutex
 }
 
@@ -149,9 +177,25 @@ func (s *Service) load(id string) (VM, error) {
 	return v, nil
 }
 
+// store replaces vm.json in one step: a power cut never leaves half a file.
 func (s *Service) store(v VM) error {
 	b, _ := json.MarshalIndent(v, "", " ")
-	return os.WriteFile(filepath.Join(s.vmDir(v.ID), "vm.json"), b, 0o600)
+	p := filepath.Join(s.vmDir(v.ID), "vm.json")
+	f, err := os.OpenFile(p+".tmp", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(p+".tmp", p)
 }
 
 func (s *Service) list() []VM {
@@ -194,13 +238,26 @@ func (s *Service) Info(ctx context.Context) Info {
 	if s.HostMem != nil {
 		in.MemoryMB, in.CPUs = s.HostMem()
 	}
+	if s.HostFree != nil {
+		in.FreeMB = s.HostFree()
+	}
+	in.DiskFree, in.TPM, in.USB = diskFree(s.Dir), TPMAvailable(), USBDevices("/sys/bus/usb/devices")
+	in.GPUs, in.IOMMU, in.Receiving = HostGPUs(), IOMMU(), s.receiving()
 	for _, v := range s.list() {
 		st := Status{VM: v, State: s.state(ctx, v.ID)}
 		if fi, err := os.Stat(filepath.Join(s.vmDir(v.ID), "disk.qcow2")); err == nil {
 			st.DiskUsed = diskUsage(fi)
 		}
-		if st.State == "running" {
-			st.IP = s.guestIP(v.ID)
+		switch st.State {
+		case "running":
+			if q := s.runState(v.ID); pausedStates[q] != "" {
+				st.State, st.Problem = "paused", pausedStates[q]
+			} else {
+				st.IP = s.guestIP(v.ID)
+			}
+			st.CPU, st.Memory, st.Since = s.measure(v)
+		case "failed":
+			st.Problem = "Abgestürzt und nicht wieder angelaufen – mehr steht im Protokoll"
 		}
 		if st.State != "creating" {
 			st.Snaps, _ = s.Snapshots(ctx, v.ID)
@@ -287,6 +344,32 @@ func (s *Service) validate(v *VM) error {
 			return errors.New("ISO-Abbild nicht gefunden")
 		}
 	}
+	if v.OS != "windows" {
+		v.Virtio = false // every other system uses virtio anyway
+	}
+	if v.Firmware != "uefi" || v.OS == "haos" {
+		v.TPM = false
+	}
+	if len(v.USB) > 8 {
+		return errors.New("Höchstens 8 USB-Geräte")
+	}
+	for i := range v.USB {
+		if !usbRe.MatchString(v.USB[i].ID) {
+			return errors.New("Ungültiges USB-Gerät")
+		}
+		if n := []rune(v.USB[i].Name); len(n) > 80 {
+			v.USB[i].Name = string(n[:80])
+		}
+	}
+	if v.GPU != nil {
+		if v.GPU.Addr == "" {
+			v.GPU = nil
+		} else if !pciRe.MatchString(v.GPU.Addr) || !usbRe.MatchString(v.GPU.ID) {
+			return errors.New("Ungültige Grafikkarte")
+		} else if n := []rune(v.GPU.Name); len(n) > 80 {
+			v.GPU.Name = string(n[:80])
+		}
+	}
 	if !macRe.MatchString(v.MAC) {
 		v.MAC = newMAC()
 	}
@@ -318,8 +401,14 @@ func (s *Service) Create(in VM, user string) (jobs.Info, error) {
 	if err := s.validate(&in); err != nil {
 		return jobs.Info{}, err
 	}
+	if in.TPM && !TPMAvailable() {
+		return jobs.Info{}, errTPM
+	}
 	if len(s.list()) >= 20 {
 		return jobs.Info{}, errors.New("Höchstens 20 virtuelle Maschinen")
+	}
+	if free := diskFree(s.Dir); free > 0 && free < 5<<30 {
+		return jobs.Info{}, fmt.Errorf("Auf dem Server sind nur noch %.1f GB frei – für eine VM sollten es mindestens 5 GB sein", float64(free)/(1<<30))
 	}
 	if err := os.MkdirAll(s.vmDir(in.ID), 0o700); err != nil {
 		return jobs.Info{}, err
@@ -352,8 +441,8 @@ func (s *Service) Create(in VM, user string) (jobs.Info, error) {
 			}
 		}
 		if in.Firmware == "uefi" {
-			if err := copyFile(OVMFVars, filepath.Join(s.vmDir(in.ID), "efivars.fd")); err != nil {
-				return fmt.Errorf("UEFI-Firmware fehlt (Paket ovmf): %v", err)
+			if err := s.newEFIVars(in); err != nil {
+				return err
 			}
 		}
 		j.Logf("VM %s angelegt", in.Name)
@@ -472,19 +561,41 @@ func copyFile(src, dst string) error {
 func (s *Service) Args(v VM, kvm bool) []string {
 	dir := s.vmDir(v.ID)
 	a := []string{"qemu-system-x86_64", "-name", v.Name + ",debug-threads=off", "-nodefaults", "-no-user-config",
-		"-machine", "q35", "-smp", fmt.Sprint(v.CPUs), "-m", fmt.Sprint(v.MemoryMB)}
+		"-smp", fmt.Sprintf("%d,sockets=1,cores=%d,threads=1", v.CPUs, v.CPUs), "-m", fmt.Sprint(v.MemoryMB)}
+	win := v.OS == "windows"
+	machine := v.Machine
+	if machine == "" {
+		machine = "q35"
+	}
+	if v.TPM { // Secure Boot keeps its keys in system management mode
+		machine += ",smm=on"
+		a = append(a, "-global", "driver=cfi.pflash01,property=secure,value=on")
+	}
+	a = append(a, "-machine", machine)
 	if kvm {
-		a = append(a, "-accel", "kvm", "-cpu", "host")
+		cpu := "host"
+		if win { // lets Windows know it is a guest: calmer clock, far less idle load
+			cpu += ",hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_time,hv_synic,hv_stimer,hv_frequencies"
+		}
+		a = append(a, "-accel", "kvm", "-cpu", cpu)
 	} else {
 		a = append(a, "-accel", "tcg", "-cpu", "max")
 	}
 	if v.Firmware == "uefi" {
-		a = append(a, "-drive", "if=pflash,format=raw,readonly=on,file="+OVMFCode,
+		code := OVMFCode
+		if v.TPM {
+			code = OVMFSecCode
+		}
+		a = append(a, "-drive", "if=pflash,format=raw,readonly=on,file="+code,
 			"-drive", "if=pflash,format=raw,file="+filepath.Join(dir, "efivars.fd"))
 	}
-	win := v.OS == "windows"
-	a = append(a, "-drive", "file="+filepath.Join(dir, "disk.qcow2")+",if=none,id=hd0,format=qcow2,discard=unmap,cache=writeback")
-	if win { // Windows has no virtio driver out of the box
+	if v.TPM {
+		a = append(a, "-chardev", "socket,id=tpm0,path="+s.sock(v.ID, "tpm"), "-tpmdev", "emulator,id=tpm0,chardev=tpm0", "-device", "tpm-crb,tpmdev=tpm0")
+	}
+	slow := win && !v.Virtio
+	// a full server disk pauses the VM (werror=enospc) instead of damaging its file system
+	a = append(a, "-drive", "file="+filepath.Join(dir, "disk.qcow2")+",if=none,id=hd0,format=qcow2,discard=unmap,detect-zeroes=unmap,cache=writeback,werror=enospc,rerror=report")
+	if slow { // Windows has no virtio driver out of the box
 		a = append(a, "-device", "ide-hd,drive=hd0,bootindex=2")
 	} else {
 		a = append(a, "-device", "virtio-blk-pci,drive=hd0,bootindex=2")
@@ -493,8 +604,11 @@ func (s *Service) Args(v VM, kvm bool) []string {
 		a = append(a, "-drive", "file="+filepath.Join(s.isoDir(), v.ISO)+",if=none,id=cd0,media=cdrom,readonly=on",
 			"-device", "ide-cd,drive=cd0,bootindex=1")
 	}
+	if drv := filepath.Join(s.isoDir(), VirtioISO); win && v.ISO != VirtioISO && fileExists(drv) { // drivers and guest agent for Windows
+		a = append(a, "-drive", "file="+drv+",if=none,id=cd1,media=cdrom,readonly=on", "-device", "ide-cd,drive=cd1")
+	}
 	nic := "virtio-net-pci"
-	if win {
+	if slow {
 		nic = "e1000e"
 	}
 	switch v.Net {
@@ -512,7 +626,16 @@ func (s *Service) Args(v VM, kvm bool) []string {
 		"-qmp", "unix:"+s.sock(v.ID, "qmp")+",server=on,wait=off",
 		"-chardev", "socket,path="+s.sock(v.ID, "qga")+",server=on,wait=off,id=qga0",
 		"-device", "virtio-serial", "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
-		"-device", "virtio-balloon", "-device", "virtio-rng-pci")
+		"-device", "virtio-rng-pci")
+	if v.GPU == nil {
+		a = append(a, "-device", "virtio-balloon,free-page-reporting=on,deflate-on-oom=on")
+	} else if at, err := v.GPU.find(); err == nil { // the card writes into the memory itself: it must all stay
+		a = append(a, gpuArgs(at)...)
+	}
+	for i, u := range v.USB { // attached whenever it is plugged in, also later
+		vendor, product, _ := strings.Cut(u.ID, ":")
+		a = append(a, "-device", fmt.Sprintf("usb-host,id=usb%d,vendorid=0x%s,productid=0x%s", i, vendor, product))
+	}
 	if win {
 		a = append(a, "-rtc", "base=localtime")
 	}
@@ -543,12 +666,49 @@ func (s *Service) Start(ctx context.Context, id string) error {
 	if v.Net == "bridge" && (s.Bridge == nil || !s.Bridge()) {
 		return errors.New("Die Netzwerkbrücke ist aus – unter Einstellungen → VMs einschalten oder die VM auf NAT stellen")
 	}
+	if s.HostFree != nil {
+		if free := s.HostFree(); free > 0 && v.MemoryMB > free-256 {
+			return fmt.Errorf("Zu wenig freier Arbeitsspeicher: „%s“ braucht %d MB, frei sind %d MB. Eine andere VM herunterfahren oder dieser weniger geben.", v.Name, v.MemoryMB, free)
+		}
+	}
+	if free := diskFree(s.Dir); free > 0 && free < 1<<30 {
+		return errors.New("Die Festplatte des Servers ist voll – erst Platz schaffen, dann die VM starten")
+	}
+	if v.Machine == "" || !s.knowsMachine(ctx, v.Machine) {
+		// pinned from now on: QEMU updates no longer change the guest's hardware
+		if v.Machine = s.currentMachine(ctx); v.Machine != "" {
+			if err := s.store(v); err != nil {
+				return err
+			}
+		}
+	}
+	if v.Moved != "" { // the user wants it here again
+		v.Moved = ""
+		if err := s.store(v); err != nil {
+			return err
+		}
+	}
 	s.Exec(ctx, 10*time.Second, "systemctl", "reset-failed", unit(id))
+	if err := s.takeGPU(ctx, v, KVM()); err != nil {
+		return err
+	}
+	if v.TPM {
+		if err := s.startTPM(ctx, id); err != nil {
+			return err
+		}
+	}
 	for _, n := range []string{"vnc", "qmp", "qga"} {
 		os.Remove(s.sock(id, n))
 	}
-	args := append([]string{"--unit=" + unit(id), "--collect", "--quiet", "--description=aspectraOS VM " + v.Name,
-		"--property=TimeoutStopSec=30", "--"}, s.Args(v, KVM())...)
+	args := append([]string{"--unit=" + unit(id), "--quiet", "--description=aspectraOS VM " + v.Name,
+		// a crash restarts it, five in ten minutes are a real problem; when the
+		// server shuts down the guest gets the power button and time to finish
+		"--property=Restart=on-failure", "--property=RestartSec=5",
+		"--property=StartLimitIntervalSec=600", "--property=StartLimitBurst=5",
+		"--property=ExecStop=" + s.helper() + " vm-shutdown " + s.vmDir(id),
+		fmt.Sprintf("--property=TimeoutStopSec=%d", int(ShutdownWait/time.Second)+30),
+		"--property=OOMScoreAdjust=-300"}, s.gpuUnit(v)...)
+	args = append(append(args, "--"), s.Args(v, KVM())...)
 	if out, err := s.Exec(ctx, 30*time.Second, "systemd-run", args...); err != nil {
 		return fmt.Errorf("VM startet nicht: %s", strings.TrimSpace(out))
 	}
@@ -569,9 +729,11 @@ func (s *Service) Power(ctx context.Context, id, action string) error {
 	case "reset":
 		_, err := qmp(s.sock(id, "qmp"), "system_reset")
 		return err
-	case "stop":
-		_, err := s.Exec(ctx, 40*time.Second, "systemctl", "stop", unit(id))
+	case "resume":
+		_, err := qmp(s.sock(id, "qmp"), "cont")
 		return err
+	case "stop":
+		return s.pull(ctx, id)
 	}
 	return errors.New("unbekannte Aktion")
 }
@@ -592,6 +754,7 @@ func (s *Service) Update(ctx context.Context, id string, in VM) (VM, error) {
 	n.Name, n.Autostart = in.Name, in.Autostart
 	if !running {
 		n.CPUs, n.MemoryMB, n.Net, n.Ports, n.ISO, n.Firmware = in.CPUs, in.MemoryMB, in.Net, in.Ports, in.ISO, v.Firmware
+		n.TPM, n.Virtio, n.USB, n.GPU = in.TPM, in.Virtio, in.USB, in.GPU
 		if in.DiskGB > v.DiskGB {
 			n.DiskGB = in.DiskGB
 		}
@@ -606,6 +769,20 @@ func (s *Service) Update(ctx context.Context, id string, in VM) (VM, error) {
 		if out, err := s.Exec(ctx, 5*time.Minute, "qemu-img", "resize", filepath.Join(s.vmDir(id), "disk.qcow2"), fmt.Sprintf("%dG", n.DiskGB)); err != nil {
 			return VM{}, fmt.Errorf("Festplatte nicht vergrößert: %s", strings.TrimSpace(out))
 		}
+	}
+	if n.TPM != v.TPM {
+		if n.TPM && !TPMAvailable() {
+			return VM{}, errTPM
+		}
+		if err := s.newEFIVars(n); err != nil { // the Secure Boot firmware keeps its own variables
+			return VM{}, err
+		}
+	}
+	if running && v.ISO != "" && in.ISO == "" { // eject after the installation
+		if _, err := qmpArgs(s.sock(id, "qmp"), "eject", map[string]any{"device": "cd0", "force": true}); err != nil {
+			return VM{}, fmt.Errorf("ISO nicht ausgeworfen: %v", err)
+		}
+		n.ISO = ""
 	}
 	if err := s.store(n); err != nil {
 		return VM{}, err
@@ -627,7 +804,9 @@ func (s *Service) Delete(ctx context.Context, id, confirm string) error {
 		return err
 	}
 	if s.Exec != nil {
-		s.Exec(ctx, 40*time.Second, "systemctl", "stop", unit(id))
+		if err := s.pull(ctx, id); err != nil {
+			return err
+		}
 	}
 	err = os.RemoveAll(s.vmDir(id))
 	s.publish()
@@ -697,6 +876,14 @@ func (s *Service) StartAll(ctx context.Context) {
 		if v.Autostart && s.state(ctx, v.ID) != "running" {
 			if err := s.Start(ctx, v.ID); err != nil && s.Log != nil {
 				s.Log.Warn("vm autostart", "vm", v.Name, "err", err)
+				if s.Problem != nil {
+					s.Problem(v.ID, v.Name, "VM „"+v.Name+"“ nicht gestartet", err.Error())
+				}
+			}
+			select { // one after the other: booting all at once overloads small servers
+			case <-ctx.Done():
+				return
+			case <-time.After(startGap):
 			}
 		}
 	}

@@ -368,7 +368,7 @@ let wallBoards: Any[] = [{ id: 'kueche', name: 'Küche', dim: 10, format: 'ipad-
   { id: 'w10', type: 'music', w: 2, h: 1, cfg: { source: 'navidrome' } },
   { id: 'w7', type: 'text', w: 2, h: 1, cfg: { text: 'WLAN: Zuhause · Passwort am Kühlschrank' } },
 ] }]
-let accessRules: Any = { apps: { photos: { who: 'all', users: [] }, printing: { who: 'all', users: [] }, smarthome: { who: 'users', users: [2] } }, photosMode: 'personal' }
+let accessRules: Any = { apps: { photos: { who: 'all', users: [] }, printing: { who: 'all', users: [] }, smarthome: { who: 'users', users: [2] }, 'app:syncthing': { who: 'admins', users: [] } }, photosMode: 'personal' }
 let remoteState: Any = { localOnly: false, extraNets: [], clientIP: '10.6.0.3', origin: 'Heimnetz oder VPN', clientAllowed: true, https: true,
   addresses: [{ host: '192.168.178.50', http: 'http://192.168.178.50/', https: 'https://192.168.178.50/' }, { host: 'aspectra.fritz.box', http: 'http://aspectra.fritz.box/', https: 'https://aspectra.fritz.box/' }, { host: 'aspectra.local', http: 'http://aspectra.local/', https: 'https://aspectra.local/' }] }
 let tlsState: Any = { mode: 'off', redirect: false, httpsPort: 443, listening: true }
@@ -419,7 +419,9 @@ let rules: Any[] = [
   { id: 'r2', name: 'Wandtablet nachts', enabled: true, trigger: { type: 'time', at: '23:00', days: [] }, conditions: [], actions: [{ type: 'wall', wall: 'dim' }] },
   { id: 'r3', name: 'Container nachts aktualisieren', enabled: true, trigger: { type: 'time', at: '03:00', days: [] }, conditions: [], actions: [{ type: 'containers_update', all: false, targets: ['local/media-tools-ffmpeg-1', 'hnas01/samba'] }] },
 ]
-let backupCfg: Any = { target: { type: 'webdav', path: 'aspectra-backup', url: 'https://cloud.example.de/remote.php/dav/files/demo', bucket: '', user: 'demo', secret: '••••', vendor: 'nextcloud' }, schedule: { enabled: true, at: '03:00', days: [] }, keep: { daily: 7, weekly: 4, monthly: 6 }, apps: [], vms: [], skipVms: false, stopApps: true, autoCheck: true, keySaved: true }
+let backupCfg: Any = { target: { type: 'smb', host: '192.168.1.20', share: 'backup', path: 'aspectra-backup', url: '', bucket: '', user: 'aspectra', secret: '••••', vendor: '' }, schedule: { enabled: true, at: '03:00', days: [] }, keep: { daily: 7, weekly: 4, monthly: 6 }, apps: [], skipApps: false, vms: [], skipVms: false, folders: ['/mnt/aspectra/daten/Dokumente'], hosts: [{ id: 'hnas01', containers: [], skip: [], stop: true }], stopApps: true, autoCheck: true, keySaved: true, copy: { enabled: true, weekly: true, target: { type: 's3', host: '', share: '', path: '', url: 'https://s3.eu-central-003.backblazeb2.com', bucket: 'aspectra-kopie', user: '003a', secret: '••••', vendor: '' }, keep: { daily: 0, weekly: 4, monthly: 12 } } }
+let backupPoints: Any[] = [{ id: 'p1', time: now() - 7 * 3600, reason: 'daily', version: '0.12.5', size: 2.1e6 }, { id: 'p2', time: now() - 3 * 86400, reason: 'update', version: '0.12.4', size: 2.1e6 }, { id: 'p3', time: now() - 9 * 86400, reason: 'manual', version: '0.12.4', size: 2e6 }]
+const backupCtrs = [{ name: 'paperless-webserver-1', data: '/usr/src/paperless/data' }, { name: 'paperless-db-1', data: '/var/lib/postgresql/data' }, { name: 'vaultwarden', data: '/data' }]
 const calSources: Any[] = [{ id: 'fam1', name: 'Familie', kind: 'calendar', url: 'https://cloud.example.de/••••', color: '#4e9bd6' }, { id: 'muell', name: 'Abfallkalender', kind: 'waste', url: 'https://abfall.example.de/••••' }]
 let monitors: Any[] = [{ id: 'nc01', name: 'Nextcloud', target: 'https://cloud.example.de', insecure: false }, { id: 'ha01', name: 'Home Assistant', target: 'http://192.168.1.30:8123', insecure: false }, { id: 'rt01', name: 'Router', target: 'tcp://192.168.1.1:80', insecure: false }]
 let lists: Any[] = [
@@ -441,10 +443,26 @@ function boardRoute(method: string, p: string, qs: URLSearchParams, body: Any): 
   if (is('GET', /^\/automations$/)) return { rules, runs: { r1: { at: now() - 3 * 3600, result: 'ok' } } }
   if (is('PUT', /^\/automations$/)) { rules = body as unknown as Any[]; return { rules, runs: {} } }
   if (is('POST', /^\/automations\/[^/]+\/run$/)) return { ok: true }
-  if (is('GET', /^\/backup$/)) return { config: backupCfg, state: { lastRun: now() - 9 * 3600, lastOk: now() - 9 * 3600, lastError: '', lastAdded: 184e6, lastTotal: 41e9, lastCheck: now() - 3 * 86400, checkOk: true, checkError: '' }, installed: true, managed: true }
+  if (is('GET', /^\/backup$/)) return { config: backupCfg, state: { lastRun: now() - 9 * 3600, lastOk: now() - 9 * 3600, lastError: '', lastAdded: 184e6, lastTotal: 41e9, lastCheck: now() - 3 * 86400, checkOk: true, checkError: '', warning: '', copyOk: now() - 3 * 86400, copyError: '' }, installed: true, managed: true, nasReady: true, points: backupPoints, folders: ['/mnt/aspectra/daten/Dokumente', '/mnt/aspectra/daten/Filme'] }
   if (is('PUT', /^\/backup$/)) return (backupCfg = body)
   if (is('POST', /^\/backup\/key$/)) return { key: 'demo-Schluessel-nur-in-der-Vorschau-0123456789' }
-  if (is('GET', /^\/backup\/snapshots$/)) return { snapshots: [0, 1, 2].map((i) => ({ id: `ab${i}cdef0123456789`, short_id: `ab${i}cdef0`, time: dDay(-i, 3), apps: ['immich', 'nextcloud'], vms: [{ id: 'a1b2c3d4', name: 'Home Assistant' }, ...(i ? [{ id: 'e5f6a7b8', name: 'Windows 11' }] : [])] })) }
+  if (is('GET', /^\/backup\/files$/)) {
+    const at = qs.get('path') ?? ''
+    if (!at) return { roots: [{ path: '/apps/immich', app: 'immich' }, { path: '/apps/jellyfin', app: 'jellyfin' }] }
+    const f = (name: string, size: number, dir = false) => ({ name, path: at + '/' + name, dir, size, time: dDay(-2, 3) })
+    return { entries: at.split('/').length > 5 ? [] : [f('data', 0, true), f('Dokumente', 0, true), f('Steuererklärung 2025.pdf', 1.8e6), f('compose.yml', 1240), f('notizen.txt', 860)] }
+  }
+  if (is('POST', /^\/backup\/copy$/)) return runJob('backup-copy', 'backup', {}, () => {})
+  if (is('GET', /^\/backup\/snapshots$/)) return { snapshots: [...[0, 1, 2, 3, 4].flatMap((i): Any[] => [
+    { id: `ab${i}cdef0123456789`, short_id: `ab${i}cdef0`, time: dDay(-i, 3), run: 'r' + i, safety: false, system: true, host: null, container: '', apps: ['immich', 'nextcloud', 'jellyfin'], folders: ['/mnt/aspectra/daten/Dokumente'], vms: [{ id: 'a1b2c3d4', name: 'Home Assistant' }, { id: 'e5f6a7b8', name: 'Windows 11' }] },
+    ...backupCtrs.map((x, k) => ({ id: `cd${i}${k}ef0123456789`, short_id: `cd${i}${k}ef0`, time: dDay(-i, 3.2), run: 'r' + i, safety: false, system: false, host: { id: 'hnas01', name: 'NAS' }, container: x.name, apps: [], folders: [], vms: [] })),
+  ]), { id: 'ee0cdef0123456789', short_id: 'ee0cdef0', time: dDay(-1, 19), run: 's1', safety: true, system: false, host: null, container: '', apps: ['nextcloud'], folders: [], vms: [] }] }
+  if (is('POST', /^\/backup\/test$/)) { if (!body.host && !body.path && !body.url && !body.bucket) throw new DemoErr('Bitte die Adresse des NAS eintragen'); return { free: 3.4e12, total: 8e12, existing: false, readable: false } }
+  if (is('POST', /^\/backup\/shares$/)) return { shares: body.type === 'nfs' ? ['/volume1/backup', '/volume1/media'] : ['backup', 'home', 'media'] }
+  if (is('POST', /^\/backup\/connect$/)) throw new DemoErr('Der Schlüssel passt nicht zu dieser Sicherung')
+  if (is('GET', /^\/backup\/hosts\/(\w+)$/)) return { containers: backupCtrs.map((x) => ({ name: x.name, image: '', project: '', running: true, mounts: [{ path: x.data, type: 'volume', source: 'a'.repeat(64), reason: '' }, ...(x.name === 'vaultwarden' ? [{ path: '/etc/localtime', type: 'bind', source: '/etc/localtime', reason: 'readonly' }] : [])] })) }
+  if (is('POST', /^\/backup\/points$/)) { backupPoints = [{ id: 'p' + Date.now(), time: now(), reason: 'manual', version: '0.12.5', size: 2.1e6 }, ...backupPoints]; return backupPoints[0] }
+  if (is('POST', /^\/backup\/points\/(\w+)\/rollback$/)) return runJob('backup-restore', 'aspectraOS', {}, () => {})
   if (is('POST', /^\/backup\/(run|check|restore)$/)) return runJob(p.endsWith('run') ? 'backup' : p.endsWith('check') ? 'backup-check' : 'backup-restore', 'backup', {}, () => {})
   if (is('GET', /^\/calendar\/sources$/)) return { sources: calSources }
   if (is('PUT', /^\/calendar\/sources$/)) return { sources: body }
@@ -580,7 +598,9 @@ function route(method: string, path: string, body: Any): unknown {
     { name: 'nvme0n1', model: 'Samsung SSD 990 EVO 2TB', size: 2e12, type: 'disk', mountpoint: '', fstype: '', fsUsed: 0, fsSize: 0, children: [
       { name: 'nvme0n1p2', model: '', size: 5.4e8, type: 'part', mountpoint: '/boot/efi', fstype: 'vfat', fsUsed: 6e6, fsSize: 5.4e8 },
       { name: 'nvme0n1p3', model: '', size: 1.99e12, type: 'part', mountpoint: '/', fstype: 'ext4', fsUsed: 742e9, fsSize: 1.9e12 }] },
-    { name: 'sda', model: 'WD Red Plus 8TB', size: 8e12, type: 'disk', mountpoint: '', fstype: '', fsUsed: 0, fsSize: 0 }]
+    { name: 'sda', model: 'WD Red Plus 8TB', size: 8e12, type: 'disk', mountpoint: '', fstype: '', fsUsed: 0, fsSize: 0, formattable: true },
+    ...['sdb', 'sdc'].map((name) => ({ name, model: 'Seagate IronWolf 4TB', size: 4e12, type: 'disk', mountpoint: '', fstype: '', fsUsed: 0, fsSize: 0, formattable: false, children: [{ name: name + '1', model: '', size: 4e12, type: 'part', mountpoint: '', fstype: 'linux_raid_member', fsUsed: 0, fsSize: 0 }] })),
+    { name: 'sdd', model: 'Seagate IronWolf 4TB', size: 4e12, type: 'disk', mountpoint: '', fstype: '', fsUsed: 0, fsSize: 0, formattable: true }]
   if (is('GET', /^\/system\/audit$/)) return [
     { id: 4, ts: now() - 300, user: 'demo', action: 'auth.login', target: '192.168.1.20', result: 'ok', detail: '' },
     { id: 3, ts: now() - 86400 * 2, user: 'system', action: 'app.update', target: 'jellyfin', result: 'ok', detail: '10.11.2 → 10.11.3' },

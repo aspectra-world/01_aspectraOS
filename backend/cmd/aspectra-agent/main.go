@@ -64,6 +64,12 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	case "restore-step": // helper: moves data aside before a restore (see agent/backup.go)
+		if err := agent.RestoreStep("/"); err != nil {
+			log.Error("restore", "err", err)
+			os.Exit(1)
+		}
+		return
 	case "replace":
 		if len(os.Args) < 3 {
 			os.Exit(2)
@@ -95,7 +101,7 @@ func main() {
 		defer cancel()
 		agent.EnsureRestart(ctx, docker.New(env("DOCKER_SOCKET", "/var/run/docker.sock")), self, log)
 	}()
-	srv := &agent.Server{Socket: env("DOCKER_SOCKET", "/var/run/docker.sock"), Log: log, Version: Version, Self: self,
+	srv := &agent.Server{Socket: env("DOCKER_SOCKET", "/var/run/docker.sock"), Log: log, Version: Version, Self: self, Secret: agent.BackupSecret(dir),
 		Token: func() string {
 			b, err := os.ReadFile(tokenFile)
 			if err != nil {

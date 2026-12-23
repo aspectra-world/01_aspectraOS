@@ -183,6 +183,9 @@ func (m *Manager) runUpdate(j *jobs.Job, man *Manifest, inst Installed, catalogU
 		if err := writeEnv(filepath.Join(dir, ".env"), env); err != nil {
 			return err
 		}
+		if _, err := m.writeCert(man); err != nil {
+			return err
+		}
 	}
 
 	rollback := func(cause error) error {

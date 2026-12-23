@@ -101,6 +101,7 @@ func (c Config) Validate() error {
 }
 
 type Service struct {
+	Before      func() // called right before the new version is installed
 	Store       *store.Store
 	Jobs        *jobs.Manager
 	Version     string
@@ -365,6 +366,9 @@ func (s *Service) Apply(user string) (jobs.Info, error) {
 		}
 
 		j.Step("aspectraOS wird neu gestartet", 75)
+		if s.Before != nil {
+			s.Before() // a restore point of the settings
+		}
 		p, _ := json.Marshal(pending{Job: j.ID(), From: s.Version, To: rel.Version})
 		os.Remove(filepath.Join(s.dir(), "result.json"))
 		if err := os.WriteFile(filepath.Join(s.dir(), "pending.json"), p, 0o600); err != nil {

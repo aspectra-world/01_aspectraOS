@@ -1,0 +1,31 @@
+manifestVersion: 1
+id: paperless
+name: Paperless-ngx
+version: "3.6.3"
+tagline: Dokumente scannen, durchsuchen und nie wieder suchen
+description: >-
+  Liest Briefe, Rechnungen und Scans per Texterkennung ein (Deutsch und
+  Englisch), ordnet sie nach Absender und Art und findet sie über die
+  Volltextsuche wieder.
+category: files
+developer: Paperless-ngx-Team
+website: https://docs.paperless-ngx.com
+source: https://github.com/paperless-ngx/paperless-ngx
+license: GPL-3.0
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 8010
+compose: compose.yml
+requires: { memoryMB: 2048, diskGB: 5 }
+env:
+  - { key: PL_ADMIN_USER, label: Benutzername, default: admin, required: true, pattern: "^[A-Za-z0-9_.@-]{1,60}$" }
+  - { key: PL_ADMIN_PASSWORD, label: Passwort, description: "Für die Anmeldung in Paperless, mindestens 10 Zeichen", required: true, secret: true, pattern: "^.{10,}$" }
+secrets:
+  - { key: DB_PASSWORD, length: 32 }
+  - { key: SECRET_KEY, length: 64 }
+health: { httpPath: /accounts/login/, timeoutSec: 600 }
+critical: true
+backup: data-dir
+notes: >-
+  Dokumente in der Weboberfläche hochladen, mit einer Paperless-App vom Handy
+  senden oder in den Ordner „consume“ der App-Daten legen.

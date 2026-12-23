@@ -152,3 +152,22 @@ func TestConfigureAndUploadChecks(t *testing.T) {
 		t.Error("redirect kept while off")
 	}
 }
+
+func TestAppCert(t *testing.T) {
+	m := newManager(t)
+	c, k, err := m.AppCert() // HTTPS of aspectraOS is off: the local certificate
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := tls.X509KeyPair(c, k)
+	if err != nil || len(pair.Certificate) != 2 {
+		t.Fatal(err, len(pair.Certificate))
+	}
+	if again, _, _ := m.AppCert(); string(again) != string(c) {
+		t.Error("a new certificate at every call restarts the apps for nothing")
+	}
+	if dir := os.Getenv("AOS_CERT_OUT"); dir != "" { // to try it with a real app
+		os.WriteFile(filepath.Join(dir, "cert.pem"), c, 0o644)
+		os.WriteFile(filepath.Join(dir, "key.pem"), k, 0o644)
+	}
+}

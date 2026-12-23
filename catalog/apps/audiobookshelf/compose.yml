@@ -1,0 +1,14 @@
+name: aspectra-app-audiobookshelf
+services:
+  server:
+    image: ghcr.io/advplyr/audiobookshelf:3.0.1
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ${APP_DATA_DIR}/config:/config
+      - ${APP_DATA_DIR}/metadata:/metadata
+      - ${APP_DATA_DIR}/audiobooks:/audiobooks
+      - ${APP_DATA_DIR}/podcasts:/podcasts
+    ports:
+      - "13378:80"
+    restart: unless-stopped

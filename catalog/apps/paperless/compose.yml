@@ -1,0 +1,48 @@
+name: aspectra-app-paperless
+services:
+  broker:
+    image: docker.io/valkey/valkey:9-alpine
+    volumes:
+      - ${APP_DATA_DIR}/redis:/data
+    healthcheck:
+      test: valkey-cli ping || exit 1
+      interval: 10s
+    restart: unless-stopped
+  db:
+    image: docker.io/library/postgres:18-alpine
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ${APP_DATA_DIR}/db:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U paperless
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+  webserver:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3
+    depends_on:
+      db: { condition: service_healthy }
+      broker: { condition: service_started }
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBPASS: ${DB_PASSWORD}
+      PAPERLESS_SECRET_KEY: ${SECRET_KEY}
+      PAPERLESS_ADMIN_USER: ${PL_ADMIN_USER}
+      PAPERLESS_ADMIN_PASSWORD: ${PL_ADMIN_PASSWORD}
+      PAPERLESS_OCR_LANGUAGE: deu+eng
+      PAPERLESS_TIME_ZONE: ${TZ}
+      USERMAP_UID: "1000"
+      USERMAP_GID: "1000"
+    volumes:
+      - ${APP_DATA_DIR}/data:/usr/src/paperless/data
+      - ${APP_DATA_DIR}/media:/usr/src/paperless/media
+      - ${APP_DATA_DIR}/export:/usr/src/paperless/export
+      - ${APP_DATA_DIR}/consume:/usr/src/paperless/consume
+    ports:
+      - "8010:8000"
+    restart: unless-stopped

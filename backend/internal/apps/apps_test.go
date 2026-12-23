@@ -68,7 +68,7 @@ func TestCatalogLoads(t *testing.T) {
 	if len(c.Errors) > 0 {
 		t.Fatalf("invalid manifests: %v", c.Errors)
 	}
-	for _, id := range []string{"immich", "jellyfin", "nextcloud", "home-assistant", "pihole", "adguard-home", "syncthing"} {
+	for _, id := range []string{"immich", "jellyfin", "nextcloud", "home-assistant", "pihole", "adguard-home", "syncthing", "paperless", "vaultwarden", "audiobookshelf", "mealie"} {
 		if _, ok := c.Apps[id]; !ok {
 			t.Errorf("missing app %s", id)
 		}

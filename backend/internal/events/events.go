@@ -39,6 +39,7 @@ const (
 	AlarmRing          = "clock.alarm"      // a wall tablet alarm rings
 	ParcelOut          = "parcel.out"       // a parcel is out for delivery
 	ParcelDelivered    = "parcel.delivered" // a parcel was delivered
+	VMProblem          = "vm.problem"       // a virtual machine crashed, stands still or did not start
 )
 
 type Event struct {

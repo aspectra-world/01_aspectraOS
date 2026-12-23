@@ -163,7 +163,7 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 - When the doorbell rings, the camera picture appears with a chime on every tablet.`,
   },
   {
-    id: 'vms', group: G.server, title: { de: 'Virtuelle Maschinen', en: 'Virtual machines' }, keywords: 'vm virtuelle maschine qemu kvm home assistant os haos windows linux iso konsole snapshot sicherung backup', path: '/vms', admin: true,
+    id: 'vms', group: G.server, title: { de: 'Virtuelle Maschinen', en: 'Virtual machines' }, keywords: 'vm virtuelle maschine qemu kvm home assistant os haos windows linux iso konsole snapshot sicherung backup grafikkarte gpu passthrough umziehen umzug migrieren', path: '/vms', admin: true,
     de: `In der App **VMs** (im Dock, für Administratoren) laufen ganze Betriebssysteme auf deinem Server – zum Beispiel Home Assistant OS, ein Windows oder ein zweites Linux.
 
 1. Beim ersten Mal **QEMU installieren** (etwa 150 MB).
@@ -171,10 +171,15 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 3. **Konsole** zeigt den Bildschirm der VM im Browser – mit Tastatur, Strg+Alt+Entf und Einfügen.
 
 - **Netzwerk:** „Eigene IP im Heimnetz“ (Netzwerkbrücke, unten einschalten) – nötig, damit Home Assistant Geräte findet. „Hinter dem Server“ mit Portweiterleitungen geht ohne Brücke.
-- **Herunterfahren** fährt sauber herunter, das Quadrat schaltet hart aus.
+- **Herunterfahren** (Ein/Aus-Symbol) fährt sauber herunter. Neustart, hart ausschalten, bearbeiten, klonen und das Protokoll stehen unter **…**
+- **Windows 11:** TPM und Secure Boot sind schon eingeschaltet. Mit „Schnelle Treiber (virtio)“ laufen Festplatte und Netzwerk deutlich schneller; die Treiber lädt aspectraOS auf Knopfdruck.
+- **USB-Geräte**, etwa einen Zigbee-Stick, gibst du unter Bearbeiten an die VM weiter (VM vorher ausschalten).
+- **Stabilität:** Wird der Server heruntergefahren, fahren die VMs vorher sauber herunter. Stürzt eine ab, startet sie von selbst neu. Ist die Festplatte des Servers voll, hält aspectraOS die VM an, statt Daten zu verlieren; nach dem Aufräumen auf **Fortsetzen** tippen. Du bekommst jeweils eine Meldung.
 - Hardware-Virtualisierung (VT-x/AMD-V) im BIOS einschalten, sonst ist es sehr langsam.
 - VMs mit „Mit dem Server starten“ laufen nach einem Neustart wieder.
-- **Snapshots** (Uhr-Symbol an der VM): halten den Stand der Festplatte fest, etwa vor einem Update im Gast-System. Zurückkehren dauert Sekunden. Geht bei ausgeschalteter VM. Eine Festplatte mit Snapshots lässt sich nicht vergrößern.
+- **Grafikkarte weitergeben:** Unter Bearbeiten bekommt eine VM eine Grafikkarte des Servers, etwa für Spiele oder KI. Das braucht „VT-d“ bzw. „IOMMU“ im BIOS/UEFI. Solange die VM läuft, haben Apps wie Jellyfin die Karte nicht. In den Prozessor eingebaute Grafik lässt sich oft nicht weitergeben.
+- **Auf einen anderen Server umziehen:** Auf dem neuen aspectraOS-Server **Neue VM** → **Von einem anderen Server holen** zeigt einen Code. Auf dem alten bei der VM **…** → **Auf einen anderen Server umziehen** und den Code einfügen. Die VM startet drüben wieder und bleibt hier ausgeschaltet liegen, bis du sie löschst.
+- **Snapshots** (Uhr-Symbol an der VM): halten den Stand der VM fest, etwa vor einem Update im Gast-System. Läuft die VM, gehört ihr Arbeitsspeicher dazu und sie steht kurz still. Eine Festplatte mit Snapshots lässt sich nicht vergrößern.
 - **Sicherung:** Einstellungen → Sicherungen sichert auch die VMs auf eine andere Platte, ein NAS oder in die Cloud – während sie weiterlaufen. Mit dem QEMU-Gast-Agent in der VM (bei Home Assistant OS schon dabei) ist der Stand so sauber wie nach dem Herunterfahren.`,
     en: `In the **VMs** app (in the dock, for administrators), complete operating systems run on your server – for example Home Assistant OS, Windows or a second Linux.
 
@@ -183,10 +188,15 @@ Tip: so the tablet may play sounds, tap the screen once after the page has loade
 3. **Console** shows the VM's screen in the browser – with keyboard, Ctrl+Alt+Del and paste.
 
 - **Network:** "Own IP in the home network" (network bridge, switch it on below) – needed so Home Assistant finds devices. "Behind the server" with port forwarding works without the bridge.
-- **Shut down** shuts down cleanly, the square switches off hard.
+- **Shut down** (power icon) shuts down cleanly. Restart, switching off hard, editing, cloning and the log are under **…**
+- **Windows 11:** TPM and Secure Boot are already on. With "Fast drivers (virtio)" disk and network run much faster; aspectraOS downloads the drivers at the push of a button.
+- **USB devices** such as a Zigbee stick can be handed to the VM under Edit (switch the VM off first).
+- **Stability:** when the server shuts down, the VMs shut down cleanly first. If one crashes, it restarts by itself. If the server's disk is full, aspectraOS pauses the VM instead of losing data; after freeing space tap **Resume**. You get a message each time.
 - Switch on hardware virtualisation (VT-x/AMD-V) in the BIOS, otherwise it is very slow.
 - VMs with "Start with the server" run again after a restart.
-- **Snapshots** (clock icon on the VM): keep the state of the disk, for example before an update in the guest system. Going back takes seconds. Works while the VM is off. A disk with snapshots cannot be enlarged.
+- **Passing on a graphics card:** under Edit, a VM gets a graphics card of the server, for example for games or AI. This needs "VT-d" or "IOMMU" in the BIOS/UEFI. While the VM runs, apps such as Jellyfin do not have the card. Graphics built into the processor often cannot be passed on.
+- **Moving to another server:** on the new aspectraOS server, **New VM** → **Bring from another server** shows a code. On the old one, choose **…** → **Move to another server** on the VM and paste the code. The VM starts again over there and stays here, switched off, until you delete it.
+- **Snapshots** (clock icon on the VM): keep the state of the VM, for example before an update in the guest system. If the VM is running, its memory is included and it pauses briefly. A disk with snapshots cannot be enlarged.
 - **Backup:** Settings → Backups also backs up the VMs to another disk, a NAS or the cloud – while they keep running. With the QEMU guest agent in the VM (included in Home Assistant OS) the state is as clean as after a shutdown.`,
   },
   {
@@ -216,14 +226,18 @@ Conditions like "someone is at home" or "only at night" narrow them down.
 **Updating containers at night:** pick the template "Update containers at night (3 am)" and tick the containers – on this server and on connected Docker hosts. At 3 am aspectraOS checks for new images and updates only the chosen containers that have one, one after the other; if something goes wrong, the old container runs again. Instead of a selection you can also choose "All containers with an update". Apps from the App Store are updated under Updates → Apps.`,
   },
   {
-    id: 'apps', group: G.apps, title: { de: 'Apps installieren', en: 'Installing apps' }, keywords: 'app store installieren nextcloud immich jellyfin vaultwarden', path: '/store',
+    id: 'apps', group: G.apps, title: { de: 'Apps installieren', en: 'Installing apps' }, keywords: 'app store installieren nextcloud immich jellyfin vaultwarden paperless audiobookshelf mealie rechte freigabe', path: '/store',
     de: `Im **App Store** installierst du Dienste mit einem Klick – Nextcloud, Immich, Jellyfin, Vaultwarden und viele mehr. aspectraOS legt Container, Speicher und Adresse an.
 
-- Unter Einstellungen → **Apps & Freigaben** legst du fest, wer welche App sieht.
+- Unter Einstellungen → **Apps & Freigaben** legst du fest, wer welche App sieht, auch für jede App aus dem Store einzeln. Die App verschwindet dann für die anderen aus aspectraOS. Wer ihre Adresse kennt, kommt im Heimnetz weiter bis zu ihrer eigenen Anmeldung.
+- **Vaultwarden** (Passwörter für die Bitwarden-Apps) läuft nur verschlüsselt und nutzt das Zertifikat dieses Servers. Installiere es einmal auf jedem Gerät: Einstellungen → HTTPS.
+- **Paperless-ngx** liest Dokumente ein, **Audiobookshelf** spielt Hörbücher und Podcasts, **Mealie** sammelt Rezepte.
 - Updates der Apps findest du unter **Updates**.`,
     en: `In the **App Store** you install services in one click – Nextcloud, Immich, Jellyfin, Vaultwarden and many more. aspectraOS sets up the container, storage and address.
 
-- Under Settings → **Apps & sharing** you decide who sees which app.
+- Under Settings → **Apps & sharing** you decide who sees which app, also for every single app from the store. For the others the app then disappears from aspectraOS. Anyone who knows its address can still get as far as its own login in the home network.
+- **Vaultwarden** (passwords for the Bitwarden apps) only runs encrypted and uses the certificate of this server. Install it once on every device: Settings → HTTPS.
+- **Paperless-ngx** reads in documents, **Audiobookshelf** plays audiobooks and podcasts, **Mealie** collects recipes.
 - App updates are under **Updates**.`,
   },
   {
@@ -238,30 +252,56 @@ Conditions like "someone is at home" or "only at night" narrow them down.
 - Clean up unused images: Settings → Storage.`,
   },
   {
-    id: 'storage', group: G.server, title: { de: 'Speicher & Freigaben', en: 'Storage & shares' }, keywords: 'festplatte speicher smart smb nfs freigabe netzlaufwerk time machine formatieren', path: '/settings/storage', admin: true,
+    id: 'storage', group: G.server, title: { de: 'Speicher & Freigaben', en: 'Storage & shares' }, keywords: 'festplatte speicher smart smb nfs freigabe netzlaufwerk time machine formatieren raid verbund spiegel ausfall ersetzen', path: '/settings/storage', admin: true,
     de: `Einstellungen → **Speicher** zeigt Festplatten mit Gesundheit (SMART), Belegung und Temperatur.
 
 - Neue Festplatten formatieren und einbinden.
+- **Speicherverbund (RAID):** Zwei gleich große Laufwerke halten dieselben Daten, eines darf ausfallen. Mit drei oder mehr bleibt mehr Platz nutzbar, ab vier dürfen auf Wunsch zwei ausfallen. Beim Anlegen werden die Laufwerke gelöscht.
+- **Laufwerk ausgefallen?** Du bekommst eine Meldung, der Server läuft weiter. Neues Laufwerk einbauen, dann **Laufwerk ersetzen**. Es wird im Hintergrund gefüllt.
+- Ein Verbund ersetzt keine Sicherung: Was du löschst, ist auf allen Laufwerken weg.
 - **Freigaben** per SMB (Windows, Mac, Time Machine) oder NFS.
 - **USV**: bei Stromausfall sauber herunterfahren.
 - **Verlauf**: CPU, RAM, Temperatur und Netzwerk über Tage und Wochen.`,
     en: `Settings → **Storage** shows your disks with health (SMART), usage and temperature.
 
 - Format and mount new disks.
+- **Disk array (RAID):** two disks of the same size hold the same data, one may fail. With three or more, more space stays usable; from four on, two may fail if you like. The disks are erased when the array is created.
+- **Disk failed?** You get a message and the server keeps running. Install a new disk, then **Replace disk**. It is filled in the background.
+- An array does not replace a backup: what you delete is gone on all disks.
 - **Shares** via SMB (Windows, Mac, Time Machine) or NFS.
 - **UPS**: shut down cleanly when the power goes.
 - **History**: CPU, RAM, temperature and network over days and weeks.`,
   },
   {
-    id: 'backups', group: G.server, title: { de: 'Sicherungen', en: 'Backups' }, keywords: 'backup sicherung restic wiederherstellen vm virtuelle maschine', path: '/settings/backups', admin: true,
-    de: `Einstellungen → **Sicherungen** sichert Einstellungen, App-Daten und virtuelle Maschinen verschlüsselt (restic) – auf eine USB-Platte oder ein NAS, einen restic-REST-Server, S3 (z. B. Backblaze) oder WebDAV/Nextcloud. Mit Zeitplan und Wiederherstellen einzelner Stände.
+    id: 'backups', group: G.server, title: { de: 'Sicherungen', en: 'Backups' }, keywords: 'backup sicherung restic wiederherstellen restore rollback zurück nas smb nfs synology qnap truenas agent docker host container vm virtuelle maschine schlüssel key zweites ziel cloud kopie datei einzeln herunterladen', path: '/settings/backups', admin: true,
+    de: `Einstellungen → **Sicherungen** sichert deinen Server und deine anderen Docker-Hosts verschlüsselt, am besten auf ein NAS.
 
-- **Was wird gesichert:** alle oder ausgewählte Apps und VMs. VMs laufen dabei weiter.
-- **Wiederherstellen:** Snapshots anzeigen → Wiederherstellen → App oder VM wählen. Eine VM muss dafür ausgeschaltet sein und wird komplett ersetzt; eine gelöschte VM kommt zurück – auch auf einem neu installierten aspectraOS mit demselben Backup-Ziel und Schlüssel.`,
-    en: `Settings → **Backups** saves settings, app data and virtual machines encrypted (restic) – to a USB disk or NAS, a restic REST server, S3 (e.g. Backblaze) or WebDAV/Nextcloud. With a schedule and restoring individual snapshots.
+1. **Einrichten → Wohin:** NAS (SMB) für Synology, QNAP oder eine Windows-Freigabe, NAS (NFS) für TrueNAS und Unraid. Adresse und Anmeldung eintragen, **Freigaben anzeigen**, dann **Verbindung testen**. USB-Platte, Nextcloud, S3 und restic-Server gehen auch.
+2. **Was:** Die Einstellungen von aspectraOS sind immer dabei. Dazu Apps, VMs, Ordner und **Docker-Hosts**.
+3. **Wann:** Uhrzeit, Wochentage und wie viele Tage, Wochen und Monate du zurück kannst. War der Server aus, wird die Sicherung nachgeholt.
+4. **Schlüssel** aufbewahren. Ohne ihn kommst du nach einem Defekt nicht mehr an die Daten.
 
-- **What is backed up:** all or selected apps and VMs. VMs keep running meanwhile.
-- **Restore:** show snapshots → Restore → pick an app or VM. A VM has to be off and is replaced completely; a deleted VM comes back – also on a freshly installed aspectraOS with the same backup target and key.`,
+- **Wiederherstellen:** Tag auswählen, dann App, VM, Ordner, Container oder aspectraOS. Der jetzige Stand wird vorher gesichert, du kannst also immer wieder zurück.
+- **Einstellungen schnell zurücksetzen:** aspectraOS merkt sich seine Einstellungen täglich und vor jedem Update auf dem Server selbst. Zurück geht es in Sekunden. Debian-Pakete werden dabei nicht zurückgesetzt.
+- **Einzelne Dateien:** Beim gewünschten Tag eine App, einen Ordner oder Container öffnen und Dateien direkt herunterladen, ohne etwas zurückzusetzen.
+- **Zweites Ziel:** Unter „Wohin“ kopiert aspectraOS die Sicherungen zusätzlich an einen zweiten Ort, etwa vom NAS in die Cloud. Wiederherstellen geht von beiden.
+- **Eigene Container** auf diesem Server, die nicht aus dem App Store kommen, sind wählbar: mit Daten und Einrichtung.
+- **Neuer Server:** aspectraOS installieren, dasselbe Ziel einrichten, **Vorhandene Sicherung verbinden**, Schlüssel eingeben, dann beim gewünschten Stand **Alles wiederherstellen**.
+- **Docker-Hosts:** Gesichert werden die Einrichtung der Container und ihre beschreibbaren Volumes und Ordner, nicht das Betriebssystem des Hosts. Der Agent muss dafür aktuell sein (Updates → Docker-Hosts).`,
+    en: `Settings → **Backups** backs up your server and your other Docker hosts, encrypted, ideally to a NAS.
+
+1. **Set up → Where:** NAS (SMB) for Synology, QNAP or a Windows share, NAS (NFS) for TrueNAS and Unraid. Enter address and login, **Show shares**, then **Test connection**. USB disk, Nextcloud, S3 and restic servers work too.
+2. **What:** aspectraOS' own settings are always included. Add apps, VMs, folders and **Docker hosts**.
+3. **When:** time, weekdays and how many days, weeks and months you can go back. If the server was off, the backup is caught up on.
+4. Keep the **key** safe. Without it you cannot get at the data after a breakdown.
+
+- **Restore:** pick a day, then an app, VM, folder, container or aspectraOS. The current state is backed up first, so you can always go back.
+- **Quick settings rollback:** aspectraOS saves its settings on the server itself every day and before every update. Going back takes seconds. Debian packages are not rolled back.
+- **Single files:** on the day you want, open an app, folder or container and download files directly, without rolling anything back.
+- **Second target:** under "Where", aspectraOS also copies the backups to a second place, from the NAS to the cloud for example. You can restore from both.
+- **Your own containers** on this server that do not come from the App Store can be selected: with data and setup.
+- **New server:** install aspectraOS, set up the same target, **Connect an existing backup**, enter the key, then **Restore everything** at the state you want.
+- **Docker hosts:** the setup of the containers and their writable volumes and folders are backed up, not the host's operating system. The agent must be up to date for this (Updates → Docker hosts).`,
   },
   {
     id: 'remote', group: G.server, title: { de: 'Fernzugriff & HTTPS', en: 'Remote access & HTTPS' }, keywords: 'fernzugriff vpn wireguard unterwegs https zertifikat ssl', path: '/settings/remote', admin: true,

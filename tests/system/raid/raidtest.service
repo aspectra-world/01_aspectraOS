@@ -1,0 +1,4 @@
+[Unit]
+After=local-fs.target systemd-udevd.service
+[Service]
+ExecStart=/bin/sh /step.sh

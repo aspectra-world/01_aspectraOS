@@ -9,8 +9,9 @@ package vm
 // for the moment of the switch, so the copy is as clean as after a shutdown.
 // If aspectrad stops in between, the overlay is merged the next time the VM starts.
 //
-// Snapshots are qcow2-internal snapshots of the disk, made with qemu-img while
-// the VM is off.
+// Snapshots are qcow2-internal snapshots of the disk: made with qemu-img while
+// the VM is off, or by QEMU itself while it runs – then including the memory,
+// so going back continues exactly where the VM was.
 
 import (
 	"bufio"
@@ -39,6 +40,7 @@ type Ref struct {
 type Snap struct {
 	Name    string `json:"name"`
 	Created int64  `json:"created"`
+	Live    bool   `json:"live"` // includes the memory of the running VM
 }
 
 var snapNameRe = regexp.MustCompile(`^[\p{L}\p{N} ._:-]{1,40}$`)
@@ -83,7 +85,14 @@ func (s *Service) Hold(ctx context.Context, id string, logf func(string, ...any)
 		return func(context.Context) error { done(); return nil }, nil
 	}
 	ov := s.overlay(id)
-	os.Remove(ov)
+	if _, err := os.Stat(ov); err == nil {
+		// an interrupted backup left the running VM on its overlay: everything
+		// written since is in there, so merge it before anything else
+		if err := s.commit(ctx, id); err != nil {
+			done()
+			return nil, err
+		}
+	}
 	frozen := s.guest(id, "guest-fsfreeze-freeze", 20*time.Second) == nil
 	_, err = qmpArgs(s.sock(id, "qmp"), "blockdev-snapshot-sync", map[string]any{"device": "hd0", "snapshot-file": ov, "format": "qcow2"})
 	if frozen {
@@ -115,7 +124,10 @@ func (s *Service) Hold(ctx context.Context, id string, logf func(string, ...any)
 // commit merges the overlay of a running VM back into disk.qcow2.
 func (s *Service) commit(ctx context.Context, id string) error {
 	q := s.sock(id, "qmp")
-	if _, err := qmpArgs(q, "block-commit", map[string]any{"device": "hd0", "job-id": "aspectra-commit"}); err != nil {
+	raw, _ := qmpArgs(q, "query-block-jobs", nil)
+	if strings.Contains(string(raw), `"aspectra-commit"`) {
+		// already running (aspectrad restarted meanwhile)
+	} else if _, err := qmpArgs(q, "block-commit", map[string]any{"device": "hd0", "job-id": "aspectra-commit"}); err != nil {
 		return fmt.Errorf("Zwischenstand der VM nicht zurückgeschrieben: %v", err)
 	}
 	completed := false
@@ -218,7 +230,7 @@ func (s *Service) RestoreFrom(ctx context.Context, id, dir string) error {
 	if _, ok := s.creating.Load(id); ok {
 		return errors.New("Die VM wird noch angelegt")
 	}
-	for _, n := range []string{"vnc", "qmp", "qga"} {
+	for _, n := range []string{"vnc", "qmp", "qga", "tpm"} {
 		os.Remove(filepath.Join(dir, n+".sock"))
 	}
 	os.Remove(filepath.Join(dir, overlayName))
@@ -264,6 +276,7 @@ func (s *Service) Snapshots(ctx context.Context, id string) ([]Snap, error) {
 		Snapshots []struct {
 			Name string `json:"name"`
 			Sec  int64  `json:"date-sec"`
+			RAM  int64  `json:"vm-state-size"`
 		} `json:"snapshots"`
 	}
 	if i := strings.Index(raw, "{"); i >= 0 {
@@ -273,20 +286,23 @@ func (s *Service) Snapshots(ctx context.Context, id string) ([]Snap, error) {
 		return nil, fmt.Errorf("qemu-img info: %v", err)
 	}
 	for _, x := range info.Snapshots {
-		out = append(out, Snap{x.Name, x.Sec})
+		out = append(out, Snap{x.Name, x.Sec, x.RAM > 0})
 	}
 	slices.SortFunc(out, func(a, b Snap) int { return int(a.Created - b.Created) })
 	return out, nil
 }
 
-// Snapshot creates (create), returns to (apply) or deletes (delete) a snapshot; the VM must be off.
+// Snapshot creates (create), returns to (apply) or deletes (delete) a snapshot.
+// It works in every state of the VM: returning a running VM to a snapshot made
+// while it was off restarts it.
 func (s *Service) Snapshot(ctx context.Context, id, action, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.need(); err != nil {
 		return err
 	}
-	if _, err := s.load(id); err != nil {
+	v, err := s.load(id)
+	if err != nil {
 		return err
 	}
 	if err := s.busy(id); err != nil {
@@ -296,31 +312,89 @@ func (s *Service) Snapshot(ctx context.Context, id, action, name string) error {
 	if !snapNameRe.MatchString(name) {
 		return errors.New("Name des Snapshots: 1–40 Zeichen (Buchstaben, Ziffern, Leerzeichen, . _ : -)")
 	}
-	if s.state(ctx, id) == "running" {
-		return errors.New("Snapshots gehen bei ausgeschalteter VM – bitte erst herunterfahren")
-	}
-	if err := s.mergeOverlay(ctx, id); err != nil {
-		return err
+	running := s.state(ctx, id) == "running"
+	if !running {
+		if err := s.mergeOverlay(ctx, id); err != nil {
+			return err
+		}
+	} else if fileExists(s.overlay(id)) {
+		if err := s.commit(ctx, id); err != nil {
+			return err
+		}
 	}
 	list, err := s.Snapshots(ctx, id)
 	if err != nil {
 		return err
 	}
-	exists := slices.ContainsFunc(list, func(x Snap) bool { return x.Name == name })
-	flag := map[string]string{"create": "-c", "apply": "-a", "delete": "-d"}[action]
+	i := slices.IndexFunc(list, func(x Snap) bool { return x.Name == name })
 	switch {
-	case flag == "":
+	case action != "create" && action != "apply" && action != "delete":
 		return errors.New("unbekannte Aktion")
-	case action == "create" && exists:
+	case action == "create" && i >= 0:
 		return errors.New("Diesen Namen gibt es schon")
 	case action == "create" && len(list) >= 20:
 		return errors.New("Höchstens 20 Snapshots pro VM")
-	case action != "create" && !exists:
+	case action != "create" && i < 0:
 		return errors.New("Snapshot nicht gefunden")
 	}
-	if out, err := s.Exec(ctx, 30*time.Minute, "qemu-img", "snapshot", flag, name, filepath.Join(s.vmDir(id), "disk.qcow2")); err != nil {
-		return fmt.Errorf("qemu-img snapshot: %s", strings.TrimSpace(out))
+	if running && v.GPU != nil && action != "delete" {
+		return errors.New("Eine VM mit eigener Grafikkarte erst herunterfahren – der Speicher der Karte lässt sich nicht festhalten")
 	}
+	if action == "create" {
+		need := int64(1 << 30)
+		if running {
+			need += int64(v.MemoryMB) << 20
+		}
+		if free := diskFree(s.Dir); free > 0 && free < need {
+			return fmt.Errorf("Zu wenig Platz auf dem Server für einen Snapshot (%.1f GB nötig)", float64(need)/(1<<30))
+		}
+	}
+	s.held.Store(id, true) // no start, change or backup meanwhile
+	defer func() { s.held.Delete(id); s.publish() }()
 	s.publish()
+	disk := filepath.Join(s.vmDir(id), "disk.qcow2")
+	offline := func(flag string) error {
+		if out, err := s.Exec(ctx, 30*time.Minute, "qemu-img", "snapshot", flag, name, disk); err != nil {
+			return fmt.Errorf("qemu-img snapshot: %s", strings.TrimSpace(out))
+		}
+		return nil
+	}
+	switch action {
+	case "create":
+		if running {
+			return s.liveSnapshot(ctx, id, "snapshot-save", name)
+		}
+		return offline("-c")
+	case "delete":
+		if running {
+			return s.liveSnapshot(ctx, id, "snapshot-delete", name)
+		}
+		return offline("-d")
+	}
+	// apply
+	if running && list[i].Live {
+		return s.liveSnapshot(ctx, id, "snapshot-load", name)
+	}
+	if running {
+		if err := s.pull(ctx, id); err != nil {
+			return err
+		}
+	}
+	if err := offline("-a"); err != nil {
+		return err
+	}
+	if !running && !list[i].Live {
+		return nil
+	}
+	s.held.Delete(id) // Start refuses a held VM
+	if err := s.Start(ctx, id); err != nil {
+		return fmt.Errorf("Zurückgesetzt, aber nicht gestartet: %v", err)
+	}
+	if list[i].Live { // continue exactly where the snapshot was taken
+		if err := s.waitQMP(ctx, id); err != nil {
+			return err
+		}
+		return s.liveSnapshot(ctx, id, "snapshot-load", name)
+	}
 	return nil
 }

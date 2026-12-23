@@ -1,0 +1,14 @@
+name: aspectra-app-mealie
+services:
+  server:
+    image: ghcr.io/mealie-recipes/mealie:v3.33.0
+    environment:
+      ALLOW_SIGNUP: "false"
+      PUID: "1000"
+      PGID: "1000"
+      TZ: ${TZ}
+    volumes:
+      - ${APP_DATA_DIR}:/app/data
+    ports:
+      - "9925:9000"
+    restart: unless-stopped

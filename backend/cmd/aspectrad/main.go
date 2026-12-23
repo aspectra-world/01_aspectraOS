@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -19,6 +20,7 @@ import (
 	"syscall"
 	"time"
 
+	"aspectra.local/aspectrad/internal/agent"
 	"aspectra.local/aspectrad/internal/api"
 	"aspectra.local/aspectrad/internal/apps"
 	"aspectra.local/aspectrad/internal/audit"
@@ -82,16 +84,46 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "selfupdate-apply" {
 		os.Exit(selfupdate.HelperMain(os.Args[2:]))
 	}
+	if len(os.Args) == 4 && os.Args[1] == "vm-gpu" { // graphics card to a virtual machine and back
+		os.Exit(vm.GPUMain(os.Args[2], os.Args[3], func() error { return exec.Command("modprobe", "vfio-pci").Run() }))
+	}
+	if len(os.Args) == 3 && os.Args[1] == "vm-shutdown" { // systemd stops a virtual machine
+		os.Exit(vm.ShutdownMain(os.Args[2]))
+	}
+	if len(os.Args) == 2 && os.Args[1] == "restore-step" { // helper container of the backup (backup/local.go)
+		if err := agent.RestoreStep("/"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})))
 
 	dataDir := env("ASPECTRA_DATA", "/var/lib/aspectra")
 	_, managedFile := os.Stat("/etc/aspectra-release")
 	managed := env("ASPECTRA_MANAGED", map[bool]string{true: "1", false: "0"}[managedFile == nil]) == "1"
 
+	applied, err := backup.ApplyPending(dataDir, Version) // a restore prepared before the restart
+	if err != nil {
+		slog.Error("restore", "err", err)
+	}
 	st, err := store.Open(dataDir)
+	if err != nil && applied != nil {
+		slog.Error("restored database does not open, going back", "err", err)
+		if e := applied.Revert(); e != nil {
+			slog.Error("restore: going back", "err", e)
+		}
+		applied = nil
+		st, err = store.Open(dataDir)
+	}
 	if err != nil {
 		slog.Error("database", "err", err)
 		os.Exit(1)
+	}
+	if applied != nil {
+		if err := applied.Finish(st, env("ASPECTRA_APPS_DIR", filepath.Join(dataDir, "apps"))); err != nil {
+			slog.Error("restore: carrying over settings", "err", err)
+		}
 	}
 	h := hub.New()
 	dc := docker.New(env("ASPECTRA_DOCKER_SOCKET", "/var/run/docker.sock"))
@@ -174,8 +206,16 @@ func main() {
 		Exec: system.Run, HostMem: func() (int, int) {
 			s := sampler.Last()
 			return int(s.MemTotal >> 20), runtime.NumCPU()
+		},
+		HostFree: func() int {
+			s := sampler.Last()
+			return int((s.MemTotal - s.MemUsed) >> 20)
+		},
+		Problem: func(id, name, title, body string) {
+			bus.Publish(events.Event{Kind: events.VMProblem, Level: "error", Title: title, Body: body, Key: "vm:" + id})
 		}}
-	bk := backup.New(st, slog.Default(), backup.Deps{DB: st.DB, Jobs: jm, Bus: bus, DataDir: dataDir,
+	local := &backup.Local{DC: dc, Rest: rem, Name: "Dieser Server", Key: func() string { return st.Setting("backup.key", "") }, Log: slog.Default()}
+	bkDeps := backup.Deps{DB: st.DB, Jobs: jm, Bus: bus, DataDir: dataDir, Version: Version, Hosts: local, Host: system.RunHost,
 		Apps: func() []string {
 			ids := make([]string, 0)
 			for id := range am.InstalledApps() {
@@ -184,12 +224,29 @@ func main() {
 			sort.Strings(ids)
 			return ids
 		},
-		AppDir: am.AppDir, Compose: am.Compose, VMs: vms})
+		AppDir: am.AppDir, Compose: am.Compose, VMs: vms}
+	if managed {
+		bkDeps.Etc = "/etc"
+		bkDeps.Restart = func() error {
+			_, err := system.Run(context.Background(), 30*time.Second, "systemctl", "--no-block", "restart", "aspectrad")
+			if err != nil && strings.Contains(err.Error(), "signal: terminated") { // the restart was quicker than systemctl's answer
+				return nil
+			}
+			return err
+		}
+	}
+	bk := backup.New(st, slog.Default(), bkDeps)
+	self.Before = func() {
+		if err := bk.SavePoint("update"); err != nil {
+			slog.Warn("restore point", "err", err)
+		}
+	}
 	cal := calendar.New(st)
 	ls := lists.New(st)
 	ls.OnChange = func(l lists.List, deleted bool) { h.Publish("lists", map[string]any{"list": l, "deleted": deleted}) }
 	ut := uptime.New(st, bus)
 	smart := &storage.SMART{Run: system.Run, Disks: host.Disks, Bus: bus, Log: slog.Default()}
+	raid := &storage.RAID{Run: system.RunHost, Disks: host.Disks, Bus: bus, Log: slog.Default(), Sys: "/sys"}
 	shares := &storage.Shares{St: st, Etc: "/etc", DataDir: dataDir, Run: system.Run, Hostname: func() string { return host.Info().Hostname }}
 	ups := &storage.UPS{St: st, Etc: "/etc", Run: system.Run, Bus: bus, Log: slog.Default(), Now: time.Now,
 		HostOff: rem.Poweroff}
@@ -211,9 +268,10 @@ func main() {
 	tlsAddr := env("ASPECTRA_TLS_LISTEN", ":443")
 	tm := &tlsmgr.Manager{Store: st, Dir: filepath.Join(dataDir, "tls"), HTTPSPort: portOf(tlsAddr, 443), Hosts: tlsmgr.DefaultHosts, Log: slog.Default()}
 	tm.Init()
+	am.Cert = tm.AppCert
 	srv := &api.Server{Printing: pr, Home: hm, TLS: tm, Weather: weather.New(), Music: music.New(st), HTTPPort: portOf(addr, 80), Store: st, Auth: auth.New(st.DB, env("ASPECTRA_SECURE_COOKIES", "0") == "1"), Audit: au,
 		Hub: h, Docker: dc, Host: host, Sampler: sampler, Apps: am, Jobs: jm, Updates: up, Self: self, Remotes: rem, Photos: ph, Static: web.FS(),
-		Sources: sources, DataDir: dataDir, Notify: nt, Automation: auto, Backup: bk, Calendar: cal, Lists: ls, Uptime: ut, Files: files.New(st), SMART: smart, Shares: shares, UPS: ups, History: rec, Cleanup: cl,
+		Sources: sources, DataDir: dataDir, Notify: nt, Automation: auto, Backup: bk, Calendar: cal, Lists: ls, Uptime: ut, Files: files.New(st), SMART: smart, RAID: raid, Shares: shares, UPS: ups, History: rec, Cleanup: cl,
 		Doorbell: bell, Chores: &household.Chores{St: st}, Meals: &household.Meals{St: st}, Price: price, Transit: &household.Transit{St: st},
 		Clock: clock, Parcels: parcels, Push: push, VMs: vms}
 	nt.Push = srv.PushEvent
@@ -227,13 +285,15 @@ func main() {
 	bk.Start(ctx)
 	ut.Start(ctx)
 	smart.Start(ctx)
+	raid.Start(ctx)
+	go am.KeepCerts(ctx)
 	ups.Start(ctx)
 	rec.Start(ctx)
 	cl.Start(ctx)
 	price.Start(ctx)
 	clock.Start(ctx)
 	parcels.Start(ctx)
-	go func() { time.Sleep(20 * time.Second); vms.StartAll(ctx) }()
+	go func() { time.Sleep(20 * time.Second); vms.StartAll(ctx); vms.Watch(ctx) }()
 	go watch.Hosts(ctx, rem, bus)
 	go up.RunScheduler(ctx)
 	go self.Resume(ctx)

@@ -1,0 +1,15 @@
+name: aspectra-app-vaultwarden
+services:
+  server:
+    image: docker.io/vaultwarden/server:1.38.0
+    environment:
+      ADMIN_TOKEN: ${VW_ADMIN_TOKEN}
+      ROCKET_PORT: "8080"
+      ROCKET_TLS: '{certs="/tls/cert.pem",key="/tls/key.pem"}'
+      TZ: ${TZ}
+    volumes:
+      - ${APP_DATA_DIR}:/data
+      - ${APP_TLS_DIR}:/tls:ro
+    ports:
+      - "8222:8080"
+    restart: unless-stopped

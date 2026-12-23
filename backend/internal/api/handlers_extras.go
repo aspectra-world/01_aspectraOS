@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/coder/websocket"
@@ -308,6 +309,81 @@ func (s *Server) vmSnapshot(w http.ResponseWriter, r *http.Request, sess *auth.S
 		return bad(err.Error())
 	}
 	return ok(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) vmClone(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	job, err := s.VMs.Clone(r.Context(), r.PathValue("id"), in.Name, user(sess))
+	s.Audit.Record(user(sess), "vm.clone", r.PathValue("id"), err, in.Name)
+	if err != nil {
+		return bad(err.Error())
+	}
+	return ok(w, job)
+}
+
+// vmMove sends a VM to the other server that showed the code.
+func (s *Server) vmMove(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	job, err := s.VMs.Move(r.Context(), r.PathValue("id"), in.Code, user(sess))
+	s.Audit.Record(user(sess), "vm.move", r.PathValue("id"), err, "") // never the code
+	if err != nil {
+		return bad(err.Error())
+	}
+	return ok(w, job)
+}
+
+// vmReceive opens or closes the door for a VM from another server.
+func (s *Server) vmReceive(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	var in struct {
+		On bool `json:"on"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	if !in.On {
+		s.VMs.StopReceiving()
+		return ok(w, map[string]bool{"ok": true})
+	}
+	x, err := s.VMs.Receive(system.LocalIPs(), user(sess))
+	s.Audit.Record(user(sess), "vm.receive", "", err, "")
+	if err != nil {
+		return bad(err.Error())
+	}
+	return ok(w, x)
+}
+
+// vmIOMMU prepares the server for passing graphics cards to VMs, from the next start on.
+func (s *Server) vmIOMMU(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	if !s.Host.Managed {
+		return bad("Nur auf einem installierten aspectraOS möglich")
+	}
+	err := os.WriteFile("/etc/default/grub.d/aspectra-iommu.cfg", []byte(vm.IOMMUConfig), 0o644)
+	if err == nil {
+		_, err = system.RunHost(r.Context(), 2*time.Minute, "update-grub")
+	}
+	s.Audit.Record(user(sess), "vm.iommu", "", err, "")
+	if err != nil {
+		return bad("Startmenü nicht geändert: " + err.Error())
+	}
+	return ok(w, map[string]bool{"reboot": true})
+}
+
+func (s *Server) vmLog(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	text, err := s.VMs.LogText(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return bad(err.Error())
+	}
+	return ok(w, map[string]string{"log": text})
 }
 
 func (s *Server) vmDelete(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {

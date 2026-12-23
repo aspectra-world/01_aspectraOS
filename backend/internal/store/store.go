@@ -178,3 +178,28 @@ func (s *Store) SetSetting(key, value string) error {
 func (s *Store) Notify(level, title, body string, ts int64) {
 	s.DB.Exec(`INSERT INTO notifications(ts,level,title,body) VALUES(?,?,?,?)`, ts, level, title, body)
 }
+
+// Check opens a database file (a backup about to be restored) and makes sure it
+// is intact, really aspectraOS' and not from a newer version than this one.
+func Check(path string) error {
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var res string
+	if err := db.QueryRow(`PRAGMA integrity_check`).Scan(&res); err != nil || res != "ok" {
+		return fmt.Errorf("Die Datenbank in dieser Sicherung ist beschädigt (%v %s)", err, res)
+	}
+	var v, users int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
+		return err
+	}
+	if v > len(migrations) {
+		return fmt.Errorf("Diese Sicherung stammt von einer neueren aspectraOS-Version – erst aspectraOS aktualisieren, dann wiederherstellen")
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM users`).Scan(&users); err != nil {
+		return fmt.Errorf("Das ist keine Datenbank von aspectraOS: %w", err)
+	}
+	return nil
+}

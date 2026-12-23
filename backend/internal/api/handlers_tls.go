@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"aspectra.local/aspectrad/internal/auth"
@@ -21,6 +22,7 @@ func (s *Server) tlsConfigure(w http.ResponseWriter, r *http.Request, sess *auth
 	if err != nil {
 		return bad(err.Error())
 	}
+	go s.Apps.RefreshCerts(context.Background())
 	return ok(w, st)
 }
 

@@ -85,7 +85,7 @@ export type AppStatus = { state: 'running' | 'stopped' | 'starting' | 'error' | 
 export type App = {
   id: string; name: string; version: string; tagline: string; description: string; category: string
   developer: string; website: string; source: string; license: string; icon: string; screenshots: string[] | null
-  featured: boolean; architectures: string[]; port: number; path: string
+  featured: boolean; architectures: string[]; port: number; path: string; https?: boolean
   requires: { memoryMB: number; diskGB: number }; dependencies: string[] | null; conflicts: string[] | null
   env: EnvField[] | null; critical: boolean; backup: string; changelog: string; updateNotice: string; notes: string
   installed: boolean; installedVersion?: string; autoUpdate: boolean; status?: AppStatus
@@ -100,8 +100,9 @@ export type StoreSource = {
 
 export type Notification = { id: number; ts: number; level: string; title: string; body: string; read: boolean }
 
-export function appURL(a: Pick<App, 'port' | 'path'>) {
-  return `${location.protocol}//${location.hostname}:${a.port}${a.path || '/'}`
+export function appURL(a: Pick<App, 'port' | 'path' | 'https'>) {
+  // apps speak plain http even when aspectraOS itself is open over https
+  return `${a.https ? 'https' : 'http'}://${location.hostname}:${a.port}${a.path || '/'}`
 }
 
 /** URL for an API resource used as <img src>; the design preview swaps in inline images. */

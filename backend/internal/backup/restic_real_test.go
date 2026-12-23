@@ -62,7 +62,7 @@ func TestRealRestic(t *testing.T) {
 	if !s.State().CheckOK {
 		t.Error("check not ok")
 	}
-	snaps, err := s.Snapshots(context.Background())
+	snaps, err := s.Snapshots(context.Background(), false)
 	if err != nil || len(snaps) != 1 || len(snaps[0].Apps) != 1 {
 		t.Fatalf("%v %+v", err, snaps)
 	}

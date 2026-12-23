@@ -138,7 +138,7 @@ var (
 		events.HostOnline: true, events.BackupFailed: true, events.BackupSucceeded: true, events.Motion: true, events.MonitorDown: true, events.MonitorUp: true,
 		events.DiskHealth: true, events.UPSOnBattery: true, events.UPSLowBattery: true, events.UPSOnline: true, events.Doorbell: true,
 		events.PresenceArrived: true, events.PresenceLeft: true, events.PriceCheapest: true, events.CleanupDone: true,
-		events.TimerDone: true, events.AlarmRing: true, events.ParcelOut: true, events.ParcelDelivered: true}
+		events.TimerDone: true, events.AlarmRing: true, events.ParcelOut: true, events.ParcelDelivered: true, events.VMProblem: true}
 )
 
 func validate(rs []Rule) error {

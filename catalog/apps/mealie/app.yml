@@ -1,0 +1,24 @@
+manifestVersion: 1
+id: mealie
+name: Mealie
+version: "3.33.0"
+tagline: Rezepte sammeln, Woche planen, Einkaufsliste mitnehmen
+description: >-
+  Holt Rezepte per Link von fast jeder Koch-Website, plant die Mahlzeiten der
+  Woche und schreibt daraus die Einkaufsliste für die ganze Familie.
+category: home
+developer: Mealie-Team
+website: https://mealie.io
+source: https://github.com/mealie-recipes/mealie
+license: AGPL-3.0
+icon: icon.svg
+architectures: [amd64, arm64]
+port: 9925
+compose: compose.yml
+requires: { memoryMB: 1024, diskGB: 2 }
+health: { httpPath: /api/app/about, timeoutSec: 240 }
+critical: true
+backup: data-dir
+notes: >-
+  Erste Anmeldung mit changeme@example.com und dem Passwort MyPassword. Mealie
+  fragt danach nach einem eigenen Konto; bitte das Passwort sofort ändern.

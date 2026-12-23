@@ -28,11 +28,13 @@ const keys = { dhl: true, track17: true }
 let pushDevs: Any[] = [{ id: 'd1', user: 1, username: 'robin', name: 'iPhone · Safari', service: 'Apple', scope: 'all', created: now() - 86400 * 9, lastOk: now() - 3600 }]
 
 let vms: Any[] = [
-  { id: 'a1b2c3d4', name: 'Home Assistant', os: 'haos', cpus: 2, memoryMB: 4096, diskGB: 32, firmware: 'uefi', net: 'bridge', ports: [], iso: '', autostart: true, mac: '52:54:00:3a:1f:09', created: now() - 86400 * 30, state: 'running', ip: '192.168.1.61', diskUsed: 7.4e9, snapshots: [{ name: 'Vor HA 2026.11', created: now() - 86400 * 12 }], backup: false },
-  { id: 'e5f6a7b8', name: 'Windows 11', os: 'windows', cpus: 4, memoryMB: 8192, diskGB: 80, firmware: 'uefi', net: 'nat', ports: [{ host: 3389, guest: 3389, proto: 'tcp' }], iso: 'Win11_24H2_German_x64.iso', autostart: false, mac: '52:54:00:7c:22:41', created: now() - 86400 * 4, state: 'stopped', ip: '', diskUsed: 21.3e9, snapshots: [{ name: 'Frisch installiert', created: now() - 86400 * 4 }, { name: 'Office eingerichtet', created: now() - 86400 * 2 }], backup: false },
+  { id: 'a1b2c3d4', name: 'Home Assistant', os: 'haos', cpus: 2, memoryMB: 4096, diskGB: 32, firmware: 'uefi', net: 'bridge', ports: [], iso: '', autostart: true, mac: '52:54:00:3a:1f:09', created: now() - 86400 * 30, state: 'running', ip: '192.168.1.61', diskUsed: 7.4e9, snapshots: [{ name: 'Vor HA 2026.11', created: now() - 86400 * 12, live: true }], backup: false, cpu: 6, memory: 2.9e9, since: now() - 86400 * 9, problem: '', tpm: false, virtio: false, usb: [{ id: '10c4:ea60', name: 'Sonoff Zigbee 3.0 USB Dongle Plus' }], machine: '' },
+  { id: 'e5f6a7b8', name: 'Windows 11', os: 'windows', cpus: 4, memoryMB: 8192, diskGB: 80, firmware: 'uefi', net: 'nat', ports: [{ host: 3389, guest: 3389, proto: 'tcp' }], iso: 'Win11_24H2_German_x64.iso', autostart: false, mac: '52:54:00:7c:22:41', created: now() - 86400 * 4, state: 'stopped', ip: '', diskUsed: 21.3e9, snapshots: [{ name: 'Frisch installiert', created: now() - 86400 * 4 }, { name: 'Office eingerichtet', created: now() - 86400 * 2 }], backup: false, cpu: 0, memory: 0, since: 0, problem: '', tpm: true, virtio: true, usb: [], machine: '' },
 ]
-let isos = [{ name: 'Win11_24H2_German_x64.iso', size: 5.8e9 }, { name: 'debian-13.2.0-amd64-netinst.iso', size: 7.5e8 }]
+let isos = [{ name: 'Win11_24H2_German_x64.iso', size: 5.8e9 }, { name: 'debian-13.2.0-amd64-netinst.iso', size: 7.5e8 }, { name: 'virtio-win.iso', size: 7.3e8 }]
 let bridge = true
+let receiving: Any | null = null
+const gpus = [{ addr: '0000:01:00.0', id: '10de:2783', name: 'NVIDIA GeForce RTX 4070 SUPER', ok: true, why: '', primary: false }, { addr: '0000:00:02.0', id: '8086:a780', name: 'Intel UHD Graphics 770', ok: true, why: '', primary: true }]
 
 const room = (id: string, name: string, x: number, z: number, w: number, d: number, floor = 'wood', color = '#e8e4dc') => ({ id, name, level: 0, x, z, w, d, floor, color, area: '' })
 const item = (id: string, kind: string, x: number, z: number, rot: number, w: number, d: number, h: number, color: string) => ({ id, kind, level: 0, x, z, rot, w, d, h, color })
@@ -107,24 +109,35 @@ export function extrasRoute(method: string, p: string, body: Any, emit: (type: s
   if (is('POST', /^\/push\/([a-z0-9]+)\/test$/)) return { ok: true }
 
   // VMs
-  if (is('GET', /^\/vms$/)) return { available: true, kvm: true, bridge, managed: true, isos, vms, memoryMB: 32768, cpus: 8 }
+  if (is('GET', /^\/vms$/)) return { available: true, kvm: true, bridge, managed: true, isos, vms, memoryMB: 32768, cpus: 8, freeMB: 14200, diskFree: 6.2e11, tpm: true, gpus, iommu: true, receiving, usb: [{ id: '10c4:ea60', name: 'Sonoff Zigbee 3.0 USB Dongle Plus' }, { id: '0463:ffff', name: 'Eaton Ellipse ECO 650' }] }
   if (is('POST', /^\/vms$/)) {
-    const v = { ...body, id: rid(), mac: '52:54:00:12:34:56', created: now(), state: 'running', ip: '', diskUsed: 2e9, snapshots: [], backup: false }
+    const v = { ...body, id: rid(), mac: '52:54:00:12:34:56', created: now(), state: 'running', ip: '', diskUsed: 2e9, snapshots: [], backup: false, cpu: 12, memory: 1.1e9, since: now(), problem: '' }
     vms = [...vms, v]; emit('vms', {}); return { id: Date.now() % 100000, kind: 'vm-create', title: 'VM anlegen', status: 'done', progress: 100 }
   }
   if (is('POST', /^\/vms\/([a-z0-9]+)\/snapshots$/)) {
     const v = vms.find((x) => x.id === m![1])
     if (!v) throw new DemoErr('VM nicht gefunden')
-    if (v.state === 'running') throw new DemoErr('Snapshots gehen bei ausgeschalteter VM – bitte erst herunterfahren')
-    if (body.action === 'create') v.snapshots = [...v.snapshots, { name: body.name, created: now() }]
+    if (body.action === 'create') v.snapshots = [...v.snapshots, { name: body.name, created: now(), live: v.state === 'running' }]
     if (body.action === 'delete') v.snapshots = v.snapshots.filter((x: Any) => x.name !== body.name)
     emit('vms', {}); return { ok: true }
   }
+  if (is('GET', /^\/vms\/([a-z0-9]+)\/log$/)) return { log: '23.12. 03:00:02  VM gestartet\n23.12. 03:00:04  swtpm bereit\n' }
+  if (is('POST', /^\/vms\/([a-z0-9]+)\/clone$/)) {
+    const v = vms.find((x) => x.id === m![1]); vms = [...vms, { ...v, id: rid(), name: body.name, state: 'stopped', ip: '', snapshots: [], mac: '52:54:00:9a:10:02', cpu: 0, memory: 0 }]
+    emit('vms', {}); return { id: Date.now() % 100000, kind: 'vm-clone', title: 'VM klonen', status: 'done', progress: 100 }
+  }
+  if (is('POST', /^\/vms\/([a-z0-9]+)\/move$/)) {
+    if (!String(body.code).startsWith('aosvm-')) throw new DemoErr('Der Code ist unvollständig – auf dem anderen Server noch einmal kopieren')
+    vms = vms.map((v) => (v.id === m![1] ? { ...v, state: 'stopped', ip: '', autostart: false, moved: 'aspectra-keller' } : v))
+    emit('vms', {}); return { id: Date.now() % 100000, kind: 'vm-move', title: 'VM umziehen', status: 'done', progress: 100 }
+  }
+  if (is('PUT', /^\/vms\/receive$/)) { receiving = body.on ? { code: 'aosvm-eyJhIjpbIjE5Mi4xNjguMS41MDo4Mzc3Il0sInQiOiJkZW1vZGVtb2RlbW9kZW1vZGVtb2RlbW8iLCJmIjoiZGVtb2RlbW9kZW1vZGVtb2RlbW9kZW1vIn0', until: now() + 3600 } : null; emit('vms', {}); return receiving ?? { ok: true } }
+  if (is('PUT', /^\/vms\/iommu$/)) return { reboot: true }
   if (is('PUT', /^\/vms\/bridge$/)) { bridge = !!body.on; return { ok: true } }
   if (is('PUT', /^\/vms\/([a-z0-9]+)$/)) { vms = vms.map((v) => (v.id === m![1] ? { ...v, ...body, id: v.id } : v)); return vms.find((v) => v.id === m![1]) }
   if (is('POST', /^\/vms\/isos$/)) throw new DemoErr('Im Demo-Modus werden keine Dateien geladen')
   if (is('DELETE', /^\/vms\/isos\/(.+)$/)) { isos = isos.filter((i) => i.name !== decodeURIComponent(m![1])); return { ok: true } }
-  if (is('POST', /^\/vms\/([a-z0-9]+)\/([a-z]+)$/)) { const st = m![2] === 'start' || m![2] === 'reset' ? 'running' : 'stopped'; vms = vms.map((v) => (v.id === m![1] ? { ...v, state: st, ip: st === 'running' ? v.ip || '192.168.1.77' : '' } : v)); return { ok: true } }
+  if (is('POST', /^\/vms\/([a-z0-9]+)\/([a-z]+)$/)) { const st = m![2] === 'start' || m![2] === 'reset' || m![2] === 'resume' ? 'running' : 'stopped'; vms = vms.map((v) => (v.id === m![1] ? { ...v, state: st, ip: st === 'running' ? v.ip || '192.168.1.77' : '' } : v)); return { ok: true } }
   if (is('DELETE', /^\/vms\/([a-z0-9]+)$/)) { vms = vms.filter((v) => v.id !== m![1]); return { ok: true } }
 
   // 3D floor plan
