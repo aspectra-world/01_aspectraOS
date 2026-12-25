@@ -21,7 +21,7 @@ schalten – Bambu lässt über das Konto keine Druckaufträge anderer Programme
 | Archiv | jeder Druck automatisch: 3MF vom Drucker (FTPS), Vorschaubild, Filament je AMS-Fach mit Kosten, Strom je Druck, Kamerabild am Ende, Zeitraffer des Druckers; Bewertung, Fehlergrund, Schlagwörter, Notizen, eigene Fotos, nochmal drucken, CSV-Export |
 | Statistik | Drucke, Erfolgsquote, Druckzeit, Kosten, Verlauf, Material und Farben, Fehlergründe, häufigste Drucke, Genauigkeit der Slicer-Schätzung, Kalender der letzten 12 Monate |
 | Filament | Spulen mit Rest, Preis und AMS-Platz (ersetzt das Inventar aus aspectra.home); wird nach jedem Druck automatisch abgezogen; Bambu-Spulen mit RFID folgen ihrem Fach; „Im Drucker, aber noch nicht erfasst“ mit einem Klick übernehmen |
-| Wartung | Aufgaben nach Druckstunden und/oder Tagen, Bambu-Plan für den A1 mit einem Klick, Verlauf |
+| Wartung | Aufgaben nach Druckstunden und/oder Tagen, fertiger Plan für P2S und A1 mit einem Klick (`plans.go`), „zuletzt erledigt“ nachtragbar, Verlauf, Meldung `print.maintenance`, sobald etwas fällig wird. P2S: Achsen nach Bambus nutzungsabhängigen Abständen (als Stunden oder Tage), der Rest sind Erfahrungswerte. X1, P1 und H2 haben keinen fertigen Plan |
 | Einstellungen | Drucker, Bambu-Konto, Home Assistant mit Energiezähler, Strompreis und Schalter der Steckdose (Auto-Aus nach dem Druck, sobald die Düse unter 50 °C ist), Druckoptionen, Slicer-Link. Ist Home Assistant in aspectra Home verbunden, nutzt Printing diese Verbindung (kein eigener Token) und die Steckdose wird aus den Geräten von aspectra Home gewählt; eine eigene Verbindung hat Vorrang. |
 
 Bedienen, Hochladen und Einstellungen sind Administratoren vorbehalten; Benutzer sehen alles.

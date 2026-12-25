@@ -480,3 +480,53 @@ func TestA1CameraIgnoresRTSPDisable(t *testing.T) {
 		t.Errorf("camera status for the UI: %v", m)
 	}
 }
+
+func TestMaintenancePlans(t *testing.T) {
+	w := newWorld(t)
+	s := w.s
+	id, err := s.Printers.Save(PrinterInput{Name: "P2S", Host: "192.0.2.11", Serial: "22E8AJ123456789", AccessCode: "12345678"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if planFor("01P00A000000000") != nil || planFor("03919A3B1234567").Model != "A1" {
+		t.Fatal("plan of the wrong model")
+	}
+	// the A1 plan taken over by mistake: untouched tasks go, a done one stays
+	p := s.Printers.Get(id)
+	if err := s.adoptPlan(p, &Plan{Tasks: a1Plan}); err != nil {
+		t.Fatal(err)
+	}
+	var fan int64
+	s.db.QueryRow("SELECT id FROM maintenance WHERE printer_id = ? AND name = ?", id, a1Plan[0].Name).Scan(&fan)
+	markDone(s.db, fan)
+	for range 2 { // twice: nothing doubles
+		if err := s.adoptPlan(p, planFor(p.Serial)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tasks := listMaintenance(s.db)
+	if len(tasks) != len(p2sPlan)+1 {
+		t.Fatalf("%d tasks: %+v", len(tasks), tasks)
+	}
+	// 160 hours of printing in the last ten days: the X/Y axes are due, Z is not
+	now := time.Now()
+	s.db.Exec("UPDATE maintenance SET done_at = ?", now.AddDate(0, 0, -10).UnixMilli())
+	s.db.Exec("INSERT INTO prints (printer_id, job, started_at, ended_at) VALUES (?, 'x', ?, ?)", id, now.Add(-200*time.Hour).UnixMilli(), now.Add(-40*time.Hour).UnixMilli())
+	if h := printHoursAt(s.db, id, now.Add(-100*time.Hour).UnixMilli()); h != 100 {
+		t.Fatalf("hours in the middle of a print: %v", h)
+	}
+	state := map[string]string{}
+	for _, x := range listMaintenance(s.db) {
+		state[x.Name] = x.State
+	}
+	if state[p2sPlan[0].Name] != "due" || state[p2sPlan[1].Name] != "ok" {
+		t.Fatalf("%v", state)
+	}
+	var got []string
+	s.OnEvent = func(kind, _, title, body, _ string) { got = append(got, kind+"|"+title+"|"+body) }
+	s.remindMaintenance()
+	s.remindMaintenance()
+	if len(got) != 1 || !strings.Contains(got[0], "print.maintenance|Wartung fällig: P2S|") || !strings.Contains(got[0], p2sPlan[0].Name) || strings.Contains(got[0], p2sPlan[1].Name) {
+		t.Fatalf("reminders %q", got)
+	}
+}

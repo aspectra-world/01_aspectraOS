@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/url"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -173,6 +174,9 @@ func (c *Cameras) subscribe(id int64, viewer func([]byte)) (*feed, func(), []byt
 
 func (c *Cameras) run(id int64, f *feed, a Access) {
 	for {
+		if now := c.access(id); now != nil {
+			a = *now // the printer may have a new address (DHCP) or access code since the last try
+		}
 		var err error
 		mode := ""
 		if c.mode != nil {
@@ -261,12 +265,31 @@ func (c *Cameras) rtsp(f *feed, a Access) error {
 	cmd.Wait()
 	if msg := strings.TrimSpace(stderr.String()); msg != "" && ctx.Err() == nil {
 		// never log the URL with the access code
-		return errors.New(strings.ReplaceAll(msg, a.AccessCode, "***"))
+		if a.AccessCode != "" {
+			msg = strings.ReplaceAll(msg, a.AccessCode, "***")
+		}
+		return rtspError(msg, a.Host)
 	}
 	if ctx.Err() != nil {
 		return net.ErrClosed
 	}
 	return readErr
+}
+
+// rtspError turns ffmpeg's output into something a person can act on.
+func rtspError(msg, host string) error {
+	has := func(parts ...string) bool {
+		return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(msg, p) })
+	}
+	switch {
+	case has("No route to host", "Host is down", "Network is unreachable", "Connection timed out", "Operation timed out"):
+		return fmt.Errorf("Der Server erreicht den Drucker unter %s nicht. Ist er eingeschaltet und im selben Netz wie der Server? aspectraOS versucht es weiter.", host)
+	case has("Connection refused"):
+		return errors.New("Der Drucker nimmt auf Port 322 keine Kamera-Verbindung an – am Drucker unter Einstellungen → Netzwerk „LAN Only Liveview“ einschalten")
+	case has("401 Unauthorized", "403 Forbidden"):
+		return errors.New("Die Kamera hat die Anmeldung abgelehnt – stimmt der Zugangscode (Einstellungen am Drucker → WLAN/Netzwerk)?")
+	}
+	return errors.New(msg)
 }
 
 // readMJPEG splits ffmpeg's MJPEG output (JPEGs back to back) at SOI/EOI.

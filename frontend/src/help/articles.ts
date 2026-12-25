@@ -328,9 +328,23 @@ Conditions like "someone is at home" or "only at night" narrow them down.
     en: `**Files** is your server's file manager: upload, move, rename, preview.`,
   },
   {
-    id: 'printing', group: G.apps, title: { de: '3D-Drucker', en: '3D printers' }, keywords: 'drucker 3d bambu ams druck kamera filament', path: '/printing',
-    de: `**aspectra Printing** verbindet deine Bambu-Lab-Drucker: Fortschritt, Kamera, Temperaturen, AMS, Archiv, Statistik und Wartung. „Druck fertig“ kommt als Push.`,
-    en: `**aspectra Printing** connects your Bambu Lab printers: progress, camera, temperatures, AMS, archive, statistics and maintenance. "Print finished" arrives as a push.`,
+    id: 'printing', group: G.apps, title: { de: '3D-Drucker', en: '3D printers' }, keywords: 'drucker 3d bambu ams druck kamera filament wartung schmieren ölen fetten p2s a1', path: '/printing',
+    de: `**aspectra Printing** verbindet deine Bambu-Lab-Drucker: Fortschritt, Kamera, Temperaturen, AMS, Archiv, Statistik und Wartung. „Druck fertig“ kommt als Push.
+
+**Wartung:** Für P2S und A1 gibt es einen fertigen Plan zum Übernehmen. Er sagt dir, wann was zu reinigen und zu schmieren ist.
+
+- Beim **P2S** zählen Druckstunden und Tage, je nachdem, was zuerst kommt. X- und Y-Achse: alle 150 Stunden oder 90 Tage **ölen**. Z-Achse: alle 360 Stunden oder 150 Tage, **Fett** auf die drei Spindeln, **Öl** auf die Stangen.
+- Hast du schon vorher geschmiert, trage das Datum unter **Bearbeiten → Zuletzt erledigt** ein.
+- Nach der Arbeit auf **Erledigt** tippen, dann zählt es neu. Wird etwas fällig, bekommst du eine Meldung.
+- Die Abstände für die Achsen richten sich nach Bambu Lab. Die übrigen sind Erfahrungswerte und lassen sich ändern.`,
+    en: `**aspectra Printing** connects your Bambu Lab printers: progress, camera, temperatures, AMS, archive, statistics and maintenance. "Print finished" arrives as a push.
+
+**Maintenance:** there is a ready-made plan for the P2S and A1. It tells you when to clean and lubricate what.
+
+- On the **P2S**, print hours and days count, whichever comes first. X and Y axes: **oil** every 150 hours or 90 days. Z axis: every 360 hours or 150 days, **grease** on the three lead screws, **oil** on the rods.
+- If you lubricated it before, enter the date under **Edit → Last done**.
+- Tap **Done** after the work and it counts anew. You get a message when something is due.
+- The intervals for the axes follow Bambu Lab. The others are common practice and can be changed.`,
   },
   {
     id: 'users', group: G.start, title: { de: 'Benutzer & Konten', en: 'Users & accounts' }, keywords: 'benutzer konto passwort rolle administrator 2fa passkey', path: '/settings/users',

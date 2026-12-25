@@ -7,11 +7,13 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/binary"
+	"errors"
 	"io"
 	"log/slog"
 	"math/big"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -114,6 +116,45 @@ func TestCameraProblemsAreNamed(t *testing.T) {
 		stop()
 		if !strings.Contains(problem, tc.want) {
 			t.Errorf("%s: %q", name, problem)
+		}
+	}
+}
+
+func TestRTSPError(t *testing.T) {
+	for msg, want := range map[string]string{
+		"[tcp @ 0x55] Connection to tcp://192.168.1.5:322?timeout=15000000 failed: No route to host\nError opening input files: No route to host": "erreicht den Drucker unter 192.168.1.5 nicht",
+		"Connection to tcp://192.168.1.5:322 failed: Connection refused":                                                                          "LAN Only Liveview",
+		"[rtsp @ 0x55] method DESCRIBE failed: 401 Unauthorized":                                                                                  "Zugangscode",
+		"Invalid data found when processing input":                                                                                                "Invalid data",
+	} {
+		if got := rtspError(msg, "192.168.1.5").Error(); !strings.Contains(got, want) || strings.Contains(got, "tcp @") {
+			t.Errorf("%s → %s", msg, got)
+		}
+	}
+}
+
+// The printer gets a new address while someone is watching: the next try goes there.
+func TestCameraFollowsNewAddress(t *testing.T) {
+	var mu sync.Mutex
+	host, tried := "192.168.1.5", make(chan string, 20)
+	c := newCameras(func(int64) *Access { mu.Lock(); defer mu.Unlock(); return &Access{Host: host} }, slog.New(slog.DiscardHandler))
+	c.dial = func(a Access) (net.Conn, error) {
+		tried <- a.Host
+		mu.Lock()
+		host = "192.168.1.9"
+		mu.Unlock()
+		return nil, errors.New("no route to host")
+	}
+	_, stop, _ := c.subscribe(1, func([]byte) {})
+	defer stop()
+	for _, want := range []string{"192.168.1.5", "192.168.1.9"} {
+		select {
+		case got := <-tried:
+			if got != want {
+				t.Fatalf("tried %s, want %s", got, want)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("no further try")
 		}
 	}
 }

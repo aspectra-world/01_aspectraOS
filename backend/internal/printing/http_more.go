@@ -521,9 +521,9 @@ func (s *Service) libraryRoutes(h route, ok okFn) {
 	h("GET /maintenance", false, func(w http.ResponseWriter, r *http.Request) error {
 		ps := []map[string]any{}
 		for _, p := range s.Printers.List() {
-			ps = append(ps, map[string]any{"id": p.ID, "name": p.Name, "hours": printHours(s.db, p.ID)})
+			ps = append(ps, map[string]any{"id": p.ID, "name": p.Name, "hours": printHours(s.db, p.ID), "plan": planFor(p.Serial)})
 		}
-		return ok(w, map[string]any{"printers": ps, "tasks": listMaintenance(s.db), "plan": map[string]any{"wiki": bambuWiki, "tasks": a1Plan}})
+		return ok(w, map[string]any{"printers": ps, "tasks": listMaintenance(s.db)})
 	})
 	type taskIn struct {
 		PrinterID  int64    `json:"printerId"`
@@ -531,6 +531,7 @@ func (s *Service) libraryRoutes(h route, ok okFn) {
 		EveryHours *float64 `json:"everyHours"`
 		EveryDays  *int64   `json:"everyDays"`
 		Notes      string   `json:"notes"`
+		DoneAt     *int64   `json:"doneAt"` // when it was last done, if not known from here
 	}
 	readTask := func(r *http.Request) (taskIn, error) {
 		var t taskIn
@@ -549,6 +550,8 @@ func (s *Service) libraryRoutes(h route, ok okFn) {
 			return t, fail(400, "ungültige Tage")
 		case len(t.Notes) > 2000:
 			return t, fail(400, "Notiz zu lang")
+		case t.DoneAt != nil && (*t.DoneAt <= 0 || *t.DoneAt > time.Now().UnixMilli()):
+			return t, fail(400, "Das Datum liegt in der Zukunft")
 		}
 		if s.Printers.Get(t.PrinterID) == nil {
 			return t, fail(404, "Drucker nicht gefunden")
@@ -561,8 +564,12 @@ func (s *Service) libraryRoutes(h route, ok okFn) {
 			return err
 		}
 		now := time.Now().UnixMilli()
+		done := now
+		if t.DoneAt != nil {
+			done = *t.DoneAt
+		}
 		s.db.Exec("INSERT INTO maintenance (printer_id, name, every_hours, every_days, done_at, hours_at_done, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			t.PrinterID, t.Name, t.EveryHours, t.EveryDays, now, printHours(s.db, t.PrinterID), t.Notes, now)
+			t.PrinterID, t.Name, t.EveryHours, t.EveryDays, done, printHoursAt(s.db, t.PrinterID, done), t.Notes, now)
 		writeJSON(w, 201, map[string]any{"tasks": listMaintenance(s.db)})
 		return nil
 	})
@@ -578,6 +585,11 @@ func (s *Service) libraryRoutes(h route, ok okFn) {
 		res, _ := s.db.Exec("UPDATE maintenance SET name = ?, every_hours = ?, every_days = ?, notes = ? WHERE id = ?", t.Name, t.EveryHours, t.EveryDays, t.Notes, id)
 		if n, _ := res.RowsAffected(); n == 0 {
 			return fail(404, "nicht gefunden")
+		}
+		if t.DoneAt != nil {
+			var pid int64
+			s.db.QueryRow("SELECT printer_id FROM maintenance WHERE id = ?", id).Scan(&pid)
+			s.db.Exec("UPDATE maintenance SET done_at = ?, hours_at_done = ? WHERE id = ?", *t.DoneAt, printHoursAt(s.db, pid, *t.DoneAt), id)
 		}
 		return ok(w, map[string]any{"tasks": listMaintenance(s.db)})
 	})
@@ -620,7 +632,7 @@ func (s *Service) libraryRoutes(h route, ok okFn) {
 		}
 		return ok(w, out)
 	})
-	// adds Bambu's plan tasks the printer does not have yet (by name), counting from now
+	// the ready-made plan for the printer's model
 	h("POST /maintenance/plan", true, func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			PrinterID int64 `json:"printerId"`
@@ -628,22 +640,16 @@ func (s *Service) libraryRoutes(h route, ok okFn) {
 		if err := decodeBody(r, &in); err != nil {
 			return err
 		}
-		if s.Printers.Get(in.PrinterID) == nil {
+		p := s.Printers.Get(in.PrinterID)
+		if p == nil {
 			return fail(404, "Drucker nicht gefunden")
 		}
-		have := map[string]bool{}
-		for _, t := range listMaintenance(s.db) {
-			if t.PrinterID == in.PrinterID {
-				have[t.Name] = true
-			}
+		plan := planFor(p.Serial)
+		if plan == nil {
+			return fail(404, "Für dieses Modell gibt es noch keinen fertigen Plan")
 		}
-		now := time.Now().UnixMilli()
-		hrs := printHours(s.db, in.PrinterID)
-		for _, t := range a1Plan {
-			if !have[t.Name] {
-				s.db.Exec("INSERT INTO maintenance (printer_id, name, every_hours, every_days, done_at, hours_at_done, notes, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)",
-					in.PrinterID, t.Name, t.EveryDays, now, hrs, t.Notes, now)
-			}
+		if err := s.adoptPlan(p, plan); err != nil {
+			return err
 		}
 		return ok(w, map[string]any{"tasks": listMaintenance(s.db)})
 	})

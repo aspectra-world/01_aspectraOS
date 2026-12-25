@@ -15,7 +15,7 @@ type Config = { channels: Channel[]; events: Record<string, boolean>; motion: st
 
 export const EVENT_LABEL: Record<string, string> = {
   'update.failed': 'Update fehlgeschlagen', 'update.succeeded': 'Update erfolgreich', 'container.died': 'Container abgestürzt',
-  'container.unhealthy': 'Container ungesund', 'disk.full': 'Speicher über 90 %', 'print.finished': 'Druck fertig', 'print.failed': 'Druck fehlgeschlagen',
+  'container.unhealthy': 'Container ungesund', 'disk.full': 'Speicher über 90 %', 'print.finished': 'Druck fertig', 'print.failed': 'Druck fehlgeschlagen', 'print.maintenance': 'Drucker-Wartung fällig',
   'host.offline': 'Docker-Host nicht erreichbar', 'host.online': 'Docker-Host wieder erreichbar', 'backup.failed': 'Backup fehlgeschlagen',
   'backup.succeeded': 'Backup erfolgreich', 'vm.problem': 'VM hat ein Problem', 'monitor.down': 'Dienst nicht erreichbar (Uptime)', 'monitor.up': 'Dienst wieder erreichbar (Uptime)',
   'home.motion': 'Bewegung erkannt (gewählte Melder)',

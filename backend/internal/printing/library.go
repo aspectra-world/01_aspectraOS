@@ -340,8 +340,12 @@ type MaintenanceTask struct {
 
 // printHours of a printer so far, from the archive (start to end of every print).
 func printHours(db *sql.DB, printerID int64) float64 {
+	return printHoursAt(db, printerID, time.Now().UnixMilli())
+}
+
+func printHoursAt(db *sql.DB, printerID, at int64) float64 {
 	var ms sql.NullFloat64
-	db.QueryRow("SELECT SUM(COALESCE(ended_at, ?) - started_at) FROM prints WHERE printer_id = ? OR printer_id IS NULL", time.Now().UnixMilli(), printerID).Scan(&ms)
+	db.QueryRow("SELECT SUM(MIN(COALESCE(ended_at, ?), ?) - started_at) FROM prints WHERE (printer_id = ? OR printer_id IS NULL) AND started_at < ?", at, at, printerID, at).Scan(&ms)
 	return math.Round(ms.Float64/3_600_000*10) / 10
 }
 
@@ -414,25 +418,4 @@ func markDone(db *sql.DB, id int64) bool {
 	db.Exec("UPDATE maintenance SET done_at = ?, hours_at_done = ? WHERE id = ?", now, h, id)
 	db.Exec("INSERT INTO maintenance_log (maintenance_id, done_at, hours) VALUES (?, ?, ?)", id, now, h)
 	return true
-}
-
-// Bambu Lab's maintenance plan for the A1 with fixed intervals
-// (wiki.bambulab.com/en/a1/maintenance/basic-maintenance, read 2026-10-25).
-const bambuWiki = "https://wiki.bambulab.com/en/a1/maintenance/basic-maintenance"
-
-type PlanTask struct {
-	Name      string `json:"name"`
-	EveryDays int    `json:"everyDays"`
-	Notes     string `json:"notes"`
-}
-
-var a1Plan = []PlanTask{
-	{"Bauteillüfter reinigen", 7, "Luftkanal auf Fremdkörper und Staub prüfen, mit Tuch und Pinzette säubern."},
-	{"Hotend-Lüfter reinigen", 7, "Die vier Schrauben unten lösen, das untere Gehäuse öffnen, Luftkanäle auf Fremdkörper und Staub prüfen und säubern."},
-	{"X-Schiene reinigen und ölen", 30, "Fäden und Klumpen mit der Pinzette entfernen, mit fusselfreiem Tuch abwischen, neu ölen und den Druckkopf hin und her schieben."},
-	{"Y-Schienen reinigen und ölen", 30, "Beide Schienen säubern und abwischen, neu ölen und das Druckbett hin und her schieben."},
-	{"Heizblock reinigen", 30, "Silikonsocke abnehmen, Reste am Hotend entfernen, Hotend ausbauen und den Heizblock mit einem in Alkohol getränkten Tuch abwischen. Hitzefeste Handschuhe."},
-	{"Gewindespindeln fetten", 90, "Druckkopf zum Abstreifer fahren, Fett auf den Arbeitsbereich beider Spindeln geben, X-Achse von Hand hoch und runter bewegen. Fett, kein Öl."},
-	{"Umlenkrolle X ölen", 90, "Abstreifer und linke Abdeckung abnehmen, einen Tropfen Öl zwischen Riemen und Rolle. Druckkopf dabei ganz rechts lassen, sonst kann er von der Schiene rutschen."},
-	{"Umlenkrolle Y ölen", 90, "Obere Abdeckung der Y-Achse abnehmen, etwas Öl zwischen Riemen und Rolle geben."},
 }

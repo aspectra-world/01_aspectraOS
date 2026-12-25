@@ -17,9 +17,10 @@ const (
 	DiskFull           = "disk.full"
 	PrintFinished      = "print.finished"
 	PrintFailed        = "print.failed"
-	PrintCooled        = "print.cooled" // finished and the nozzle is below 50 °C
-	HomeState          = "home.state"   // any Home Assistant entity changed (automations)
-	Motion             = "home.motion"  // a motion/occupancy sensor of an added device turned on
+	PrintCooled        = "print.cooled"      // finished and the nozzle is below 50 °C
+	PrintMaintenance   = "print.maintenance" // a maintenance task of a printer became due
+	HomeState          = "home.state"        // any Home Assistant entity changed (automations)
+	Motion             = "home.motion"       // a motion/occupancy sensor of an added device turned on
 	HostOffline        = "host.offline"
 	HostOnline         = "host.online"
 	BackupSucceeded    = "backup.succeeded"

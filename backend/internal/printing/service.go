@@ -130,7 +130,7 @@ func (s *Service) Start(ctx context.Context) {
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
-		for {
+		for minute := 0; ; minute++ {
 			select {
 			case <-ctx.Done():
 				return
@@ -138,6 +138,9 @@ func (s *Service) Start(ctx context.Context) {
 				return
 			case <-t.C:
 				s.sampleTemperatures()
+				if minute%60 == 0 {
+					s.remindMaintenance()
+				}
 			}
 		}
 	}()

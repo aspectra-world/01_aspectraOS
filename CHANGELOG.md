@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.1 – 2026-12-25
+
+### Deutsch
+- **Wartungsplan für den P2S:** *aspectra Printing → Wartung* sagt dir, wann du was reinigen, ölen oder fetten musst, nach Druckstunden oder Tagen. Wird etwas fällig, kommt eine Meldung.
+- Wartung: „Zuletzt erledigt“ lässt sich nachtragen, wenn du schon vorher gewartet hast.
+- Behoben: Der Wartungsplan des A1 wurde auch für andere Modelle angeboten. Beim Übernehmen des P2S-Plans verschwinden A1-Aufgaben, die noch nie erledigt wurden.
+- **Kamera von P2S, X1 und H2:** Ist der Drucker nicht erreichbar, steht dort jetzt ein verständlicher Hinweis statt einer technischen Meldung.
+- Behoben: Bekam der Drucker eine neue Adresse, während die Kamera offen war, versuchte aspectraOS es weiter mit der alten.
+
+### English
+- **Maintenance plan for the P2S:** *aspectra Printing → Maintenance* tells you when to clean, oil or grease what, by print hours or days. You get a message when something is due.
+- Maintenance: "Last done" can be entered afterwards if you serviced the printer before.
+- Fixed: the A1 maintenance plan was offered for other models too. Adopting the P2S plan removes A1 tasks that were never done.
+- **Camera of P2S, X1 and H2:** if the printer cannot be reached, you now see a clear hint instead of a technical message.
+- Fixed: if the printer got a new address while the camera was open, aspectraOS kept trying the old one.
+
 ## 0.13.0 – 2026-12-24
 
 ### Deutsch
