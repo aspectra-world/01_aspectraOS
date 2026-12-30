@@ -95,3 +95,27 @@ func (s *Server) updateHostAgent(w http.ResponseWriter, r *http.Request, sess *a
 	}
 	return ok(w, res)
 }
+
+// updateHostSystem: apt upgrade of a Docker host through its aspectra-agent.
+func (s *Server) updateHostSystem(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	job, err := s.Updates.UpdateHostSystem(r.PathValue("host"), user(sess))
+	s.Audit.Record(user(sess), "dockerhost.system.update", r.PathValue("host"), err, "")
+	if err != nil {
+		return err
+	}
+	return ok(w, job)
+}
+
+// rebootHost restarts a Docker host (after a kernel update).
+func (s *Server) rebootHost(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	h, found := s.Remotes.Get(r.PathValue("host"))
+	if !found {
+		return bad("unbekannter Docker-Host")
+	}
+	err := s.Remotes.RebootHost(r.Context(), h.ID)
+	s.Audit.Record(user(sess), "dockerhost.reboot", h.Name, err, "")
+	if err != nil {
+		return &HTTPError{http.StatusBadGateway, err.Error()}
+	}
+	return ok(w, map[string]bool{"ok": true})
+}

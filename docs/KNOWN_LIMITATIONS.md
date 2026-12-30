@@ -39,6 +39,8 @@
   Hintergrundbilds den Standardhintergrund.
 
 **Eingebundene Docker-Hosts (aspectra-agent)**
+- Systemupdates nur für Hosts mit `apt` und systemd, nur nach Erlaubnis auf dem Host (`AGENT_ALLOW_HOST_UPDATES=1`). Kein Wechsel auf die nächste Debian-Version, kein automatischer Zeitplan. Synology, QNAP und Unraid werden nicht unterstützt.
+- Das Terminal zeigt die Ausgabe der Container; Befehle in Containern sind nicht möglich.
 - Auf fremden Hosts: Ansehen, Logs, Ressourcen, Starten/Stoppen/Neustarten und Image-Updates bestehender Container. Kein freies Anlegen oder Löschen, keine Compose-Verwaltung, keine App-Installation.
 - Container-Updates auf Hosts erstellen den Container neu (wie Watchtower). Bei Compose-Projekten mit mehreren abhängigen Diensten wird jeder Dienst einzeln aktualisiert, nicht das Projekt als Ganzes. Automatische Updates gibt es für Hosts nicht; jedes Update wird von Hand gestartet.
 - Der Agent aktualisiert sich nicht selbst (Befehl in docs/AGENT.md).
@@ -74,7 +76,7 @@
 **aspectra Photos**
 - Im Modus „Gemeinsam“ nutzen alle Benutzer den API-Schlüssel eines Immich-Kontos; mit „Jeder sein eigenes Immich“ (Apps & Freigaben) hat jeder Benutzer seinen eigenen.
 - Hochladen, Bearbeiten, Alben anlegen, Personen benennen und Teilen erfolgen in der Immich-App; aspectra Photos ist eine Galerie mit Favoriten-Markierung.
-- Eine Kartenansicht gibt es nicht (Orte werden als Liste nach Ländern gezeigt), um keine externen Kartendienste einzubinden.
+- Weltkugel: Satellitenbilder reichen bis Zoomstufe 8, danach folgt eine gezeichnete Straßenkarte (OpenFreeMap), kein Luftbild. Ohne Internet oder ausgeschaltet bleibt der einfache Globus. Der Browser spricht nur mit aspectraOS; der Kartendienst sieht die Adresse des Servers und die abgerufenen Kartenteile. Braucht WebGL und die Immich-Berechtigung `map.read`.
 - Intelligente Suche, Personen und Orte hängen von der Immich-Konfiguration (Machine Learning, Reverse Geocoding) ab.
 - Gegen eine echte Immich-Instanz wurde die Anbindung in dieser Version nicht automatisiert getestet.
 

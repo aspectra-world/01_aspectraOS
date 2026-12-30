@@ -120,14 +120,20 @@ class FakeWS {
 
 class FakeES {
   onmessage: ((e: MessageEvent) => void) | null = null
-  private t = setInterval(() => this.onmessage?.({ data: JSON.stringify(logLine()) } as MessageEvent), 900)
+  onopen: (() => void) | null = null
+  onerror: (() => void) | null = null
+  private ids: string[]
+  private send = () => this.onmessage?.({ data: JSON.stringify({ id: this.ids[Math.floor(Math.random() * this.ids.length)], ...logLine() }) } as MessageEvent)
+  private t = setInterval(this.send, 900)
+  constructor(url: string) { this.ids = (new URLSearchParams(url.split('?')[1]).get('ids') ?? '').split(','); setTimeout(() => { this.onopen?.(); for (let i = 0; i < 18; i++) this.send() }, 150) }
   close() { clearInterval(this.t) }
 }
 
+let seqNo = 0
 function logLine(i = 0) {
-  const msgs = ['GET /api/server/ping 200 2ms', 'Thumbnail generated for asset', 'Library scan finished (0 new files)', 'WARN slow query took 812ms', 'Job queue idle']
+  const msgs = ['\x1b[32m[Nest] 7  - \x1b[39m\x1b[32mLOG\x1b[39m \x1b[33m[Api:Bootstrap]\x1b[39m \x1b[32mImmich Server is listening on http://[::1]:2283\x1b[39m', 'GET /api/server/ping 200 2ms', 'Thumbnail generated for asset', 'Library scan finished (0 new files)', 'WARN slow query took 812ms', 'Job queue idle']
   const m = msgs[Math.floor(Math.random() * msgs.length) + 0 * i]
-  return { stream: m.startsWith('WARN') ? 'stderr' : 'stdout', line: `${new Date().toISOString()} ${m}` }
+  return { stream: m.startsWith('WARN') ? 'stderr' : 'stdout', line: `${new Date().toISOString().replace('Z', String(seqNo++ % 1e6).padStart(6, '0') + 'Z')} ${m}` }
 }
 
 function runJob(kind: string, target: string, extra: Any = {}, onDone?: () => void): Any {
@@ -190,6 +196,9 @@ const assets = Array.from({ length: 140 }, (_, i) => {
     isFavorite: i % 7 === 0, duration: i % 11 === 3 ? 14000 : null, people: i % 4 === 0 ? [{ id: 'p0', name: 'Mia' }, { id: 'p2', name: 'Lea' }] : [],
     exifInfo: { city: cities[i % 5], state: null, country: i % 5 === 1 ? 'Portugal' : 'Deutschland', make: 'Apple', model: 'iPhone 17 Pro', lensModel: 'iPhone 17 Pro back camera 6.86mm f/1.78', fNumber: 1.8, exposureTime: '1/120', iso: 64, focalLength: 6.9, exifImageWidth: w, exifImageHeight: h, fileSizeInByte: 2_400_000 + i * 1000 } }
 })
+const spots: [string, string, number, number, number][] = [['Berlin', 'Deutschland', 52.52, 13.4, 26], ['München', 'Deutschland', 48.14, 11.57, 14], ['Lissabon', 'Portugal', 38.71, -9.14, 24], ['Wien', 'Österreich', 48.21, 16.37, 11], ['Kopenhagen', 'Dänemark', 55.68, 12.57, 9], ['New York', 'USA', 40.75, -73.98, 13], ['Kyoto', 'Japan', 35.01, 135.77, 12], ['Kapstadt', 'Südafrika', -33.92, 18.42, 8], ['Reykjavík', 'Island', 64.15, -21.94, 7], ['Marrakesch', 'Marokko', 31.63, -8, 6], ['Cusco', 'Peru', -13.53, -71.97, 5], ['Sydney', 'Australien', -33.87, 151.21, 5]]
+const mapPhotos = spots.flatMap(([city, country, lat, lon, n], s) => Array.from({ length: n }, (_, i) => ({ id: assets[(s * 11 + i) % assets.length].id + (s ? `-${s}` : ''), city, country, lat: lat + Math.sin(i * 7.3 + s) * 0.05, lon: lon + Math.cos(i * 4.1 + s) * 0.07 })))
+;(globalThis as Any).__demoEarth = Object.fromEntries(Object.entries(import.meta.glob('./earth/*.jpg', { eager: true, query: '?url', import: 'default' })).map(([k, v]) => [k.replace(/^.*\/|\.jpg$/g, '').replaceAll('_', '/'), v]))
 const albums = ['Sommer am See', 'Portugal 2026', 'Familie', 'Konzerte', 'Garten'].map((n, i) => ({ id: `al${i}`, albumName: n, assetCount: 12 + i * 7, albumThumbnailAssetId: assets[i * 9].id, startDate: assets[i * 9 + 8].fileCreatedAt, endDate: assets[i * 9].fileCreatedAt }))
 const people = ['Mia', 'Jonas', 'Lea', 'Opa Karl', 'Sofia', 'Ben', '', '', ''].map((n, i) => ({ id: `p${i}`, name: n, isHidden: false }))
 const favs: Record<string, boolean> = {}
@@ -239,7 +248,8 @@ const remoteContainers = () => [
 const updatedRemote = new Set<string>()
 function hostUpdates(): Any[] {
   return [
-    { id: 'hnas01', name: 'NAS', online: true, agentVersion: '0.3.0', canUpdate: true, checked: 5,
+    { id: 'hnas01', name: 'NAS', online: true, agentVersion: '0.14.0', canUpdate: true, checked: 5, systemState: 'ok', system: { os: 'Debian GNU/Linux 13 (trixie)', kernel: '6.12.43+deb13-amd64', supported: true, reboot: true, running: false, docker: true,
+      packages: [['docker-ce', '5:28.5.1-1', '5:29.1.3-1'], ['libssl3t64', '3.5.1-1', '3.5.4-1~deb13u1', 1], ['linux-image-amd64', '6.12.43-1', '6.12.57-1', 1], ['openssh-server', '1:10.0p1-7', '1:10.0p1-7+deb13u1'], ['tzdata', '2025b-4', '2026c-0+deb13u1']].map(([name, from, to, s]) => ({ name, from, to, security: !!s })) },
       containers: remoteContainers().filter((c) => ['paperless-webserver-1', 'samba'].includes(c.name) && !updatedRemote.has(c.name)).map((c) => ({ id: c.id, name: c.name, image: c.image, update: true })) },
     { id: 'hpi001', name: 'Raspberry Pi', online: false, agentVersion: '', canUpdate: false, checked: 0, error: 'Docker nicht erreichbar: no route to host', containers: [] },
   ]
@@ -632,6 +642,7 @@ function route(method: string, path: string, body: Any): unknown {
     const c = remoteContainers().find((x) => x.id === m![2])
     return runJob('host-update', `NAS/${c?.name ?? '?'}`, {}, () => { if (c) updatedRemote.add(c.name) })
   }
+  if (is('POST', /^\/updates\/hosts\/(\w+)\/system$/)) return runJob('host-system-update', 'NAS')
   if (is('POST', /^\/docker\/containers\/([^/]+)\/update$/)) return runJob(host ? 'host-update' : 'container-update', m![1].slice(0, 12), {}, () => {})
   if (is('GET', /^\/docker\/hosts$/)) return remoteHosts
   if (is('POST', /^\/docker\/hosts$/)) { const h = { id: 'h' + Date.now().toString(16), name: body.name, url: 'https://' + String(body.url).replace(/^https:\/\//, ''), fingerprint: '', addedAt: now(), online: true, version: '28.5.1', containers: 3, running: 3 }; remoteHosts.push(h); return h }
@@ -669,6 +680,7 @@ function route(method: string, path: string, body: Any): unknown {
   if (is('GET', /^\/photos\/albums$/)) return albums
   if (is('GET', /^\/photos\/albums\/(.+)$/)) { const i = +m![1].slice(2); return { ...albums[i], assets: assets.slice(i * 9, i * 9 + albums[i].assetCount) } }
   if (is('GET', /^\/photos\/people$/)) return { people }
+  if (is('GET', /^\/photos\/map$/)) return { online: true, photos: mapPhotos }
   if (is('GET', /^\/photos\/cities$/)) return cities.map((c) => assets.find((a) => a.exifInfo.city === c))
   if (is('GET', /^\/photos\/timeline\/buckets$/) || is('GET', /^\/photos\/timeline\/bucket$/)) {
     let list = photoFilter(qs)
@@ -682,7 +694,7 @@ function route(method: string, path: string, body: Any): unknown {
       fileCreatedAt: list.map((a) => a.localDateTime.slice(0, 19)), localOffsetHours: list.map(() => 0), isFavorite: list.map((a) => favs[a.id] ?? a.isFavorite),
       duration: list.map((a) => a.duration), livePhotoVideoId: list.map((a) => a.livePhotoVideoId), city: list.map((a) => a.exifInfo.city), country: list.map((a) => a.exifInfo.country) }
   }
-  if (is('GET', /^\/photos\/assets\/(\w+)$/)) { const a = assets.find((x) => x.id === m![1]); return a && { ...a, isFavorite: favs[a.id] ?? a.isFavorite } }
+  if (is('GET', /^\/photos\/assets\/([\w-]+)$/)) { const a = assets.find((x) => x.id === m![1].split('-')[0]); return a && { ...a, isFavorite: favs[a.id] ?? a.isFavorite } }
   if (is('PUT', /^\/photos\/assets\/(\w+)\/favorite$/)) { favs[m![1]] = !!body.favorite; return {} }
   if (is('GET', /^\/photos\/people\/(\w+)\/statistics$/)) return { assets: photoFilter(new URLSearchParams({ personId: m![1] })).length }
   if (is('POST', /^\/photos\/search$/)) {

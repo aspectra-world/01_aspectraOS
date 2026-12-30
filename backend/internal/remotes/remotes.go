@@ -3,6 +3,7 @@
 package remotes
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -205,6 +206,18 @@ type HostUpdates struct {
 	Error        string            `json:"error,omitempty"`
 	Containers   []ContainerUpdate `json:"containers"` // only those with an update or a check error
 	Checked      int               `json:"checked"`    // containers checked
+	// the host's operating system: ok, off (not allowed on the host), old (agent), error
+	SystemState string            `json:"systemState,omitempty"`
+	System      *agent.HostSystem `json:"system,omitempty"`
+	SystemError string            `json:"systemError,omitempty"`
+}
+
+// SystemUpdates: packages of the host with a newer version.
+func (h HostUpdates) SystemUpdates() int {
+	if h.System == nil {
+		return 0
+	}
+	return len(h.System.Packages)
 }
 
 func hasFeature(fs []string, f string) bool {
@@ -234,8 +247,8 @@ func (r *Registry) CheckUpdates(ctx context.Context) []HostUpdates {
 	return out
 }
 
-func checkHost(ctx context.Context, h Host) HostUpdates {
-	hu := HostUpdates{ID: h.ID, Name: h.Name, Containers: []ContainerUpdate{}}
+func checkHost(ctx context.Context, h Host) (hu HostUpdates) {
+	hu = HostUpdates{ID: h.ID, Name: h.Name, Containers: []ContainerUpdate{}}
 	c := docker.NewRemote(h.URL, h.Token, h.Fingerprint)
 	var info struct {
 		Version  string   `json:"version"`
@@ -254,6 +267,19 @@ func checkHost(ctx context.Context, h Host) HostUpdates {
 	}
 	hu.Online, hu.AgentVersion, hu.CanUpdate = true, info.Version, hasFeature(info.Features, "update")
 	hu.CanSelf = hasFeature(info.Features, "self-update")
+	switch {
+	case hasFeature(info.Features, "host-updates"):
+		done := make(chan struct{})
+		defer func() { <-done }()
+		go func() { // next to the containers: reading the package sources takes a while
+			defer close(done)
+			hu.setSystem(hostSystem(ctx, c, true))
+		}()
+	case hasFeature(info.Features, "host-updates-off"):
+		hu.SystemState = "off"
+	default:
+		hu.SystemState = "old"
+	}
 	checked, ups, err := CheckContainers(ctx, c, nil)
 	if err != nil {
 		hu.Error = err.Error()
@@ -261,6 +287,73 @@ func checkHost(ctx context.Context, h Host) HostUpdates {
 	}
 	hu.Checked, hu.Containers = checked, ups
 	return hu
+}
+
+func (h *HostUpdates) setSystem(st agent.HostSystem, err error) {
+	h.SystemState, h.System, h.SystemError = "ok", &st, ""
+	if err != nil {
+		h.SystemState, h.System, h.SystemError = "error", nil, err.Error()
+	}
+}
+
+func hostSystem(ctx context.Context, c *docker.Client, refresh bool) (agent.HostSystem, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	q := url.Values{}
+	if refresh {
+		q.Set("refresh", "1")
+	}
+	var st agent.HostSystem
+	return st, c.Raw(ctx, "GET", "/aspectra/v1/host/system", q, nil, &st)
+}
+
+// ReadSystem asks a host again for its open system updates (without reading
+// the package sources) and puts the answer into hu.
+func (r *Registry) ReadSystem(ctx context.Context, hu *HostUpdates) {
+	c, err := r.Client(hu.ID)
+	if err != nil {
+		return
+	}
+	hu.setSystem(hostSystem(ctx, c, false))
+}
+
+// StartSystemUpgrade begins the upgrade of the host's packages. It runs there
+// as a service of its own; if one is already under way, that one goes on.
+func (r *Registry) StartSystemUpgrade(ctx context.Context, hostID string) error {
+	c, err := r.Client(hostID)
+	if err != nil {
+		return err
+	}
+	return c.Raw(ctx, "POST", "/aspectra/v1/host/upgrade", nil, nil, nil)
+}
+
+// FollowSystemUpgrade hands the upgrade's log to fn, from line skip on, until
+// the connection ends.
+func (r *Registry) FollowSystemUpgrade(ctx context.Context, hostID string, skip int, fn func(string)) error {
+	c, err := r.Client(hostID)
+	if err != nil {
+		return err
+	}
+	resp, err := c.Stream(ctx, "GET", "/aspectra/v1/host/upgrade", url.Values{"skip": {fmt.Sprint(skip)}})
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for sc.Scan() {
+		fn(sc.Text())
+	}
+	return sc.Err()
+}
+
+// RebootHost restarts the host itself.
+func (r *Registry) RebootHost(ctx context.Context, hostID string) error {
+	c, err := r.Client(hostID)
+	if err != nil {
+		return err
+	}
+	return c.Raw(ctx, "POST", "/aspectra/v1/host/reboot", nil, nil, nil)
 }
 
 // CheckContainers compares the image digest of every container the engine of c

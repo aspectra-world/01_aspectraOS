@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 
 	"aspectra.local/aspectrad/internal/auth"
 	"aspectra.local/aspectrad/internal/photos"
@@ -122,5 +123,39 @@ func (s *Server) photosPersonStats(w http.ResponseWriter, r *http.Request, _ *au
 
 func (s *Server) photosRandom(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
 	s.Photos.Random(w, r)
+	return nil
+}
+
+// photosMap: where the photos were taken, for the globe.
+func (s *Server) photosMap(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	ms, err := s.Photos.Markers(r.Context())
+	if err != nil {
+		return &HTTPError{http.StatusBadGateway, err.Error()}
+	}
+	return ok(w, map[string]any{"photos": ms, "online": s.Photos.MapOnline()})
+}
+
+func (s *Server) photosMapConfig(w http.ResponseWriter, r *http.Request, sess *auth.Session) error {
+	var in struct {
+		Online bool `json:"online"`
+	}
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	err := s.Photos.SetMapOnline(in.Online)
+	s.Audit.Record(user(sess), "photos.map", "", err, "online="+strconv.FormatBool(in.Online))
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) photosTile(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	s.Photos.Tile(w, r, r.PathValue("layer"), r.PathValue("z"), r.PathValue("x"), r.PathValue("y"))
+	return nil
+}
+
+func (s *Server) photosFont(w http.ResponseWriter, r *http.Request, _ *auth.Session) error {
+	s.Photos.Font(w, r, r.PathValue("stack"), r.PathValue("range"))
 	return nil
 }

@@ -1,14 +1,17 @@
 // aspectra Photos: a gallery for the Immich library on this server.
-import { Album, Film, Heart, Image as ImageIcon, ImageOff, Images, MapPin, Minus, Plus, Search, Settings2, Users, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Album, Film, Globe2, Heart, Image as ImageIcon, ImageOff, Images, MapPin, Minus, Plus, Search, Settings2, Users, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ShellCtx } from '../../components/Shell'
-import { Button, cx, Empty, ErrorNote, Input, Modal, Spinner } from '../../components/ui'
+import { Button, cx, Empty, ErrorNote, Input, Modal, Spinner, Toggle } from '../../components/ui'
 import { del, get, put } from '../../lib/api'
 import { navigate, usePath } from '../../lib/router'
 import { AlbumHeader, Albums, People, PersonHeader, Places } from './Collections'
 import { Library, type LibraryCtx, Stream, Timeline } from './Grid'
 import type { Item, Status } from './lib'
 import { Viewer } from './Viewer'
+
+// brings the map library along: only when it is opened
+const Globe = lazy(() => import('./Globe'))
 
 export default function PhotosPage({ user }: ShellCtx) {
   const [st, setSt] = useState<Status | null>(null)
@@ -18,7 +21,7 @@ export default function PhotosPage({ user }: ShellCtx) {
   // in personal mode everyone manages their own connection
   const admin = user.role === 'admin' || st?.mode === 'personal'
   const own = st?.mode === 'personal'
-  const dialog = st && <SetupDialog open={setup} status={st} onClose={() => setSetup(false)} onDone={() => { setSetup(false); load() }} />
+  const dialog = st && <SetupDialog open={setup} status={st} owner={user.role === 'admin'} onClose={() => setSetup(false)} onDone={() => { setSetup(false); load() }} />
   if (!st) return <div className="grid h-60 place-items-center"><Spinner /></div>
   if (!st.authorized) {
     return (
@@ -46,7 +49,7 @@ export default function PhotosPage({ user }: ShellCtx) {
 
 // ---------- navigation ----------
 
-type Section = 'all' | 'favorites' | 'photos' | 'videos' | 'albums' | 'people' | 'places' | 'search'
+type Section = 'all' | 'favorites' | 'photos' | 'videos' | 'albums' | 'people' | 'places' | 'map' | 'search'
 
 const NAV: { id: Section; label: string; icon: typeof Images; group: 0 | 1 }[] = [
   { id: 'all', label: 'Mediathek', icon: Images, group: 0 },
@@ -56,6 +59,7 @@ const NAV: { id: Section; label: string; icon: typeof Images; group: 0 | 1 }[] =
   { id: 'albums', label: 'Alben', icon: Album, group: 1 },
   { id: 'people', label: 'Personen', icon: Users, group: 1 },
   { id: 'places', label: 'Orte', icon: MapPin, group: 1 },
+  { id: 'map', label: 'Weltkugel', icon: Globe2, group: 1 },
 ]
 
 function useRoute() {
@@ -100,7 +104,7 @@ function Gallery({ status, admin, onSettings }: { status: Status; admin: boolean
               return (
                 <div key={n.id} className="contents">
                   {i > 0 && NAV[i - 1].group !== n.group && <div className="hidden px-2 pb-1 pt-5 text-[11px] font-semibold uppercase text-muted md:block">Sammlungen</div>}
-                  <button onClick={() => go(n.id)} aria-current={active ? 'page' : undefined}
+                  <button ref={active ? (el) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) : undefined} onClick={() => go(n.id)} aria-current={active ? 'page' : undefined}
                     className={cx('flex shrink-0 items-center gap-2.5 rounded-full px-3.5 py-2 text-sm transition md:rounded-lg md:px-2.5 md:py-1.5',
                       active ? 'bg-[var(--fg)] text-[var(--bg)] md:bg-chip md:font-medium md:text-[var(--fg)]' : 'bg-chip text-[var(--fg)] hover:bg-chip md:bg-transparent md:text-muted md:hover:text-[var(--fg)]')}>
                     <n.icon className={cx('size-4', active && 'md:text-[var(--color-accent)]')} strokeWidth={1.9} />{n.label}
@@ -116,7 +120,7 @@ function Gallery({ status, admin, onSettings }: { status: Status; admin: boolean
         </nav>
 
         {/* content */}
-        <div ref={scroller} className="scroll-thin relative min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-8 md:pt-4">
+        <div ref={scroller} className={cx(section === 'map' && 'hidden', 'scroll-thin relative min-h-0 flex-1 overflow-y-auto px-4 pb-28 sm:px-6 md:pb-8 md:pt-4')}>
           <header className="mb-4 flex items-center gap-3">
             {detail ? (
               <button onClick={() => go(section)} className="text-sm text-muted hover:text-[var(--fg)]">← {NAV.find((n) => n.id === section)?.label}</button>
@@ -142,8 +146,9 @@ function Gallery({ status, admin, onSettings }: { status: Status; admin: boolean
             </div>
           </header>
 
-          <Content section={section} arg={arg} />
+          {section !== 'map' && <Content section={section} arg={arg} />}
         </div>
+        {section === 'map' && <div className="relative min-h-0 flex-1 overflow-hidden"><Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><Globe /></Suspense></div>}
       </div>
       {viewer && (
         <Viewer items={viewer.items} index={viewer.index} onMore={viewer.more}
@@ -178,9 +183,10 @@ function Content({ section, arg }: { section: Section; arg: string }) {
   }
 }
 
-function SetupDialog({ open, status, onClose, onDone }: { open: boolean; status: Status; onClose: () => void; onDone: () => void }) {
+function SetupDialog({ open, status, owner, onClose, onDone }: { open: boolean; status: Status; owner: boolean; onClose: () => void; onDone: () => void }) {
   const [url, setUrl] = useState(status.url || '')
   const [key, setKey] = useState('')
+  const [online, setOnline] = useState(status.mapOnline !== false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (open) { setUrl(status.url || `http://${location.hostname}:2283`); setKey(''); setErr('') } }, [open, status.url])
@@ -192,8 +198,15 @@ function SetupDialog({ open, status, onClose, onDone }: { open: boolean; status:
       }}>
         <Input label="Immich-Serveradresse" value={url} onChange={(e) => setUrl(e.target.value)} hint="Bei der Immich-App auf diesem Server: http://127.0.0.1:2283" />
         <Input label="API-Schlüssel" type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off"
-          hint={status.authorized ? 'Leer lassen, um den gespeicherten Schlüssel zu behalten' : 'In Immich: Konto → Kontoeinstellungen → API-Schlüssel → Neuer Schlüssel'} />
+          hint={status.authorized ? 'Leer lassen, um den gespeicherten Schlüssel zu behalten' : 'In Immich: Konto → Kontoeinstellungen → API-Schlüssel → Neuer Schlüssel (für die Weltkugel mit „map.read“)'} />
         <p className="text-xs text-muted">Der Schlüssel wird nur auf dem Server gespeichert und nie an den Browser übertragen.{status.mode === 'personal' ? ' Er gehört zu deinem aspectraOS-Konto; andere Benutzer sehen deine Fotos nicht.' : ' Diese Verbindung nutzen alle Benutzer.'}</p>
+        {owner && status.authorized && (
+          <div className="flex items-start justify-between gap-4 rounded-2xl bg-chip px-4 py-3">
+            <div><div className="text-sm font-medium">Kartendetails aus dem Internet</div>
+              <p className="mt-0.5 text-xs text-muted">Für die Weltkugel: Straßen und Satellitenbilder kommen von OpenFreeMap und der NASA. Der Server lädt sie; die Dienste erfahren den angesehenen Ausschnitt, aber keine Fotos. Ausgeschaltet bleibt der einfache Globus.</p></div>
+            <Toggle checked={online} label="Kartendetails aus dem Internet" onChange={async (v) => { setOnline(v); try { await put('/photos/map', { online: v }) } catch (e) { setOnline(!v); setErr((e as Error).message) } }} />
+          </div>
+        )}
         <ErrorNote>{err}</ErrorNote>
         <div className="flex justify-between gap-2">
           {status.authorized ? <Button type="button" variant="ghost" className="text-red-500" onClick={async () => { await del('/photos/config'); onDone() }}>Trennen</Button> : <span />}

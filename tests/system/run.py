@@ -6,13 +6,16 @@
   vm      real QEMU (emulated, no KVM needed) with a tiny guest system: start,
           snapshots while running, clean shutdown, crash restart, TPM, clone
   move    two servers: a running VM moves from one to the other
+  host    a Docker host of its own (older Debian, own Docker, aspectra-agent):
+          system updates while Docker restarts, reboot, live terminal, stack control
 
 Build first:
   docker build -t aspectra-test-system tests/system
   docker build -t aspectra-test-nas -f tests/system/nas.Dockerfile tests/system
+  docker build -t aspectra-test-host -f tests/system/host.Dockerfile tests/system   (host only)
   docker build -f agent/Dockerfile --build-arg VERSION=9.9.9 -t aspectra-agent:test backend
   backend/bin/aspectrad-systest: go build ./cmd/aspectrad for the local architecture
-Usage: python3 tests/system/run.py backup|vm|move [--keep]
+Usage: python3 tests/system/run.py backup|vm|move|host [--keep]
 Only containers, volumes and the network named aos-st-* are touched.
 """
 import http.cookiejar, json, os, subprocess, sys, time, urllib.error, urllib.request
@@ -259,6 +262,126 @@ def backup():
     check("Kein Passwort und kein Schlüssel im Log", not any(x in a.sh("journalctl -u aspectrad --no-pager") for x in ("Sonderzeichen", k["key"])))
 
 
+def host():
+    import threading
+    deb = P + "-debian"
+    sh("docker", "run", "-d", "--name", deb, "--hostname", "keller", "--network", NET, "--network-alias", "keller", "--privileged", "--cgroupns", "private",
+       "--restart", "always", "--tmpfs", "/run", "--tmpfs", "/run/lock", "-v", deb + "-docker:/var/lib/docker", "aspectra-test-host")
+
+    def on(cmd, rc=False):
+        return sh("docker", "exec", deb, "sh", "-c", cmd, rc=rc)
+
+    def until(f, secs):
+        end = time.time() + secs
+        while time.time() < end:
+            x = f()
+            if x:
+                return x
+            time.sleep(.5)
+        return f()
+    a = Server("eins", 18184)
+    a.api("POST", "/setup", {"username": "anna", "displayName": "Anna", "password": PW})
+    if not check("Docker auf dem Debian-Host läuft", until(lambda: "ok" in on("docker info >/dev/null 2>&1 && echo ok"), 40), on("systemctl status docker --no-pager | tail -20")):
+        return
+    p1 = subprocess.Popen(["docker", "save", "aspectra-agent:test", "alpine:3"], stdout=subprocess.PIPE)
+    subprocess.run(["docker", "exec", "-i", deb, "docker", "load", "-q"], stdin=p1.stdout, check=True, stdout=subprocess.DEVNULL)
+
+    def agent(extra=""):
+        on("docker rm -f aspectra-agent 2>/dev/null; docker run -d --name aspectra-agent --restart unless-stopped -p 7443:7443 " + extra +
+           " -v /var/run/docker.sock:/var/run/docker.sock -v aspectra-agent:/data aspectra-agent:test", rc=True)
+        time.sleep(1)
+    agent()
+    s, h = a.api("POST", "/docker/hosts", {"name": "Keller", "url": "keller:7443", "key": on("docker exec aspectra-agent aspectra-agent key")})
+    if not check("Docker-Host eingebunden", s == 200, h):
+        return
+    hid = h["id"]
+
+    def state(fresh=False):
+        s, r = a.api("POST" if fresh else "GET", "/updates/check" if fresh else "/updates")
+        return next((x for x in r["hosts"] if x["id"] == hid), {}) if s == 200 else {"error": r}
+    x = state(True)
+    check("Ohne Erlaubnis auf dem Host: aus", x.get("systemState") == "off", x)
+    ok, log = a.job("POST", f"/updates/hosts/{hid}/system")
+    check("… und ein Update wird abgelehnt", not ok and "nicht freigegeben" in str(log), log)
+    s, b = a.api("POST", f"/updates/hosts/{hid}/reboot")
+    check("… ein Neustart auch", s == 502 and "nicht freigegeben" in str(b), b)
+
+    agent("-e AGENT_ALLOW_HOST_UPDATES=1")
+    x = state(True)
+    sy = x.get("system") or {}
+    before = len(sy.get("packages", []))
+    check(f"Offene Systemupdates gefunden ({before})", x.get("systemState") == "ok" and before > 5 and "Debian" in sy["os"] and any(p.get("security") for p in sy["packages"]), x)
+    check("Kein Neustart nötig gemeldet", sy.get("reboot") is False, sy)
+
+    # live terminal: two containers in one stream, watched through a restart
+    for n, dep in (("db", ""), ("web", "db:service_started:false")):
+        on(f"docker run -d --name st-{n} --label com.docker.compose.project=st --label com.docker.compose.service={n} --label com.docker.compose.depends_on={dep} alpine:3 "
+           f"sh -c \"trap 'echo {n} ende; exit 0' TERM; echo {n} beginnt; while :; do sleep .2; done\"", rc=True)
+    s, cs = a.api("GET", f"/docker/containers?host={hid}")
+    ids = {c["name"]: c["id"] for c in cs}
+    stack = [ids["st-web"], ids["st-db"]]
+    seen, stop = [], []
+
+    def listen():
+        try:
+            with a.op.open(f"{a.base}/api/docker/logs?host={hid}&ids={','.join(stack)}", timeout=60) as r:
+                for line in r:
+                    if line.startswith(b"data: "):
+                        seen.append(json.loads(line[6:]))
+                    if stop:
+                        return
+        except OSError as e:
+            seen.append({"stream": "x", "line": str(e), "id": ""})
+    threading.Thread(target=listen, daemon=True).start()
+    txt = lambda: [e["line"].split(" ", 1)[-1] if e["stream"] in ("stdout", "stderr") else e["stream"] + ":" + e["line"] for e in seen]
+    check("Terminal zeigt beide Container", until(lambda: {"db beginnt", "web beginnt"} <= set(txt()), 10), seen)
+    s, b = a.api("POST", f"/docker/stack/restart?host={hid}", {"ids": stack})
+    check("Stack neu gestartet", s == 200, b)
+    check("Terminal zeigt Ende, Neustart und Anfang", until(lambda: txt().count("db beginnt") == 2 and txt().count("web beginnt") == 2 and txt().count("web ende") == 1 and txt().count("state:Container gestartet") == 2, 15), txt())
+    s, b = a.api("POST", f"/docker/stack/stop?host={hid}", {"ids": stack})
+    check("Stack gestoppt, im Terminal zu sehen", s == 200 and until(lambda: sum("gestoppt" in t for t in txt()) == 2, 10) and on("docker ps -q --filter label=com.docker.compose.project=st") == "", (b, txt()))
+    t = on("docker inspect -f '{{.State.FinishedAt}}' st-web st-db").split()
+    check("Gestoppt in der richtigen Reihenfolge (web vor db)", t[0] < t[1], t)
+    s, b = a.api("POST", f"/docker/stack/start?host={hid}", {"ids": stack})
+    check("Stack gestartet", s == 200 and len(on("docker ps -q --filter label=com.docker.compose.project=st").split()) == 2, b)
+    stop.append(1)
+    for path, body in ((f"/docker/stack/stop?host={hid}", {"ids": [ids["aspectra-agent"]]}), (f"/docker/containers/{ids['aspectra-agent']}/action/stop?host={hid}", None)):
+        s, b = a.api("POST", path, body)
+        check("Der Agent lässt sich nicht aus der Ferne stoppen", s == 400, b)
+
+    # the upgrade; Docker (and the agent with it) restarts in the middle
+    s, j = a.api("POST", f"/updates/hosts/{hid}/system")
+    check("Systemupdate gestartet", s == 200, j)
+    until(lambda: "Unpacking" in on("cat /var/log/aspectra-host-upgrade.log"), 90)
+    s, b = a.api("POST", f"/updates/hosts/{hid}/system")
+    check("Zweiter Klick startet kein zweites Update", s != 200 or b["id"] == j["id"], b)
+    on("systemctl restart docker")
+    end = until(lambda: (lambda d: d if d["job"]["status"] not in ("running", "queued") else None)(a.api("GET", f"/jobs/{j['id']}")[1]), 200)
+    log = end.get("log", "") if end else ""
+    check("Update läuft trotz Docker-Neustart durch", end and end["job"]["status"] == "succeeded", (end or {}).get("job"))
+    check("… mit Hinweis auf Trennung und Rückkehr", "unterbrochen" in log and "Wieder verbunden" in log, log[-1500:])
+    want = on("grep -o ':Installed .*' /var/log/aspectra-host-upgrade.log | cut -c2-").splitlines()
+    got = [l[9:] for l in log.splitlines() if l[9:].startswith("Installed ")]
+    check(f"… Protokoll lückenlos, keine Zeile doppelt ({len(got)} Pakete)", len(want) >= before and want == got, (want, got))
+    left = on("apt-get -s --with-new-pkgs upgrade | grep -c '^Inst '")
+    check("Danach ist nichts mehr offen", left == "0" and state()["system"]["packages"] == [], (left, state()))
+    check("Protokoll auf dem Host nur für root lesbar", on("stat -c %a /var/log/aspectra-host-upgrade.log") == "600")
+    check("Keine Hilfscontainer übrig", until(lambda: "aspectra-agent-host" not in on("docker ps -a --format '{{.Names}}'"), 10), on("docker ps -a"))
+
+    # a package source that fails is said, not hidden
+    on("cp -r /etc/apt /etc/apt.gut; echo 'deb http://127.0.0.1:9/debian trixie main' > /etc/apt/sources.list.d/kaputt.list")
+    x = state(True)
+    on("rm /etc/apt/sources.list.d/kaputt.list; touch /run/reboot-required")
+    check("Kaputte Paketquelle wird genannt", "127.0.0.1:9" in str((x.get("system") or {}).get("error")), x)
+    x = state(True)
+    check("Nötiger Neustart wird gemeldet", x["system"]["reboot"], x)
+    was = sh("docker", "inspect", "-f", "{{.State.StartedAt}}", deb)
+    s, b = a.api("POST", f"/updates/hosts/{hid}/reboot")
+    check("Neustart des Hosts ausgelöst", s == 200, b)
+    check("Host hat neu gestartet", until(lambda: sh("docker", "inspect", "-f", "{{.State.StartedAt}}", deb) != was, 60))
+    check("Agent ist von selbst wieder da", until(lambda: a.api("GET", "/docker/hosts")[1][0]["online"], 60), a.api("GET", "/docker/hosts"))
+
+
 def vm():
     a = Server("vm", 18183)
     a.api("POST", "/setup", {"username": "anna", "displayName": "Anna", "password": PW})
@@ -403,7 +526,7 @@ def move():
 cleanup()
 sh("docker", "network", "create", NET)
 try:
-    {"backup": backup, "vm": vm, "move": move}[PART]()
+    {"backup": backup, "vm": vm, "move": move, "host": host}[PART]()
 finally:
     if not all(results) or not results:
         for n in sh("docker", "ps", "--format", "{{.Names}}").split():

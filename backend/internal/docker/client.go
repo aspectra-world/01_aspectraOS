@@ -352,6 +352,11 @@ func (c *Client) Stats(ctx context.Context, id string) (ContainerStats, error) {
 
 // Logs streams log lines to fn until ctx is done (follow) or the log ends.
 func (c *Client) Logs(ctx context.Context, id string, tail int, follow bool, fn func(stream, line string) error) error {
+	return c.LogsSince(ctx, id, tail, "", follow, fn)
+}
+
+// LogsSince is Logs for lines from since on (a Unix time with fraction; "" = all).
+func (c *Client) LogsSince(ctx context.Context, id string, tail int, since string, follow bool, fn func(stream, line string) error) error {
 	info, err := c.Inspect(ctx, id)
 	if err != nil {
 		return err
@@ -359,6 +364,10 @@ func (c *Client) Logs(ctx context.Context, id string, tail int, follow bool, fn 
 	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}, "tail": {fmt.Sprint(tail)}}
 	if follow {
 		q.Set("follow", "1")
+	}
+	if since != "" {
+		q.Set("since", since)
+		q.Set("tail", "all")
 	}
 	resp, err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/logs", q, nil)
 	if err != nil {

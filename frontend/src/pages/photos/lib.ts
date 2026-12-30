@@ -3,7 +3,7 @@ import { thumbHashToDataURL } from 'thumbhash'
 import { apiSrc, get, post, put } from '../../lib/api'
 import { LOC } from '../../lib/i18n'
 
-export type Status = { configured: boolean; reachable: boolean; authorized: boolean; url: string; version: string; user: string; immichInstalled: boolean; error?: string; mode?: 'shared' | 'personal' }
+export type Status = { configured: boolean; reachable: boolean; authorized: boolean; url: string; version: string; user: string; immichInstalled: boolean; error?: string; mode?: 'shared' | 'personal'; mapOnline?: boolean }
 
 /** One photo or video as the grid and the viewer use it (normalised from Immich). */
 export type Item = {

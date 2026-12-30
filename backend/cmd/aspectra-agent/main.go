@@ -64,6 +64,12 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	case "host": // helper: privileged, host PID namespace; updates of the host's system (see agent/host.go)
+		if err := agent.HostStep(os.Args[2:]); err != nil {
+			log.Error("host", "err", err)
+			os.Exit(1)
+		}
+		return
 	case "restore-step": // helper: moves data aside before a restore (see agent/backup.go)
 		if err := agent.RestoreStep("/"); err != nil {
 			log.Error("restore", "err", err)
@@ -99,7 +105,9 @@ func main() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		agent.EnsureRestart(ctx, docker.New(env("DOCKER_SOCKET", "/var/run/docker.sock")), self, log)
+		dc := docker.New(env("DOCKER_SOCKET", "/var/run/docker.sock"))
+		agent.EnsureRestart(ctx, dc, self, log)
+		agent.CleanHostHelpers(ctx, dc, log)
 	}()
 	srv := &agent.Server{Socket: env("DOCKER_SOCKET", "/var/run/docker.sock"), Log: log, Version: Version, Self: self, Secret: agent.BackupSecret(dir),
 		Token: func() string {

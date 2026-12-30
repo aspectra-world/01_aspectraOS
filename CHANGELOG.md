@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.0 – 2026-12-30
+
+### Deutsch
+- **Debian deiner Docker-Hosts aktualisieren:** *Updates → Docker-Hosts* zeigt offene Systempakete und Sicherheitsupdates (Debian, Ubuntu, Raspberry Pi OS) und installiert sie über den aspectra-agent. Das Update läuft weiter, auch wenn Docker dabei neu startet. Ist ein Neustart nötig, geht er von dort.
+  - Braucht den Agent ab 0.14.0 und deine einmalige Erlaubnis auf dem Host. Den Befehl dafür zeigt der Knopf *Erlauben*.
+- **Docker mit Live-Terminal:** Apps, Stacks und Container stehen links, rechts siehst du live, was alle Container eines Stacks ausgeben. Den ganzen Stack oder einzelne Container startest, stoppst oder startest du von dort neu, auch auf Docker-Hosts.
+- **Weltkugel in aspectra Photos:** Eine drehbare Erde zeigt, wo deine Fotos entstanden sind. Beim Hineinzoomen wird sie zur Karte mit Straßen und Häusern. Der Immich-Schlüssel braucht dafür die Berechtigung „map.read“.
+  - Kartendetails lädt der Server aus dem Internet (OpenFreeMap, NASA). Das lässt sich unter *aspectra Photos → Verbindung* ausschalten.
+- Der aspectra-agent lässt sich nicht mehr versehentlich aus aspectraOS heraus stoppen.
+
+### English
+- **Update Debian on your Docker hosts:** *Updates → Docker hosts* shows open system packages and security updates (Debian, Ubuntu, Raspberry Pi OS) and installs them through the aspectra-agent. The update continues even if Docker restarts meanwhile. If a restart is needed, you start it from there.
+  - Needs agent 0.14.0 or later and your one-time permission on the host. The *Allow* button shows the command.
+- **Docker with a live terminal:** apps, stacks and containers are on the left; on the right you see live what all containers of a stack print. Start, stop or restart the whole stack or single containers from there, on Docker hosts too.
+- **Globe in aspectra Photos:** an Earth you can turn shows where your photos were taken. Zooming in turns it into a map with streets and houses. The Immich key needs the permission "map.read" for this.
+  - The server loads map details from the internet (OpenFreeMap, NASA). You can switch this off under *aspectra Photos → Connection*.
+- The aspectra-agent can no longer be stopped from aspectraOS by accident.
+
 ## 0.13.1 – 2026-12-25
 
 ### Deutsch

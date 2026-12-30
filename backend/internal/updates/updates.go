@@ -226,6 +226,9 @@ func (s *Service) Check(ctx context.Context) (Result, error) {
 					r.Count++
 				}
 			}
+			if h.SystemUpdates() > 0 {
+				r.Count++
+			}
 		}
 	}
 	b, _ := json.Marshal(r)

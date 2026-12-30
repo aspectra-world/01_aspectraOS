@@ -259,7 +259,6 @@ func (s *Server) containerAction(w http.ResponseWriter, r *http.Request, sess *a
 	if err != nil {
 		return err
 	}
-	_ = remote // same handling for local and remote engines
 	id, err := s.containerID(r)
 	if err != nil {
 		return err
@@ -267,6 +266,11 @@ func (s *Server) containerAction(w http.ResponseWriter, r *http.Request, sess *a
 	a := r.PathValue("action")
 	if a != "start" && a != "stop" && a != "restart" {
 		return bad("unbekannte Aktion")
+	}
+	if remote && a == "stop" {
+		if c, err := dc.Inspect(r.Context(), id); err == nil && isAgent(docker.ContainerSummary{Image: c.Config.Image, Labels: c.Config.Labels}) {
+			return bad(agentStop)
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()

@@ -159,6 +159,7 @@ func main() {
 		}
 		return ""
 	})
+	ph.Map = photos.NewMapTiles(filepath.Join(dataDir, "cache", "map"))
 
 	pr, err := printing.New(printing.Options{DataDir: dataDir, Log: slog.Default(), Hub: h})
 	if err != nil {

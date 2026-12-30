@@ -8,11 +8,12 @@ import { Badge, Button, Confirm, cx, Empty, ErrorNote, Input, Modal, Progress, S
 type Component = { installed: string; available: string; update: boolean; error?: string }
 type AppUpdate = { id: string; name: string; installedVersion: string; availableVersion: string; catalogUpdate: boolean; imageUpdates: string[]; notice: string; critical: boolean; changelog: string; checkErrors: string[] }
 type HostContainer = { id: string; name: string; image: string; update: boolean; error?: string }
-type HostUpdates = { id: string; name: string; online: boolean; agentVersion: string; canUpdate: boolean; canSelfUpdate?: boolean; error?: string; containers: HostContainer[]; checked: number }
+type HostUpdates = { id: string; name: string; online: boolean; agentVersion: string; canUpdate: boolean; canSelfUpdate?: boolean; error?: string; containers: HostContainer[]; checked: number; systemState?: 'ok' | 'off' | 'old' | 'error'; system?: HostSystem; systemError?: string }
+type HostSystem = { os: string; kernel: string; supported: boolean; packages: { name: string; from: string; to: string; security?: boolean }[]; reboot: boolean; running: boolean; docker: boolean; error?: string }
 type Result = { lastCheck: number; apps: AppUpdate[]; docker: Component; compose: Component; system: Component; systemPackages: string[]; aspectra: Component; rebootNeeded: boolean; count: number; hosts?: HostUpdates[]; local?: HostContainer[]; localError?: string }
 type Settings = { autoCheck: boolean; checkHours: number; autoApps: 'off' | 'selected' | 'all'; windowStart: string; windowEnd: string; notifySuccess: boolean; notifyFailure: boolean; autoDocker: boolean; autoSystem: boolean; paused: boolean }
 
-const updateKinds = 'app-update,docker-update,system-update,compose-update,aspectra-update,host-update'
+const updateKinds = 'app-update,docker-update,system-update,compose-update,aspectra-update,host-update,host-system-update'
 
 type SelfStatus = {
   installed: string; update: boolean; repo: string; channel: 'stable' | 'beta'; tokenSet: boolean; signed: boolean; managed: boolean
@@ -140,18 +141,20 @@ export function olderThan(a: string, b: string) {
 }
 
 const AGENT_IMG = 'ghcr.io/aspectra-world/aspectra-agent:latest'
-export const agentCommand = (hostNet: boolean) =>
+export const agentCommand = (hostNet: boolean, system = false) =>
   `docker pull ${AGENT_IMG} && docker rm -f aspectra-agent && docker run -d --name aspectra-agent --restart unless-stopped ` +
-  (hostNet ? '--network host ' : '-p 7443:7443 ') + `-v /var/run/docker.sock:/var/run/docker.sock -v aspectra-agent:/data ${AGENT_IMG}`
+  (hostNet ? '--network host ' : '-p 7443:7443 ') + (system ? '-e AGENT_ALLOW_HOST_UPDATES=1 ' : '') + `-v /var/run/docker.sock:/var/run/docker.sock -v aspectra-agent:/data ${AGENT_IMG}`
 
 /** Copyable command that pulls the newest agent and re-creates its container (key and certificate stay in the volume). */
-export function AgentCommand({ intro }: { intro?: string }) {
+export function AgentCommand({ intro, system: preset = false }: { intro?: string; system?: boolean }) {
   const [hostNet, setHostNet] = useState(false)
-  const cmd = agentCommand(hostNet)
+  const [system, setSystem] = useState(preset)
+  const cmd = agentCommand(hostNet, system)
   return (
     <div className="space-y-2.5">
       {intro && <p className="text-sm text-muted">{intro}</p>}
       <Tabs value={hostNet ? 'host' : 'std'} onChange={(v) => setHostNet(v === 'host')} items={[{ id: 'std', label: 'Standard' }, { id: 'host', label: 'Mit Netzwerkwerten (Host-Netz)' }]} />
+      <label className="flex cursor-pointer items-start gap-2.5 text-sm"><input type="checkbox" checked={system} onChange={(e) => setSystem(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-accent)]" /><span>Systemupdates erlauben (Debian, Ubuntu, Raspberry Pi OS)<span className="block text-xs text-muted">aspectraOS darf dann Pakete dieses Hosts aktualisieren und ihn neu starten.</span></span></label>
       <div className="relative">
         <pre className="scroll-thin overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-black/80 p-3 pr-24 font-mono text-[12px] leading-relaxed text-emerald-200">{cmd}</pre>
         <Button size="sm" className="absolute right-2 top-2" onClick={async () => {
@@ -159,7 +162,7 @@ export function AgentCommand({ intro }: { intro?: string }) {
           catch { toast('error', 'Kopieren nicht möglich', 'Befehl bitte markieren und kopieren') }
         }}>Kopieren</Button>
       </div>
-      <p className="text-xs text-muted">Lädt das neueste Agent-Image, entfernt den alten Container und startet den neuen mit denselben Einstellungen. Schlüssel und Zertifikat liegen im Volume <code>aspectra-agent</code> und bleiben gleich – in aspectraOS musst du nichts neu einrichten.{hostNet && ' Im Host-Netz entfällt -p 7443:7443; der Agent ist trotzdem unter Port 7443 erreichbar.'}</p>
+      <p className="text-xs text-muted">Lädt das neueste Agent-Image, entfernt den alten Container und startet den neuen mit denselben Einstellungen. Schlüssel und Zertifikat liegen im Volume <code>aspectra-agent</code> und bleiben gleich – in aspectraOS musst du nichts neu einrichten. Hast du beim Agent eigene -e-Angaben gesetzt, ergänze sie.{hostNet && ' Im Host-Netz entfällt -p 7443:7443; der Agent ist trotzdem unter Port 7443 erreichbar.'}</p>
     </div>
   )
 }
@@ -241,6 +244,7 @@ function HostsSection({ hosts, busy, server }: { hosts: HostUpdates[]; busy: (ta
                   <Button size="sm" variant="primary" disabled={!h.canUpdate || busy(`${h.name}/${c.name}`)} onClick={() => setConfirm({ host: h, items: [c] })}>Aktualisieren</Button>
                 </div>
               ))}
+              {h.online && <HostSystemRow h={h} busy={busy(h.name)} />}
               {errs.length > 0 && (
                 <details className="px-4 py-2.5 text-xs text-muted"><summary className="cursor-pointer">{errs.length} Container konnten nicht geprüft werden</summary>
                   <ul className="mt-1.5 space-y-1">{errs.map((c) => <li key={c.id} className="font-mono">{c.name}: {c.error}</li>)}</ul></details>
@@ -266,6 +270,53 @@ function HostsSection({ hosts, busy, server }: { hosts: HostUpdates[]; busy: (ta
         body="Der aspectra-agent lädt das neue Image und erstellt den Container mit denselben Einstellungen neu (Ports, Volumes, Netzwerke, Umgebung). Der Container ist dabei kurz nicht erreichbar. Startet er nicht sauber, läuft automatisch der alte Container wieder. Daten in Volumes bleiben unverändert."
         onConfirm={async () => { if (confirm) await start(confirm.host, confirm.items) }} />
     </Section>
+  )
+}
+
+/** The host's own packages (apt), below its containers. */
+function HostSystemRow({ h, busy }: { h: HostUpdates; busy: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [dlg, setDlg] = useState<'update' | 'reboot' | 'allow' | null>(null)
+  const sys = h.system
+  if (!h.systemState || h.systemState === 'old' || (sys && !sys.supported)) return null
+  const n = sys?.packages.length ?? 0
+  const sec = sys?.packages.filter((p) => p.security).length ?? 0
+  return (
+    <div className="border-t border-line px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <HardDrive className="size-4 shrink-0 text-muted" />
+        <div className="min-w-0 flex-1 basis-40">
+          <div className="truncate font-medium">{sys?.os || 'Betriebssystem'}</div>
+          <div className="text-xs text-muted">
+            {h.systemState === 'off' ? <span>Systemupdates sind auf diesem Host noch nicht erlaubt</span>
+              : h.systemState === 'error' ? <span>{h.systemError}</span>
+              : <><span>{n === 0 ? 'Alle Pakete aktuell' : n === 1 ? '1 Paket aktualisierbar' : `${n} Pakete aktualisierbar`}</span>{sec > 0 && <span className="text-amber-600 dark:text-amber-300">{sec === 1 ? ' · 1 Sicherheitsupdate' : ` · ${sec} Sicherheitsupdates`}</span>}</>}
+          </div>
+        </div>
+        {sys?.reboot && <Badge tone="warn">Neustart nötig</Badge>}
+        <div className="flex gap-2">
+          {h.systemState === 'off' && <Button size="sm" onClick={() => setDlg('allow')}>Erlauben</Button>}
+          {n > 0 && <Button size="sm" variant="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}><ChevronDown className={cx('size-3.5 transition', open && 'rotate-180')} />Paketliste</Button>}
+          {sys?.reboot && <Button size="sm" disabled={busy} onClick={() => setDlg('reboot')}>Host neu starten</Button>}
+          {(n > 0 || sys?.running) && <Button size="sm" variant="primary" disabled={busy} onClick={() => setDlg('update')}>Aktualisieren</Button>}
+        </div>
+      </div>
+      {sys?.error && <p className="mt-2 text-xs text-amber-600 dark:text-amber-300">{sys.error}</p>}
+      {open && n > 0 && (
+        <div className="scroll-thin mt-3 max-h-64 overflow-y-auto rounded-xl bg-chip px-3 py-1.5 font-mono text-[11.5px]" data-no-i18n>
+          {sys!.packages.map((p) => <div key={p.name} className="flex flex-wrap justify-between gap-x-4 py-1"><span className={cx(p.security && 'text-amber-600 dark:text-amber-300')}>{p.name}</span><span className="text-muted">{p.from ? `${p.from} → ` : ''}{p.to}</span></div>)}
+        </div>
+      )}
+      <Confirm open={dlg === 'update'} onClose={() => setDlg(null)} danger={false} title={`System von ${h.name} aktualisieren?`} action="Aktualisieren"
+        body={'Der Host lädt und installiert die neuen Pakete (apt upgrade). Eigene Konfigurationsdateien bleiben erhalten, nichts wird entfernt.' + (sys?.docker ? ' Docker selbst ist dabei: Alle Container auf diesem Host starten dabei kurz neu.' : '')}
+        onConfirm={async () => { trackJob(await post<Job>(`/updates/hosts/${h.id}/system`)) }} />
+      <Confirm open={dlg === 'reboot'} onClose={() => setDlg(null)} title={`${h.name} neu starten?`} action="Neu starten"
+        body="Der ganze Rechner startet neu. Alle Container und Dienste darauf sind für einige Minuten nicht erreichbar."
+        onConfirm={async () => { await post(`/updates/hosts/${h.id}/reboot`); toast('success', h.name, 'Der Host startet neu.') }} />
+      <Modal open={dlg === 'allow'} onClose={() => setDlg(null)} title={`Systemupdates auf ${h.name} erlauben`} wide>
+        <AgentCommand system intro="Der Agent braucht dafür deine Erlaubnis auf dem Host selbst. Führe dort einmal diesen Befehl aus und suche danach hier erneut nach Updates." />
+      </Modal>
+    </div>
   )
 }
 

@@ -26,7 +26,7 @@ Bereiche sind ausdrücklich markiert.
 
 ## Benachrichtigungen, Sicherungen, Haushalt, Dateien, Sicherheit (2026-12-01, Version 0.10.0, Entwicklungsumgebung)
 
-- **System echt (`tests/system/run.py`):** aspectrad unter systemd in einem Container. `backup`: Samba- und NFS-Server, restic, echter aspectra-agent: Einrichten, Sichern, Container zurückspielen und neu anlegen, Rollback, NAS aus, Umzug auf einen neuen Server. `vm`: QEMU (emuliert) mit Mini-Gastsystem: Live-Snapshot, Absturz, sauberes Herunterfahren, TPM, Klon, Sicherung im Betrieb. `move`: zwei Server, eine laufende VM zieht um und läuft drüben weiter.
+- **System echt (`tests/system/run.py`):** aspectrad unter systemd in einem Container. `backup`: Samba- und NFS-Server, restic, echter aspectra-agent: Einrichten, Sichern, Container zurückspielen und neu anlegen, Rollback, NAS aus, Umzug auf einen neuen Server. `vm`: QEMU (emuliert) mit Mini-Gastsystem: Live-Snapshot, Absturz, sauberes Herunterfahren, TPM, Klon, Sicherung im Betrieb. `move`: zwei Server, eine laufende VM zieht um und läuft drüben weiter. `host`: älteres Debian mit eigenem Docker und aspectra-agent: Systemupdate, während Docker neu startet, Host-Neustart, Live-Terminal über mehrere Container, Stack-Steuerung.
 - **Speicherverbund echt (`tests/system/raid`):** Debian in QEMU mit vier Platten, drei Starts: Spiegel anlegen; ohne eine Platte starten, Daten lesen, neue Platte füllen; laufende Platte tauschen, auflösen, RAID 5 anlegen. Aufruf steht in `run.sh`.
 - **Neue Store-Apps:** Paperless-ngx, Vaultwarden, Audiobookshelf und Mealie mit ihren echten Compose-Dateien gestartet (arm64), Vaultwarden mit einem Zertifikat aus aspectraOS.
 - **Nicht getestet:** Grafikkarten-Durchreichen, echte Festplatten im Verbund.

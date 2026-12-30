@@ -22,6 +22,7 @@ import (
 type Service struct {
 	Store      *store.Store
 	DefaultURL func() string // URL of the locally installed Immich app, or ""
+	Map        *MapTiles     // pieces of the globe's map; nil = only the built-in ones
 	hc         *http.Client
 }
 
@@ -113,12 +114,13 @@ type Status struct {
 	User       string `json:"user"`
 	ImmichApp  bool   `json:"immichInstalled"`
 	Mode       string `json:"mode"` // shared | personal
+	MapOnline  bool   `json:"mapOnline"`
 	Error      string `json:"error,omitempty"`
 }
 
 func (s *Service) Status(ctx context.Context) Status {
 	c := s.config(ctx)
-	st := Status{URL: c.URL, Configured: c.URL != "" && c.APIKey != "", ImmichApp: s.DefaultURL != nil && s.DefaultURL() != "", Mode: s.Mode()}
+	st := Status{URL: c.URL, Configured: c.URL != "" && c.APIKey != "", ImmichApp: s.DefaultURL != nil && s.DefaultURL() != "", Mode: s.Mode(), MapOnline: s.MapOnline()}
 	if c.URL == "" {
 		return st
 	}

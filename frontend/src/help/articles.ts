@@ -241,12 +241,22 @@ Conditions like "someone is at home" or "only at night" narrow them down.
 - App updates are under **Updates**.`,
   },
   {
-    id: 'docker', group: G.server, title: { de: 'Docker & Container', en: 'Docker & containers' }, keywords: 'docker container compose image volume netzwerk agent host logs', path: '/docker', admin: true,
+    id: 'docker', group: G.server, title: { de: 'Docker & Container', en: 'Docker & containers' }, keywords: 'docker container compose image volume netzwerk agent host logs terminal stack dockge neustart', path: '/docker', admin: true,
     de: `Unter **Docker** siehst du alle Container, Images, Volumes und Netzwerke – mit Logs, Neustart und Compose-Projekten.
+
+**Stacks mit Live-Terminal:** Links stehen Apps, Compose-Stacks und einzelne Container. Ein Klick zeigt den ganzen Stack.
+- Oben startest, stoppst oder startest du ihn **neu**, Abhängigkeiten in der richtigen Reihenfolge. Jeder Container hat zusätzlich eigene Knöpfe.
+- Das **Terminal** zeigt live, was alle Container des Stacks ausgeben. Tippe auf einen Dienst-Namen, um nur ihn zu sehen. Es ist nur zum Zuschauen, Befehle lassen sich dort nicht eingeben.
+- Das geht genauso auf Docker-Hosts mit aspectra-agent.
 
 - Weitere Server bindest du mit **aspectra-agent** ein (Plus neben „Dieser Server“).
 - Aufräumen ungenutzter Images: Einstellungen → Speicher.`,
     en: `**Docker** lists all containers, images, volumes and networks – with logs, restart and compose projects.
+
+**Stacks with a live terminal:** apps, compose stacks and single containers are on the left. A click shows the whole stack.
+- At the top you start, stop or **restart** it, with dependencies in the right order. Every container has its own buttons too.
+- The **terminal** shows live what all containers of the stack print. Tap a service name to see only that one. It is for watching only; you cannot type commands there.
+- This works the same on Docker hosts with aspectra-agent.
 
 - Add more servers with **aspectra-agent** (plus next to "This server").
 - Clean up unused images: Settings → Storage.`,
@@ -318,9 +328,21 @@ Conditions like "someone is at home" or "only at night" narrow them down.
     en: `For babysitters, visitors or a holiday flat: a link with its own dashboard, chosen devices and an expiry date – no account and no access to anything else.`,
   },
   {
-    id: 'photos', group: G.apps, title: { de: 'aspectra Photos', en: 'aspectra Photos' }, keywords: 'fotos bilder alben galerie', path: '/photos',
-    de: `**aspectra Photos** zeigt die Bilder von deinem Server: Zeitleiste, Alben, Favoriten. Alben dienen auch als Bildschirmschoner am Wandtablet.`,
-    en: `**aspectra Photos** shows the pictures on your server: timeline, albums, favourites. Albums also work as the screen saver on the wall tablet.`,
+    id: 'photos', group: G.apps, title: { de: 'aspectra Photos', en: 'aspectra Photos' }, keywords: 'fotos bilder alben galerie weltkugel karte globus gps orte map globe', path: '/photos',
+    de: `**aspectra Photos** zeigt die Bilder von deinem Server: Zeitleiste, Alben, Favoriten. Alben dienen auch als Bildschirmschoner am Wandtablet.
+
+**Weltkugel:** zeigt alle Fotos mit Standort dort, wo sie entstanden sind.
+- Ziehe, um die Erde zu drehen. Zoome hinein, bis du Straßen und Häuser siehst. Ein Klick auf einen Stapel fliegt dorthin, ein Klick auf ein Foto öffnet es.
+- Unten stehen die Fotos aus dem sichtbaren Ausschnitt.
+- Der API-Schlüssel aus Immich braucht dafür die Berechtigung **map.read**.
+- Straßen und feinere Satellitenbilder lädt dein Server aus dem Internet (OpenFreeMap, NASA). Unter **Verbindung** kann ein Administrator das ausschalten, dann bleibt der einfache Globus.`,
+    en: `**aspectra Photos** shows the pictures on your server: timeline, albums, favourites. Albums also work as the screen saver on the wall tablet.
+
+**Globe:** shows all photos with a location where they were taken.
+- Drag to turn the Earth. Zoom in until you see streets and houses. A click on a pile flies there, a click on a photo opens it.
+- The photos of the visible area are listed at the bottom.
+- The Immich API key needs the permission **map.read** for this.
+- Your server loads streets and finer satellite pictures from the internet (OpenFreeMap, NASA). An administrator can switch this off under **Connection**; the simple globe remains.`,
   },
   {
     id: 'files', group: G.apps, title: { de: 'Dateien', en: 'Files' }, keywords: 'dateien hochladen ordner teilen', path: '/files',
@@ -361,8 +383,18 @@ Password, profile picture, two-factor and passkeys: Settings → Account.`,
     en: `Settings → **Personalisation**: language (German or English – per device), wallpaper, accent colour and dock. Switch light/dark at the top right.`,
   },
   {
-    id: 'updates', group: G.server, title: { de: 'Updates', en: 'Updates' }, keywords: 'update aktualisieren version system', path: '/updates', admin: true,
-    de: `Unter **Updates** aktualisierst du aspectraOS selbst, das System und deine Apps.`,
-    en: `Under **Updates** you update aspectraOS itself, the system and your apps.`,
+    id: 'updates', group: G.server, title: { de: 'Updates', en: 'Updates' }, keywords: 'update aktualisieren version system debian ubuntu raspberry apt pakete docker host agent neustart', path: '/updates', admin: true,
+    de: `Unter **Updates** aktualisierst du aspectraOS selbst, das System und deine Apps.
+
+**Betriebssystem deiner Docker-Hosts** (Debian, Ubuntu, Raspberry Pi OS): In der Karte des Hosts steht, wie viele Pakete neu sind und wie viele davon Sicherheitsupdates.
+- Einmal erlauben: **Erlauben** zeigt den Befehl, den du auf dem Host ausführst. Er startet den Agent mit dieser Erlaubnis neu.
+- **Aktualisieren** installiert die Pakete. Deine Konfigurationsdateien bleiben. Ist Docker selbst dabei, starten die Container kurz neu; das Update läuft weiter.
+- Steht dort **Neustart nötig**, startest du den Host mit **Host neu starten** neu.`,
+    en: `Under **Updates** you update aspectraOS itself, the system and your apps.
+
+**Operating system of your Docker hosts** (Debian, Ubuntu, Raspberry Pi OS): the host's card shows how many packages are new and how many of them are security updates.
+- Allow it once: **Allow** shows the command to run on the host. It restarts the agent with this permission.
+- **Update** installs the packages. Your configuration files are kept. If Docker itself is among them, the containers restart briefly; the update continues.
+- If it says **Restart needed**, restart the host with **Restart host**.`,
   },
 ]

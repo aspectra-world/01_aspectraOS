@@ -35,6 +35,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -356,6 +357,55 @@ func (c *counting) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// host serves the updates of the host's operating system (see host.go).
+func (s *Server) host(w http.ResponseWriter, r *http.Request, ip, op string) {
+	if !HostUpdatesAllowed() {
+		writeErr(w, http.StatusForbidden, ErrHostUpdatesOff.Error())
+		return
+	}
+	switch r.Method + " " + op {
+	case "GET system":
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+		defer cancel()
+		st, err := s.HostSystem(ctx, r.URL.Query().Get("refresh") == "1")
+		if err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(st)
+	case "POST upgrade", "POST reboot":
+		s.Log.Warn("host "+op, "ip", ip)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		step := map[string]string{"upgrade": "start", "reboot": "reboot"}[op]
+		if err := s.hostDo(ctx, step); err != nil {
+			writeErr(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	case "GET upgrade": // the log as text, from line ?skip= on, until the upgrade ended
+		skip, _ := strconv.Atoi(r.URL.Query().Get("skip"))
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fl, _ := w.(http.Flusher)
+		n := 0
+		err := s.hostRun(r.Context(), func(l string) error {
+			n++
+			if _, err := fmt.Fprintln(w, l); err != nil {
+				return err
+			}
+			if fl != nil {
+				fl.Flush()
+			}
+			return nil
+		}, "follow", strconv.Itoa(max(skip, 0)))
+		if err != nil && n == 0 {
+			writeErr(w, http.StatusBadGateway, err.Error())
+		}
+	default:
+		writeErr(w, http.StatusNotFound, "unbekannte Agent-Funktion")
+	}
+}
+
 var updatePath = regexp.MustCompile(`^/aspectra/v1/containers/(` + id + `)/update$`)
 
 // native serves the agent's own operations (not Docker API pass-through).
@@ -369,6 +419,12 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
 		}
 		if BackupAllowed() {
 			fs = append(fs, "backup")
+		}
+		// "off": this agent could, but the host's owner has not allowed it
+		if HostUpdatesAllowed() {
+			fs = append(fs, "host-updates")
+		} else {
+			fs = append(fs, "host-updates-off")
 		}
 		json.NewEncoder(w).Encode(map[string]any{"version": s.Version, "features": fs})
 	case r.Method == http.MethodPost && r.URL.Path == "/aspectra/v1/poweroff":
@@ -386,6 +442,8 @@ func (s *Server) native(w http.ResponseWriter, r *http.Request, ip string) {
 			return
 		}
 		json.NewEncoder(w).Encode(s.Stats())
+	case strings.HasPrefix(r.URL.Path, "/aspectra/v1/host/"):
+		s.host(w, r, ip, strings.TrimPrefix(r.URL.Path, "/aspectra/v1/host/"))
 	case backupPath.MatchString(r.URL.Path):
 		mm := backupPath.FindStringSubmatch(r.URL.Path)
 		s.backup(w, r, ip, mm[1], mm[2])

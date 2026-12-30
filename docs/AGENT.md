@@ -32,6 +32,7 @@ Zugang widerrufen (neuer Token, alte Verbindungen ungültig): `docker exec aspec
 | Image-Infos und Registry-Digests lesen (Update-Prüfung) | Container frei anlegen oder Images beliebig ziehen |
 | **Update eines bestehenden Containers** (ab 0.3.0, siehe unten) | |
 | **Sicherung und Wiederherstellung** der Container (ab 0.13.0, siehe unten) | |
+| **Systemupdates und Neustart des Hosts** (ab 0.14.0, nur mit `AGENT_ALLOW_HOST_UPDATES=1`, siehe unten) | Andere Befehle auf dem Host |
 | | Swarm, Plugins, Secrets, Systemeinstellungen |
 
 Die Liste ist im Agent fest hinterlegt (`backend/internal/agent`). Alles andere beantwortet er
@@ -125,6 +126,31 @@ herunterfahren. Das muss auf dem Host ausdrücklich erlaubt werden – Agent mit
 `-e AGENT_ALLOW_POWEROFF=1` starten. Der Agent startet dann einen kurzlebigen, privilegierten
 Hilfscontainer im PID-Namensraum des Hosts, der systemd um ein sauberes Herunterfahren bittet. Nur für
 Hosts mit systemd; ohne die Variable lehnt der Agent ab.
+
+## Systemupdates des Hosts (ab Agent 0.14.0)
+
+*Updates → Docker-Hosts* zeigt die offenen Pakete des Betriebssystems und installiert sie. Für Debian,
+Ubuntu, Raspberry Pi OS und andere Systeme mit `apt` und systemd. Das muss auf dem Host ausdrücklich
+erlaubt werden:
+
+```bash
+docker pull ghcr.io/aspectra-world/aspectra-agent:latest
+docker rm -f aspectra-agent
+docker run -d --name aspectra-agent --restart unless-stopped \
+  -p 7443:7443 -e AGENT_ALLOW_HOST_UPDATES=1 -v /var/run/docker.sock:/var/run/docker.sock \
+  -v aspectra-agent:/data ghcr.io/aspectra-world/aspectra-agent:latest
+```
+
+Der Agent startet dafür einen kurzlebigen, privilegierten Hilfscontainer im PID-Namensraum des Hosts.
+Er kann nur fest hinterlegte Schritte ausführen: nachsehen, aktualisieren, Protokoll lesen, neu starten.
+aspectraOS kann keine eigenen Befehle oder Paketnamen mitgeben.
+
+- Aktualisiert wird mit `apt-get upgrade --with-new-pkgs`: neue Kernel kommen mit, nichts wird entfernt,
+  geänderte Konfigurationsdateien bleiben. Ein Wechsel auf die nächste Debian-Version gehört nicht dazu.
+- Das Update läuft als eigener Dienst (`aspectra-host-upgrade.service`) auf dem Host. Startet Docker dabei
+  neu, läuft es weiter, und aspectraOS verbindet sich danach wieder.
+- Protokoll: `/var/log/aspectra-host-upgrade.log` (nur für root lesbar).
+- Wer den Agent-Schlüssel hat, kann mit dieser Erlaubnis den Host aktualisieren und neu starten.
 
 ## Sicherung (ab Agent 0.13.0)
 

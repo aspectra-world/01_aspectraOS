@@ -1,26 +1,16 @@
-import { ChevronRight, CloudDownload, Copy, Download, FileDown, Pin as PinIcon, PinOff, Play, Plus, RotateCw, Search, Server, Square, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CloudDownload, Copy, Download, FileDown, Pin as PinIcon, PinOff, Play, Plus, RotateCw, Server, Square, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { del, get, post, type Job } from '../lib/api'
 import { ago, bytes, copyText, dateTime } from '../lib/format'
 import { toast, trackJob, useLive } from '../lib/live'
 import { navigate } from '../lib/router'
 import { updateContainer } from '../lib/containerUpdate'
-import { ask } from '../components/Ask'
 import { samePin, savePins, usePins } from '../lib/pins'
+import { type Container, type CStats, withHost } from './docker/lib'
+import { Stacks } from './docker/Stacks'
 import { Badge, Button, Confirm, cx, Empty, ErrorNote, Field, Input, Modal, Section, Spinner, StatusDot, Tabs } from '../components/ui'
 
 type Tab = 'containers' | 'images' | 'volumes' | 'networks' | 'compose'
-
-type Container = {
-  id: string; name: string; image: string; state: string; status: string; health: string; created: number
-  ports: { IP: string; PrivatePort: number; PublicPort: number; Type: string }[]
-  origin: 'app' | 'compose' | 'manual'; appId?: string; project?: string; service?: string
-}
-
-/** Append the selected Docker host (?host=) to an API path; '' = this server. */
-export function withHost(path: string, host: string) {
-  return host ? `${path}${path.includes('?') ? '&' : '?'}host=${encodeURIComponent(host)}` : path
-}
 
 type HostStatus = { id: string; name: string; url: string; fingerprint: string; addedAt: number; online: boolean; version?: string; containers: number; running: number; error?: string }
 
@@ -60,7 +50,7 @@ export default function DockerPage() {
         ]} />
         {info.data && <div className="text-xs text-muted">Docker Engine {info.data.engine.Version}{!host && ` · Compose ${info.data.compose || '–'}`} · {info.data.engine.Arch}</div>}
       </div>
-      {remote && <p className="text-sm text-muted">Eingebunden über aspectra-agent ({remote.url}). Hier sind Ansehen, Logs sowie Starten, Stoppen und Neustarten möglich.</p>}
+      {remote && <p className="text-sm text-muted">Eingebunden über aspectra-agent ({remote.url}). Systemupdates dieses Hosts findest du unter Updates.</p>}
       {info.err && <ErrorNote>{info.err}</ErrorNote>}
       {tab === 'containers' && <Containers key={host} host={host} />}
       {tab === 'images' && <Images key={host} host={host} />}
@@ -143,7 +133,7 @@ function HostsDialog({ open, onClose, hosts, reload, onAdded }: { open: boolean;
             <div className="flex justify-end"><Button variant="primary" loading={busy} disabled={!name || !url || !key}>Verbinden</Button></div>
           </form>
         </Section>
-        <p className="text-xs text-muted">Der Agent gibt nur Lesezugriff sowie Start, Stopp und Neustart frei – keine Befehlsausführung in Containern, kein Anlegen oder Löschen. Die Verbindung ist verschlüsselt, das Zertifikat ist über den Schlüssel fest hinterlegt.</p>
+        <p className="text-xs text-muted">Der Agent erlaubt Ansehen, Start, Stopp, Neustart, Updates und Sicherung der Container – keine Befehle in Containern, kein freies Anlegen oder Löschen. Updates des Betriebssystems musst du auf dem Host eigens erlauben. Die Verbindung ist verschlüsselt, das Zertifikat ist über den Schlüssel fest hinterlegt.</p>
       </div>
       <Confirm open={!!rm} onClose={() => setRm(null)} title={`${rm?.name} entfernen?`} action="Entfernen" typeToConfirm={rm?.name ?? ''}
         body="aspectraOS vergisst diesen Host. Container und der Agent auf dem Host bleiben unverändert."
@@ -155,124 +145,15 @@ function HostsDialog({ open, onClose, hosts, reload, onAdded }: { open: boolean;
 function Containers({ host }: { host: string }) {
   const jobVersion = useLive((s) => s.jobVersion)
   const { data, err, reload } = useData<Container[]>(withHost('/docker/containers', host), [jobVersion])
-  const [filter, setFilter] = useState<'all' | 'running' | 'stopped'>('all')
-  const [origin, setOrigin] = useState<'all' | 'app' | 'compose' | 'manual'>('all')
-  const [q, setQ] = useState('')
   const [sel, setSel] = useState<string | null>(null)
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem('aspectra-docker-collapsed') ?? '[]')))
-  const toggle = (k: string) => setCollapsed((c) => {
-    const n = new Set(c)
-    if (n.has(k)) n.delete(k); else n.add(k)
-    localStorage.setItem('aspectra-docker-collapsed', JSON.stringify([...n]))
-    return n
-  })
   useEffect(() => { const t = setInterval(reload, 5000); return () => clearInterval(t) }, [reload])
-  const list = useMemo(() => (data ?? []).filter((c) =>
-    (filter === 'all' || (filter === 'running' ? c.state === 'running' : c.state !== 'running')) &&
-    (origin === 'all' || c.origin === origin) &&
-    (!q || (c.name + c.image).toLowerCase().includes(q.toLowerCase()))), [data, filter, origin, q])
-  if (err) return <ErrorNote>{err}</ErrorNote>
-  if (!data) return <div className="grid h-40 place-items-center"><Spinner /></div>
-  const running = data.filter((c) => c.state === 'running').length
+  if (!data) return err ? <ErrorNote>{err}</ErrorNote> : <div className="grid h-40 place-items-center"><Spinner /></div>
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Container filtern" className="h-10 w-full rounded-xl border border-line bg-chip pl-9 pr-3 text-sm outline-none focus:border-[var(--color-accent)]" />
-        </div>
-        <Tabs value={filter} onChange={setFilter} items={[{ id: 'all', label: 'Alle', count: data.length }, { id: 'running', label: 'Aktiv', count: running }, { id: 'stopped', label: 'Gestoppt', count: data.length - running }]} />
-        {!host && <Tabs value={origin} onChange={setOrigin} items={[{ id: 'all', label: 'Jede Herkunft' }, { id: 'app', label: 'Apps' }, { id: 'compose', label: 'Compose' }, { id: 'manual', label: 'Manuell' }]} />}
-      </div>
-      {list.length === 0 ? <Empty title="Keine Container" /> : (
-        <div className="space-y-3">
-          {groupContainers(list).map((g) => (
-            <ContainerGroup key={g.key} g={g} host={host} open={!collapsed.has(g.key)} onToggle={() => toggle(g.key)} onSelect={setSel} />
-          ))}
-        </div>
-      )}
+      {err && <ErrorNote>{err}</ErrorNote>}
+      <Stacks list={data} host={host} onDetails={setSel} reload={reload} />
       <ContainerDetail id={sel} host={host} onClose={() => { setSel(null); reload() }} />
     </div>
-  )
-}
-
-type Group = { key: string; name: string; kind: 'app' | 'compose' | 'name' | 'single'; items: Container[] }
-
-/** Containers that belong together under one heading: an App Store app, a
- *  Compose project, or – without labels – the same name start (nextcloud_app,
- *  nextcloud_db, nextcloud-redis → nextcloud). The rest under "Einzelne Container". */
-export function groupContainers(list: Container[]): Group[] {
-  const groups = new Map<string, Group>()
-  const add = (key: string, name: string, kind: Group['kind'], c: Container) => {
-    if (!groups.has(key)) groups.set(key, { key, name, kind, items: [] })
-    groups.get(key)!.items.push(c)
-  }
-  const rest: Container[] = []
-  for (const c of list) {
-    if (c.origin === 'app' && c.appId) add('app:' + c.appId, c.appId, 'app', c)
-    else if (c.project) add('compose:' + c.project, c.project, 'compose', c)
-    else rest.push(c)
-  }
-  const prefix = (n: string) => n.toLowerCase().split(/[_.-]/)[0]
-  const counts = new Map<string, number>()
-  for (const c of rest) counts.set(prefix(c.name), (counts.get(prefix(c.name)) ?? 0) + 1)
-  const single: Container[] = []
-  for (const c of rest) {
-    const p = prefix(c.name)
-    if (p.length >= 2 && (counts.get(p) ?? 0) > 1) add('name:' + p, p, 'name', c)
-    else single.push(c)
-  }
-  const out = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name))
-  for (const g of out) g.items.sort((a, b) => a.name.localeCompare(b.name))
-  if (single.length) out.push({ key: 'single', name: 'Einzelne Container', kind: 'single', items: single.sort((a, b) => a.name.localeCompare(b.name)) })
-  return out
-}
-
-const KIND_LABEL: Record<Group['kind'], string> = { app: 'App', compose: 'Compose', name: 'Zusammengehörig', single: '' }
-
-function ContainerGroup({ g, host, open, onToggle, onSelect }: { g: Group; host: string; open: boolean; onToggle: () => void; onSelect: (id: string) => void }) {
-  const running = g.items.filter((c) => c.state === 'running').length
-  const unhealthy = g.items.some((c) => c.health === 'unhealthy')
-  const state = unhealthy ? 'unhealthy' : running === g.items.length ? 'running' : running === 0 ? 'stopped' : 'partial'
-  const updateAll = async () => {
-    const ok = await ask({ title: `${g.items.length} Container von „${g.name}“ aktualisieren?`, danger: false, action: 'Alle aktualisieren',
-      body: 'Jeder Container lädt sein Image neu und wird bei einem neuen Image mit denselben Einstellungen neu erstellt – nacheinander, mit automatischer Rückkehr bei Fehlern.' })
-    if (!ok) return
-    for (const c of g.items) {
-      try { trackJob(await post<Job>(withHost(`/docker/containers/${c.id}/update`, host))) } catch (e) { toast('error', c.name, (e as Error).message) }
-    }
-  }
-  return (
-    <section className="overflow-hidden rounded-2xl border border-line">
-      {g.kind !== 'single' || g.items.length > 0 ? (
-        <div className="flex items-center gap-2 bg-chip px-3 py-2">
-          <button onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-            <ChevronRight className={cx('size-4 shrink-0 text-muted transition', open && 'rotate-90')} />
-            <StatusDot state={state} />
-            <span className="truncate font-display text-[15px]">{g.name}</span>
-            {KIND_LABEL[g.kind] && <Badge tone={g.kind === 'app' ? 'accent' : 'neutral'}>{KIND_LABEL[g.kind]}</Badge>}
-            <span className="shrink-0 text-xs tabular-nums text-muted">{running}/{g.items.length} aktiv</span>
-          </button>
-          {g.kind !== 'app' && g.kind !== 'single' && (
-            <Button size="sm" variant="ghost" onClick={updateAll} title="Alle Container dieser Gruppe aktualisieren"><CloudDownload className="size-3.5" /><span className="hidden sm:inline">Aktualisieren</span></Button>
-          )}
-        </div>
-      ) : null}
-      {open && g.items.map((c) => (
-        <button key={c.id} onClick={() => onSelect(c.id)} className="flex w-full items-center gap-3 border-t border-line px-4 py-3 pl-9 text-left hover:bg-chip">
-          <StatusDot state={c.health === 'unhealthy' ? 'unhealthy' : c.state} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2"><span className="truncate font-medium">{c.service || c.name}</span>
-              {c.service && c.service !== c.name && <span className="truncate font-mono text-[11px] text-muted">{c.name}</span>}</div>
-            <div className="truncate font-mono text-xs text-muted">{c.image}</div>
-          </div>
-          <div className="hidden text-right text-xs text-muted md:block">
-            <div>{c.status}</div>
-            <div className="font-mono">{c.ports.filter((p) => p.PublicPort).map((p) => `${p.PublicPort}→${p.PrivatePort}/${p.Type}`).filter((v, i, a) => a.indexOf(v) === i).join(', ')}</div>
-          </div>
-        </button>
-      ))}
-    </section>
   )
 }
 
@@ -283,7 +164,6 @@ type Detail = {
   mounts: { type: string; name: string; source: string; destination: string; rw: boolean }[]; cmd: string[] | null
   origin: string; appId: string; project: string; service: string
 }
-type CStats = { cpu: number; mem: number; memLimit: number; netRx: number; netTx: number; blkRead: number; blkWrite: number }
 
 function ContainerDetail({ id, host, onClose }: { id: string | null; host: string; onClose: () => void }) {
   const [d, setD] = useState<Detail | null>(null)

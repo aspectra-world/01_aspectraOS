@@ -26,10 +26,16 @@ export function Viewer(p: Props) {
   return createPortal(<AnimatePresence>{p.items[p.index] && <ViewerInner key="v" {...p} />}</AnimatePresence>, document.body)
 }
 
+function known(a: Item, d: Detail | null): Item {
+  if (a.takenAt || d?.id !== a.id) return a
+  return { ...a, video: d.type === 'VIDEO', takenAt: d.localDateTime ?? d.fileCreatedAt, favorite: d.isFavorite, liveVideoId: d.livePhotoVideoId ?? null, city: d.exifInfo?.city ?? a.city }
+}
+
 function ViewerInner({ items, index, onIndex, onMore, onItems, onFavorite }: Props) {
   const { favs } = useContext(Library)
-  const a = items[index]
   const [detail, setDetail] = useState<Detail | null>(null)
+  // photos opened from the globe come with nothing but their id: the rest is in the details
+  const a = known(items[index], detail)
   const [info, setInfo] = useState(() => window.innerWidth >= 1100 && localStorage.getItem('aspectra-photos-info') === '1')
   const [zoom, setZoom] = useState<{ s: number; x: number; y: number }>({ s: 1, x: 0, y: 0 })
   const [live, setLive] = useState(false)

@@ -1,5 +1,5 @@
 // Albums, people and places overviews.
-import { Album as AlbumIcon, ImageOff, MapPin, Users } from 'lucide-react'
+import { Album as AlbumIcon, ChevronRight, Globe2, ImageOff, MapPin, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { cx, Empty, ErrorNote, Spinner } from '../../components/ui'
 import { get } from '../../lib/api'
@@ -125,6 +125,11 @@ export function Places() {
   if (groups.length === 0) return <Empty icon={<MapPin className="size-6" />} title="Keine Orte">Orte erscheinen, wenn Fotos GPS-Daten enthalten. Die Ortsbestimmung übernimmt Immich automatisch.</Empty>
   return (
     <div className="space-y-8">
+      <button onClick={() => navigate('/photos/map')} className="flex w-full items-center gap-4 rounded-2xl border border-line bg-chip px-4 py-3.5 text-left transition hover:border-[var(--color-accent)]">
+        <Globe2 className="size-6 shrink-0 text-[var(--color-accent)]" strokeWidth={1.7} />
+        <span className="min-w-0 flex-1"><span className="block font-medium">Auf der Weltkugel ansehen</span><span className="block text-sm text-muted">Alle Fotos dort, wo sie entstanden sind</span></span>
+        <ChevronRight className="size-4 shrink-0 text-muted" />
+      </button>
       {groups.map(([country, cities]) => (
         <section key={country}>
           <h3 className="mb-3 text-[17px] font-semibold tracking-tight">{country}</h3>
