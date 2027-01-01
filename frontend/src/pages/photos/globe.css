@@ -1,17 +1,16 @@
 /* photos on the globe: the pin itself is moved by the map, only its inside may be animated */
-.photo-pin { width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; transition: opacity .25s ease; }
-.photo-pin > span { display: block; width: 100%; height: 100%; border-radius: 13px; overflow: hidden; border: 2px solid #fff; background: #2a313b; box-shadow: 0 4px 14px rgb(0 0 0 / .45); transition: transform .18s ease; animation: photo-pin .28s ease both; }
-.photo-pin img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.photo-pin b { position: absolute; top: -7px; right: -9px; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; background: #fff; color: #10141b; font: 600 11.5px/20px var(--font-sans, system-ui); font-variant-numeric: tabular-nums; box-shadow: 0 1px 5px rgb(0 0 0 / .4); }
-.photo-pile { width: 54px; height: 54px; }
-.photo-pile > span { border-radius: 16px; }
-.photo-pile::before { content: ''; position: absolute; inset: -4px 5px auto; height: 30px; border-radius: 13px; background: rgb(255 255 255 / .5); z-index: -1; }
-.photo-pin:hover > span, .photo-pin:focus-visible > span { transform: scale(1.06); }
-.photo-pin:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: 16px; }
+.photo-pin { width: 40px; height: 40px; padding: 0; border: 0; background: none; cursor: pointer; transition: opacity .25s ease; }
+.photo-pin > span { display: block; width: 100%; height: 100%; opacity: var(--near, 1); transform: scale(calc(.55 + .45 * var(--near, 1))); transition: transform .18s ease; }
+.photo-pin img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 11px; border: 1.5px solid #fff; background: #2a313b; box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 6px 18px rgb(0 0 0 / .4); animation: photo-pin .32s cubic-bezier(.2, .8, .3, 1) both; }
+.photo-pin b { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5.5px; border-radius: 10px; background: #fff; color: #10141b; font: 600 11px/20px var(--font-sans, system-ui); font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
+.photo-pile { width: 48px; height: 48px; }
+.photo-pile img { border-radius: 13px; }
+.photo-pin:hover > span, .photo-pin:focus-visible > span { transform: scale(calc(.6 + .46 * var(--near, 1))); }
+.photo-pin:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: 15px; }
 @keyframes photo-pin { from { opacity: 0; transform: scale(.7); } }
-@media (prefers-reduced-motion: reduce) { .photo-pin > span { animation: none; transition: none; } }
-.maplibregl-ctrl-attrib.maplibregl-compact { font-size: 11px; background: rgb(0 0 0 / .5); color: rgb(255 255 255 / .75); }
+@media (prefers-reduced-motion: reduce) { .photo-pin img { animation: none; } .photo-pin > span { transition: none; } }
+.maplibregl-ctrl-attrib.maplibregl-compact { font-size: 10.5px; background: none; color: rgb(255 255 255 / .6); text-shadow: 0 0 3px rgb(0 0 0 / .8); }
 .maplibregl-ctrl-attrib a { color: inherit; }
-.maplibregl-ctrl-attrib-button { filter: invert(1); background-color: transparent; }
+.maplibregl-ctrl-attrib-button { filter: invert(1); background-color: transparent; opacity: .5; }
 .maplibregl-ctrl-bottom-right { z-index: 3; }
 @media (max-width: 767px) { .maplibregl-ctrl-bottom-right { bottom: 84px; } }

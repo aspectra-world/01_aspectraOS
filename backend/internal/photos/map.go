@@ -5,7 +5,7 @@ package photos
 // The browser only ever talks to this server. Map pieces come from two public
 // sources that need no account, are fetched from here and kept on disk:
 //
-//	earth    satellite picture of the whole planet (NASA Blue Marble, public domain);
+//	earth    satellite picture of the whole planet (NASA Blue Marble Next Generation, public domain);
 //	         the first zoom levels are built in and work without the internet
 //	streets  vector map down to single buildings (OpenFreeMap, data © OpenStreetMap)
 //
@@ -35,7 +35,7 @@ import (
 var earth embed.FS
 
 const (
-	earthURL   = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/%d/%d/%d.jpeg"
+	earthURL   = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/%d/%d/%d.jpeg"
 	streetsURL = "https://tiles.openfreemap.org"
 
 	EarthZoom   = 8
@@ -243,7 +243,11 @@ func (s *Service) Tile(w http.ResponseWriter, r *http.Request, layer, zs, xs, ys
 			http.NotFound(w, r)
 			return
 		}
-		b, err = m.cached(fmt.Sprintf("%s/%d/%d_%d", layer, z, x, y), func() ([]byte, error) {
+		dir := layer
+		if layer == "earth" {
+			dir = "earth2" // "earth" holds the picture of 0.14.0
+		}
+		b, err = m.cached(fmt.Sprintf("%s/%d/%d_%d", dir, z, x, y), func() ([]byte, error) {
 			if layer == "earth" {
 				return m.get(r.Context(), fmt.Sprintf(m.Earth, z, y, x))
 			}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.1 – 2027-01-01
+
+### Deutsch
+- **Weltkugel neu gestaltet:** natürliche Farben, tiefblaue Meere, ziehende Wolken, Sonnenlicht und eine Nachtseite mit Stadtlichtern. Um die Erde liegt ein feiner blauer Schein. Das alles funktioniert auch ohne Internet.
+- Fotos auf der Weltkugel sind kleiner und verblassen zum Rand hin. Die Erde passt jetzt auf jedem Bildschirm ganz ins Bild.
+
+### English
+- **Redesigned globe:** natural colours, deep blue seas, drifting clouds, sunlight and a night side with city lights. A fine blue glow surrounds the Earth. All of this works without the internet too.
+- Photos on the globe are smaller and fade towards the edge. The whole Earth now fits on every screen.
+
 ## 0.14.0 – 2026-12-30
 
 ### Deutsch

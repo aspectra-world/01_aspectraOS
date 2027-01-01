@@ -76,7 +76,7 @@
 **aspectra Photos**
 - Im Modus „Gemeinsam“ nutzen alle Benutzer den API-Schlüssel eines Immich-Kontos; mit „Jeder sein eigenes Immich“ (Apps & Freigaben) hat jeder Benutzer seinen eigenen.
 - Hochladen, Bearbeiten, Alben anlegen, Personen benennen und Teilen erfolgen in der Immich-App; aspectra Photos ist eine Galerie mit Favoriten-Markierung.
-- Weltkugel: Satellitenbilder reichen bis Zoomstufe 8, danach folgt eine gezeichnete Straßenkarte (OpenFreeMap), kein Luftbild. Ohne Internet oder ausgeschaltet bleibt der einfache Globus. Der Browser spricht nur mit aspectraOS; der Kartendienst sieht die Adresse des Servers und die abgerufenen Kartenteile. Braucht WebGL und die Immich-Berechtigung `map.read`.
+- Weltkugel: Satellitenbilder reichen bis Zoomstufe 8, danach folgt eine gezeichnete Straßenkarte (OpenFreeMap), kein Luftbild. Ohne Internet oder ausgeschaltet bleibt die Erde aus dem Weltall (Bilder eingebaut). Sonnenstand und Wolken sind Gestaltung, keine echte Tageszeit und kein Wetter. Der Browser spricht nur mit aspectraOS; der Kartendienst sieht die Adresse des Servers und die abgerufenen Kartenteile. Braucht WebGL und die Immich-Berechtigung `map.read`.
 - Intelligente Suche, Personen und Orte hängen von der Immich-Konfiguration (Machine Learning, Reverse Geocoding) ab.
 - Gegen eine echte Immich-Instanz wurde die Anbindung in dieser Version nicht automatisiert getestet.
 

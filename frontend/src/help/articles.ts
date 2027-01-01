@@ -335,14 +335,16 @@ Conditions like "someone is at home" or "only at night" narrow them down.
 - Ziehe, um die Erde zu drehen. Zoome hinein, bis du Straßen und Häuser siehst. Ein Klick auf einen Stapel fliegt dorthin, ein Klick auf ein Foto öffnet es.
 - Unten stehen die Fotos aus dem sichtbaren Ausschnitt.
 - Der API-Schlüssel aus Immich braucht dafür die Berechtigung **map.read**.
-- Straßen und feinere Satellitenbilder lädt dein Server aus dem Internet (OpenFreeMap, NASA). Unter **Verbindung** kann ein Administrator das ausschalten, dann bleibt der einfache Globus.`,
+- Straßen und feinere Satellitenbilder lädt dein Server aus dem Internet (OpenFreeMap, NASA). Unter **Verbindung** kann ein Administrator das ausschalten, dann bleibt die Erde aus dem Weltall.
+- Die Sonne steht immer links hinter dir, damit deine Orte im Hellen liegen. Sie zeigt also nicht die echte Tageszeit. Auch die Wolken sind kein aktuelles Wetter.`,
     en: `**aspectra Photos** shows the pictures on your server: timeline, albums, favourites. Albums also work as the screen saver on the wall tablet.
 
 **Globe:** shows all photos with a location where they were taken.
 - Drag to turn the Earth. Zoom in until you see streets and houses. A click on a pile flies there, a click on a photo opens it.
 - The photos of the visible area are listed at the bottom.
 - The Immich API key needs the permission **map.read** for this.
-- Your server loads streets and finer satellite pictures from the internet (OpenFreeMap, NASA). An administrator can switch this off under **Connection**; the simple globe remains.`,
+- Your server loads streets and finer satellite pictures from the internet (OpenFreeMap, NASA). An administrator can switch this off under **Connection**; the Earth as seen from space remains.
+- The sun is always behind you on the left, so your places lie in daylight. It does not show the real time of day, and the clouds are not the current weather.`,
   },
   {
     id: 'files', group: G.apps, title: { de: 'Dateien', en: 'Files' }, keywords: 'dateien hochladen ordner teilen', path: '/files',

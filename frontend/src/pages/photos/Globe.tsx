@@ -13,6 +13,7 @@ import { getPrefs, motionAllowed } from '../../lib/prefs'
 import { Library } from './Grid'
 import { type Item, media } from './lib'
 import { globeStyle } from './mapStyle'
+import { planet } from './planet'
 
 type Photo = { id: string; lat: number; lon: number; city?: string; country?: string }
 type Answer = { photos: Photo[]; online: boolean }
@@ -54,10 +55,10 @@ function Stars() {
       g.scale(r, r)
       let s = 7 // same sky every time
       const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647
-      for (let i = 0; i < (w * h) / 2600; i++) {
-        g.globalAlpha = 0.15 + rnd() ** 3 * 0.75
+      for (let i = 0; i < (w * h) / 1500; i++) {
+        g.globalAlpha = 0.14 + rnd() ** 4 * 0.8
         g.fillStyle = rnd() > 0.85 ? '#cfe0ff' : '#fff'
-        g.beginPath(); g.arc(rnd() * w, rnd() * h, 0.35 + rnd() ** 4 * 1.1, 0, 7); g.fill()
+        g.beginPath(); g.arc(rnd() * w, rnd() * h, 0.34 + rnd() ** 6 * 0.75, 0, 7); g.fill()
       }
     }
     const o = new ResizeObserver(draw)
@@ -82,8 +83,9 @@ function World({ data }: { data: Answer }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<GlMap | null>(null)
   const spin = useRef(true)
-  const far = useRef(1.3)
+  const far = useRef({ lat: 0, zoom: 1.3 })
   const [view, setView] = useState<Photo[] | null>(null) // photos in the visible part; null = still far away
+  const [close, setClose] = useState(false) // the planet reaches behind the heading
   const [down, setDown] = useState(false)
   const [broken, setBroken] = useState(false)
   const byId = useMemo(() => new Map(data.photos.map((p) => [p.id, p])), [data])
@@ -94,21 +96,38 @@ function World({ data }: { data: Answer }) {
 
   useEffect(() => {
     const calm = !motionAllowed(getPrefs())
-    // the whole planet fills most of the window, whatever its size
-    const FAR = Math.log2((0.86 * Math.min(box.current!.clientWidth, box.current!.clientHeight - 60)) / 163)
-    far.current = FAR
+    // the whole planet fills most of the window, whatever its size; the map draws it larger the further it is turned north or south
+    const size = Math.log2((1.04 * Math.min(box.current!.clientWidth, box.current!.clientHeight - 40)) / 163)
+    const farAt = (lat: number) => size + Math.log2(Math.cos((lat * Math.PI) / 180))
+    const lat = Math.max(-35, Math.min(40, home[1] * 0.7)), lat0 = Math.max(-30, Math.min(35, home[1] * 0.5)), FAR = farAt(lat)
+    far.current = { lat, zoom: FAR }
     let m: GlMap
     try {
       m = new GlMap({
-        container: box.current!, style: globeStyle(location.origin, data.online && !demo, !!demo), center: [home[0] - 70, Math.max(-30, Math.min(35, home[1] * 0.5))], zoom: FAR - 0.7,
-        minZoom: Math.min(0.4, FAR), maxZoom: data.online && !demo ? 19 : 6, maxPitch: 70, attributionControl: false, fadeDuration: 200,
+        container: box.current!, style: globeStyle(location.origin, data.online && !demo, !!demo), center: [home[0] - 70, lat0], zoom: farAt(lat0) - 0.5,
+        minZoom: size - 1.2, maxZoom: data.online && !demo ? 19 : 6, maxPitch: 70, attributionControl: false, fadeDuration: 200,
       })
     } catch { setBroken(true); return } // no WebGL
     map.current = m
     m.addControl(new AttributionControl({ compact: true }), 'bottom-right')
     m.touchZoomRotate.enable()
 
+    const light = planet(!calm)
     const markers = new Map<string, Marker>()
+    // towards the edge of the planet photos get smaller and fade, instead of sticking out into space
+    const edge = () => {
+      const e = light.eye, far = Math.hypot(...e), rim = 1 / far
+      for (const x of markers.values()) {
+        const p = x.getLngLat(), la = (p.lat * Math.PI) / 180, lo = (p.lng * Math.PI) / 180
+        const c = (Math.sin(lo) * Math.cos(la) * e[0] + Math.sin(la) * e[1] + Math.cos(lo) * Math.cos(la) * e[2]) / far
+        const t = Math.min(1, Math.max(0, (c - rim) / (1 - rim) / 0.34 - 0.08))
+        const el = x.getElement(), v = m.getZoom() > 4 ? '1' : (t * t * (3 - 2 * t)).toFixed(2)
+        if (el.dataset.near === v) continue
+        el.dataset.near = v
+        el.style.setProperty('--near', v)
+        el.style.pointerEvents = +v < 0.3 ? 'none' : ''
+      }
+    }
     const refresh = () => {
       if (!m.getSource('photos')) return
       const keep = new Set<string>()
@@ -134,7 +153,7 @@ function World({ data }: { data: Answer }) {
         if (n > 1) {
           const b = document.createElement('b')
           b.textContent = n > 999 ? `${(n / 1000).toLocaleString(LOC, { maximumFractionDigits: 1 })}k` : String(n)
-          el.append(b)
+          face.append(b)
         }
         el.onclick = async (e) => {
           e.stopPropagation()
@@ -150,21 +169,31 @@ function World({ data }: { data: Answer }) {
         markers.set(key, new Marker({ element: el, opacityWhenCovered: '0' }).setLngLat(at).addTo(m))
       }
       for (const [k, x] of markers) if (!keep.has(k)) { x.remove(); markers.delete(k) }
+      edge()
     }
 
     let due = 0
     const soon = () => { if (!due) due = window.setTimeout(() => { due = 0; refresh() }, 120) }
     const settled = () => {
+      setClose(m.getZoom() > size + 0.5)
       if (m.getZoom() < 4) { setView(null); return }
       const b = m.getBounds(), c = m.getCenter()
       const d = (p: Photo) => (p.lat - c.lat) ** 2 + ((p.lon - c.lng) * Math.cos((c.lat * Math.PI) / 180)) ** 2
       setView(data.photos.filter((p) => b.contains([p.lon, p.lat])).sort((a, z) => d(a) - d(z)))
     }
-    // shown once it is whole, not tile by tile; a slow street server must not hold it up
-    const show = () => box.current?.style.setProperty('opacity', '1')
+    // shown once it is whole, not tile by tile; a slow map server must not hold it up
+    let shown = false
+    const show = () => {
+      if (shown) return
+      shown = true
+      box.current?.style.setProperty('opacity', '1')
+      if (calm) { spin.current = false; m.jumpTo({ center: [home[0] - 12, lat], zoom: FAR }) } else if (spin.current) m.easeTo({ center: [home[0] - 12, lat], zoom: FAR, duration: 3800, easing: (t) => 1 - (1 - t) ** 4 })
+    }
     const late = window.setTimeout(show, 3000)
-    m.on('load', () => {
-      show()
+    m.on('load', () => { light.ready.catch(() => undefined).then(() => requestAnimationFrame(() => requestAnimationFrame(show))) })
+    m.on('style.load', () => {
+      m.addLayer(light, m.getLayer('sea') ? 'sea' : undefined)
+      m.on('render', edge)
       m.addSource('photos', {
         type: 'geojson', cluster: true, clusterRadius: 58, clusterMaxZoom: LAST, maxzoom: LAST + 1,
         clusterProperties: { pid: [['coalesce', ['accumulated'], ['get', 'pid']], ['get', 'id']] },
@@ -175,7 +204,6 @@ function World({ data }: { data: Answer }) {
       m.on('data', (e) => { if ('sourceId' in e && e.sourceId === 'photos') soon() })
       m.on('move', soon)
       m.on('moveend', settled)
-      if (calm) { spin.current = false; m.jumpTo({ center: [home[0], home[1]], zoom: FAR }) } else m.easeTo({ center: [home[0] - 12, Math.max(-35, Math.min(40, home[1] * 0.7))], zoom: FAR, duration: 3200, easing: (t) => 1 - (1 - t) ** 3 })
     })
     // the street map cannot be reached: keep showing the planet instead of an empty ground
     m.on('error', (e) => {
@@ -191,33 +219,33 @@ function World({ data }: { data: Answer }) {
       raf = requestAnimationFrame(turn)
       const dt = Math.min(60, t - last)
       last = t
-      if (!spin.current || calm || document.hidden || m.isMoving() || m.getZoom() > 3) return
+      if (!shown || !spin.current || calm || document.hidden || m.isMoving() || m.getZoom() > 3) return
       const c = m.getCenter()
-      m.jumpTo({ center: [c.lng + dt * 0.0022, c.lat] })
+      m.jumpTo({ center: [c.lng + dt * 0.0016, c.lat] })
     }
     raf = requestAnimationFrame(turn)
-    return () => { cancelAnimationFrame(raf); clearTimeout(due); clearTimeout(late); markers.forEach((x) => x.remove()); m.remove(); map.current = null }
+    return () => { shown = true; cancelAnimationFrame(raf); clearTimeout(due); clearTimeout(late); markers.forEach((x) => x.remove()); m.remove(); map.current = null }
   }, [data, byId, home])
 
   const reset = useCallback(() => {
     spin.current = true
-    map.current?.flyTo({ center: home, zoom: far.current, pitch: 0, bearing: 0, speed: 1.4 })
+    map.current?.flyTo({ center: [home[0] - 12, far.current.lat], zoom: far.current.zoom, pitch: 0, bearing: 0, speed: 1.4 })
   }, [home])
   const btn = 'grid size-10 place-items-center text-white/85 transition hover:bg-white/10 hover:text-white'
   const n = data.photos.length
 
   if (broken) return <div className="p-6"><ErrorNote>Die Weltkugel braucht WebGL. Dieser Browser oder dieses Gerät stellt es nicht bereit.</ErrorNote></div>
   return (
-    <div className="relative size-full overflow-hidden bg-[#05070c]">
+    <div className="relative size-full overflow-hidden bg-[#020308]">
       <Stars />
-      <div ref={box} className="!absolute inset-0 opacity-0 transition-opacity duration-700" role="application" aria-label="Weltkugel mit deinen Fotos" />
-      <div className={cx('pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent transition-opacity duration-500', !view && 'opacity-0')} />
+      <div ref={box} className="!absolute inset-0 opacity-0 transition-opacity duration-1000" role="application" aria-label="Weltkugel mit deinen Fotos" />
+      <div className={cx('pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent transition-opacity duration-500', !close && 'opacity-0')} />
       <div className="pointer-events-none absolute left-4 top-4 text-white drop-shadow sm:left-6">
         <h2 className="text-2xl font-semibold tracking-tight">Weltkugel</h2>
         <p className="mt-0.5 text-sm text-white/70"><span>{n === 1 ? '1 Foto' : `${n.toLocaleString(LOC)} Fotos`}</span>{countries > 0 && <span>{countries === 1 ? ' in einem Land' : ` in ${countries} Ländern`}</span>}</p>
         {down && <p className="mt-2 max-w-60 text-xs text-amber-200">Die Straßenkarte ist gerade nicht erreichbar.</p>}
       </div>
-      <div className="absolute right-4 top-4 flex flex-col divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-black/55 backdrop-blur-md">
+      <div className="absolute right-4 top-4 flex flex-col divide-y divide-white/10 overflow-hidden rounded-full border border-white/12 bg-black/35 shadow-lg shadow-black/30 backdrop-blur-xl">
         <button className={btn} onClick={() => { spin.current = false; map.current?.zoomIn() }} aria-label="Näher"><Plus className="size-4" /></button>
         <button className={btn} onClick={() => map.current?.zoomOut()} aria-label="Weiter weg"><Minus className="size-4" /></button>
         <button className={btn} onClick={reset} aria-label="Ganze Erde zeigen" title="Ganze Erde zeigen"><Globe2 className="size-4" /></button>
