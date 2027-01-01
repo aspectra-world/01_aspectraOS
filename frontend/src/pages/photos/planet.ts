@@ -6,6 +6,14 @@ import clouds from './planet/clouds.webp'
 import night from './planet/night.webp'
 import sea from './planet/sea.webp'
 
+// fetched once and kept (compressed) for the next time the globe is opened
+let blobs: Promise<Blob[]> | null = null
+export const pictures = () => (blobs ??= Promise.all([sea, night, clouds].map(async (u) => {
+  const r = await fetch(u)
+  if (!r.ok) throw new Error(String(r.status))
+  return r.blob()
+})).catch((e) => { blobs = null; throw e }))
+
 const VERT = `#version 300 es
 in vec2 p; uniform vec3 dx, dy, d0; out vec3 ray;
 void main() { ray = dx * p.x + dy * p.y + d0; gl_Position = vec4(p, 0., 1.); }`
@@ -105,13 +113,12 @@ export type Planet = CustomLayerInterface & {
 }
 
 export function planet(moving: boolean): Planet {
-  const img = (src: string) => { const i = new Image(); i.src = src; return i.decode().then(() => i) }
-  const pictures = Promise.all([sea, night, clouds].map(img))
+  const ready = pictures().then((bs) => Promise.all(bs.map((b) => createImageBitmap(b)))) // decoded beside the page, so nothing stutters
   let prog: WebGLProgram | null = null, quad: WebGLBuffer | null = null, vao: WebGLVertexArrayObject | null = null
   let tex: WebGLTexture[] = [], at: Record<string, WebGLUniformLocation | null> = {}, map: GlMap, gone = false
   let drift = 0, last = 0
   const self: Planet = {
-    id: 'planet', type: 'custom', renderingMode: '2d', ready: pictures, eye: [0, 0, 4],
+    id: 'planet', type: 'custom', renderingMode: '2d', ready, eye: [0, 0, 4],
     onAdd(m, gl) {
       map = m
       const make = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s }
@@ -128,8 +135,8 @@ export function planet(moving: boolean): Planet {
       gl.enableVertexAttribArray(0)
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
       gl.bindVertexArray(null)
-      pictures.then((is) => {
-        if (gone) return
+      ready.then((is) => {
+        if (gone) { is.forEach((i) => i.close()); return }
         const soft = gl.getExtension('EXT_texture_filter_anisotropic')
         tex = is.map((i) => {
           const t = gl.createTexture()!
@@ -143,6 +150,7 @@ export function planet(moving: boolean): Planet {
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
           if (soft) gl.texParameterf(gl.TEXTURE_2D, soft.TEXTURE_MAX_ANISOTROPY_EXT, 4)
+          i.close()
           return t
         })
         gl.bindTexture(gl.TEXTURE_2D, null)

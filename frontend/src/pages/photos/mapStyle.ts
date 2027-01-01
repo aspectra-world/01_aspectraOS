@@ -58,9 +58,13 @@ const over: L[] = [
   label('countries', 'place', ['country'], 2.9, 7, z(3, 11.5, 6, 18), 'rgba(255,255,255,0.88)'),
 ]
 
+export const EARTH = '/api/photos/map/tiles/earth/{z}/{x}/{y}?v=2'
+
 /** online: with street map and close satellite pictures; otherwise only the built-in planet. */
 export function globeStyle(base: string, online: boolean, demo: boolean): StyleSpecification {
-  const earth = demo ? 'demo-earth://{z}/{x}/{y}' : `${base}/api/photos/map/tiles/earth/{z}/{x}/{y}?v=2`
+  const earth = demo ? 'demo-earth://{z}/{x}/{y}' : `${base}${EARTH}`
+  const away = ['interpolate', ['linear'], ['zoom'], 5.5, 1, 8.5, 0] as unknown as ExpressionSpecification
+  const look = { 'raster-fade-duration': 250, 'raster-saturation': -0.08 }
   const near = (ls: L[]) => (online ? ls.map((l) => ({ ...l, source: 'streets' })) : []) as LayerSpecification[]
   return {
     version: 8,
@@ -69,13 +73,15 @@ export function globeStyle(base: string, online: boolean, demo: boolean): StyleS
     light: { anchor: 'viewport', position: [1.5, 60, 60] },
     ...(online ? { glyphs: `${base}/api/photos/map/fonts/{fontstack}/{range}.pbf` } : {}),
     sources: {
-      earth: { type: 'raster', tiles: [earth], tileSize: 128, maxzoom: online ? 8 : 3, attribution: 'NASA Blue Marble' },
+      earth: { type: 'raster', tiles: [earth], tileSize: 128, maxzoom: 3, attribution: 'NASA Blue Marble' }, // built in: there at once
+      ...(online ? { near: { type: 'raster', tiles: [earth], tileSize: 128, minzoom: 4, maxzoom: 8 } } : {}), // from the internet, only once it is needed
       ...(online ? { streets: { type: 'vector', tiles: [`${base}/api/photos/map/tiles/streets/{z}/{x}/{y}`], maxzoom: 14, attribution: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a> · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a> · © OpenMapTiles' } } : {}),
     },
     layers: [
       { id: 'ground', type: 'background', paint: { 'background-color': LAND } },
       ...near(under),
-      { id: 'earth', type: 'raster', source: 'earth', maxzoom: online ? 9 : 24, paint: { 'raster-opacity': online ? ['interpolate', ['linear'], ['zoom'], 5.5, 1, 8.5, 0] : 1, 'raster-fade-duration': 250, 'raster-saturation': -0.08 } },
+      { id: 'earth', type: 'raster', source: 'earth', maxzoom: online ? 9 : 24, paint: { ...look, 'raster-opacity': online ? away : 1 } },
+      ...(online ? [{ id: 'near', type: 'raster', source: 'near', minzoom: 2.3, maxzoom: 9, paint: { ...look, 'raster-opacity': away } } as LayerSpecification] : []),
       ...near(over),
     ],
   }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.2 – 2027-01-01
+
+### Deutsch
+- **Weltkugel lädt viel schneller:** Sie wird schon im Hintergrund vorbereitet, sobald du aspectra Photos öffnest. Feinere Satellitenbilder aus dem Internet lädt sie erst, wenn du hineinzoomst.
+- Die Erde erscheint sofort, auch wenn Immich für die Liste der Fotos länger braucht. Die Fotos kommen dann nach.
+
+### English
+- **The globe loads much faster:** it is prepared in the background as soon as you open aspectra Photos. Finer satellite pictures from the internet are only loaded once you zoom in.
+- The Earth appears at once, even if Immich takes longer to list the photos. The photos follow.
+
 ## 0.14.1 – 2027-01-01
 
 ### Deutsch

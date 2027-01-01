@@ -44,7 +44,7 @@ export default function PhotosPage({ user }: ShellCtx) {
       </div>
     )
   }
-  return <>{<Gallery status={st} admin={admin} onSettings={() => setSetup(true)} />}{dialog}</>
+  return <>{<Gallery who={`${user.id} ${st.url} ${st.user}`} status={st} admin={admin} onSettings={() => setSetup(true)} />}{dialog}</>
 }
 
 // ---------- navigation ----------
@@ -70,7 +70,7 @@ function useRoute() {
 
 const go = (s: Section, arg = '') => navigate(`/photos${s === 'all' ? '' : `/${s}`}${arg ? `/${encodeURIComponent(arg)}` : ''}`)
 
-function Gallery({ status, admin, onSettings }: { status: Status; admin: boolean; onSettings: () => void }) {
+function Gallery({ who, status, admin, onSettings }: { who: string; status: Status; admin: boolean; onSettings: () => void }) {
   const { section, arg } = useRoute()
   const scroller = useRef<HTMLDivElement>(null)
   const [scrollEl, setScrollEl] = useState<HTMLElement | null>(null)
@@ -81,6 +81,12 @@ function Gallery({ status, admin, onSettings }: { status: Status; admin: boolean
   const [searchOpen, setSearchOpen] = useState(false)
 
   useEffect(() => setScrollEl(scroller.current), [])
+  // the globe is big: get it in a quiet moment, so that it is there when it is opened
+  useEffect(() => {
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return
+    const t = window.setTimeout(() => { import('./Globe').then((g) => g.prepare(who)).catch(() => undefined) }, section === 'map' ? 0 : 400)
+    return () => clearTimeout(t)
+  }, [who]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { localStorage.setItem('aspectra-photos-zoom', String(zoom)) }, [zoom])
   useEffect(() => { scroller.current?.scrollTo({ top: 0 }) }, [section, arg])
 
@@ -148,7 +154,7 @@ function Gallery({ status, admin, onSettings }: { status: Status; admin: boolean
 
           {section !== 'map' && <Content section={section} arg={arg} />}
         </div>
-        {section === 'map' && <div className="relative min-h-0 flex-1 overflow-hidden"><Suspense fallback={<div className="grid h-full place-items-center"><Spinner /></div>}><Globe /></Suspense></div>}
+        {section === 'map' && <div className="relative min-h-0 flex-1 overflow-hidden"><Suspense fallback={<div className="grid h-full place-items-center bg-[#020308] text-white"><Spinner /></div>}><Globe who={who} online={status.mapOnline !== false} /></Suspense></div>}
       </div>
       {viewer && (
         <Viewer items={viewer.items} index={viewer.index} onMore={viewer.more}
